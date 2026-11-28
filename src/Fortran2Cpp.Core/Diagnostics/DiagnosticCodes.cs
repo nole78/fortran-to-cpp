@@ -18,6 +18,7 @@ public static class DiagnosticCodes
     public const string SyntaxError = "F2C1001";
     public const string UnterminatedContinuation = "F2C1002";
     public const string InvalidIntent = "F2C1003";
+    public const string EndNameMismatch = "F2C1004";
 
     // 2xxx: semantika
     public const string UndeclaredName = "F2C2001";        // uz IMPLICIT NONE
