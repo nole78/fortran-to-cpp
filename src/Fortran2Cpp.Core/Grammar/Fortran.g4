@@ -106,7 +106,10 @@ callStmt : CALL ID ('(' (expr (',' expr)*)? ')')? eos ;
 
 printStmt : PRINT ioFormat (',' exprList)? eos ;
 
-readStmt : READ ioFormat (',' exprList)? eos | READ '(' ioUnit ',' ioFormat ')' exprList? eos ;
+readStmt 
+: READ ioFormat (',' exprList)? eos 
+| READ '(' ioUnit ',' ioFormat ')' exprList? eos 
+;
 
 writeStmt : WRITE '(' ioUnit ',' ioFormat ')' exprList? eos ;
 
@@ -116,7 +119,7 @@ ioFormat : '*' | STRING_LIT ;
 
 exitStmt     : EXIT ID? eos ;
 cycleStmt    : CYCLE ID? eos ;
-stopStmt     : STOP ( INT_LIT | STRING_LIT)? eos ;
+stopStmt     : STOP expr? eos ;
 returnStmt   : RETURN eos ;
 continueStmt : CONTINUE eos ;
 
