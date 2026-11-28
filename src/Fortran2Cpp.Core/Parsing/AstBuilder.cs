@@ -23,11 +23,35 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
         return new SourceSpan(_file, s.Line, s.Column + 1, e.Line, e.Column + e.Text.Length);
     }
 
+    // Helper functions
     public T Build<T>(IParseTree ctx) where T : Node => (T)Visit(ctx);
+
     public ImmutableArray<T> BuildAll<T>(IEnumerable<IParseTree> ctxs) where T : Node =>
         ctxs.Select(Build<T>).ToImmutableArray();
+
     private ImmutableArray<Stmt> BuildBlock(FortranParser.BlockContext ctx) => 
         BuildAll<Stmt>(ctx.stmt());
+
+    private ImmutableArray<Procedure> BuildContains(FortranParser.ContainsPartContext? ctx)
+    {
+        if (ctx == null) return ImmutableArray<Procedure>.Empty;
+
+        return ctx.children
+            .Where(c => c is FortranParser.SubroutineDefContext or FortranParser.FunctionDefContext)
+            .Select(Build<Procedure>)
+            .ToImmutableArray();
+    }
+
+    private ImmutableArray<Decl> BuildSpecPart(FortranParser.SpecPartContext ctx)
+    {
+        if (ctx.children == null) return ImmutableArray<Decl>.Empty;
+        
+        return ctx.children
+            .Where(c => c is FortranParser.ImplicitStmtContext or FortranParser.DeclarationContext)
+            .Select(Build<Decl>)
+            .ToImmutableArray();
+    }
+    
 
     public override Node VisitExprOnly(FortranParser.ExprOnlyContext ctx) =>
         Build<Expr>(ctx.expr());
@@ -398,5 +422,69 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
         var text = input.GetText(new Antlr4.Runtime.Misc.Interval(first.StartIndex, last.StartIndex - 1)).Trim();
 
         return new UnsupportedStmt(first.Text.ToLowerInvariant(), text, Span(ctx));
+    }
+
+    //Program units
+    public override Node VisitCompilationUnit(FortranParser.CompilationUnitContext ctx) =>
+        new CompilationUnit(_file, BuildAll<ProgramUnit>(ctx.programUnit()), Span(ctx));
+
+    public override Node VisitMainProgram(FortranParser.MainProgramContext ctx)
+    {
+        var name = ctx.ID() != null ? ctx.ID().GetText().ToLowerInvariant() : "main";
+        return new MainProgram(
+            name,
+            BuildSpecPart(ctx.specPart()),
+            BuildBlock(ctx.execPart().block()),
+            BuildContains(ctx.containsPart()),
+            Span(ctx));
+    }
+
+    public override Node VisitSubroutineDef(FortranParser.SubroutineDefContext ctx)
+    {
+        var ids = ctx.ID();
+
+        var parameters = ctx.paramList() == null
+        ? ImmutableArray<string>.Empty
+        : ctx.paramList().ID().Select(id => id.GetText().ToLowerInvariant()).ToImmutableArray();
+
+        return new Subroutine(
+            ids[0].GetText().ToLowerInvariant(),
+            parameters,
+            BuildSpecPart(ctx.specPart()),
+            BuildBlock(ctx.execPart().block()),
+            ImmutableArray<Procedure>.Empty,    //Contains are, for now, only available in the main program
+            Span(ctx));
+    }
+
+    public override Node VisitFunctionDef(FortranParser.FunctionDefContext ctx)
+    {
+        var ids = ctx.ID();
+
+        var parameters = ctx.paramList() == null
+        ? ImmutableArray<string>.Empty
+        : ctx.paramList().ID().Select(id => id.GetText().ToLowerInvariant()).ToImmutableArray();
+
+        TypeSpec? prefix = ctx.typeSpec() == null ? null : Build<TypeSpec>(ctx.typeSpec());
+
+        string? resultName = null;
+        if (ctx.resultClause() != null)
+        {
+            var resultIds = ctx.resultClause().ID();
+            if (resultIds[0].GetText().ToLowerInvariant() != "result")
+                _diagnostics.Error(DiagnosticCodes.SyntaxError,
+                    $"Expected 'result' but found '{resultIds[0].GetText()}'", Span(ctx.resultClause()));
+            else
+                resultName = resultIds[1].GetText().ToLowerInvariant();
+        }
+
+        return new Function(
+            ids[0].GetText().ToLowerInvariant(),
+            parameters,
+            prefix,
+            resultName,
+            BuildSpecPart(ctx.specPart()),
+            BuildBlock(ctx.execPart().block()),
+            ImmutableArray<Procedure>.Empty,
+            Span(ctx));
     }
 }
