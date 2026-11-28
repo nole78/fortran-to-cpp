@@ -235,4 +235,26 @@ public class AstBuilderUnitTests
         Assert.Equal("first", Assert.IsType<MainProgram>(ast.Units[0]).Name);
         Assert.Equal("second", Assert.IsType<Subroutine>(ast.Units[1]).Name);
     }
+
+    /// <summary>
+    /// <c>SUBROUTINE Compute ... END SUBROUTINE WrongName</c>
+    /// </summary>
+    [Fact]
+    public void Build_SubroutineEndNameMismatch_ShouldReportEndNameMismatchWarning()
+    {
+        // Arrange
+        var source = "subroutine Compute\n end subroutine WrongName\n";
+        var ctx = (FortranParser.SubroutineDefContext)TestParser.ParseOk(source, p => p.subroutineDef());
+        var diagnostics = new DiagnosticBag();
+        var builder = new AstBuilder("test.f90", diagnostics);
+
+        // Act
+        var ast = builder.Build<Subroutine>(ctx);
+
+        // Assert
+        Assert.Equal("compute", ast.Name);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(Severity.Warning, diagnostic.Severity);
+        Assert.Equal(DiagnosticCodes.EndNameMismatch, diagnostic.Code);
+    }
 }

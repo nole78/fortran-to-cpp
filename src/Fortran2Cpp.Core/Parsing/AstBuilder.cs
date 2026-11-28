@@ -52,9 +52,20 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
             .ToImmutableArray();
     }
     
-
+    //This method is here only for testing purposes, it will be removed soon
     public override Node VisitExprOnly(FortranParser.ExprOnlyContext ctx) =>
         Build<Expr>(ctx.expr());
+
+    private void CheckEndName(string unitKind, string name, ITerminalNode? endId, ParserRuleContext ctx)
+    {
+        if (endId == null) return;
+
+        var endName = endId.GetText().ToLowerInvariant();
+        if (endName != name)
+            _diagnostics.Warning(DiagnosticCodes.EndNameMismatch,
+                $"Name '{endName}' after 'end {unitKind}' does not match '{name}'",
+                Span(ctx));
+    }
 
     //Variable and literal nodes
     public override Node VisitVariable(FortranParser.VariableContext ctx) => 
@@ -431,6 +442,7 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
     public override Node VisitMainProgram(FortranParser.MainProgramContext ctx)
     {
         var name = ctx.ID() != null ? ctx.ID().GetText().ToLowerInvariant() : "main";
+        CheckEndName("program", name, ctx.endProgram().ID(), ctx);
         return new MainProgram(
             name,
             BuildSpecPart(ctx.specPart()),
@@ -442,13 +454,15 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
     public override Node VisitSubroutineDef(FortranParser.SubroutineDefContext ctx)
     {
         var ids = ctx.ID();
+        var name = ids[0].GetText().ToLowerInvariant();
+        CheckEndName("subroutine", name, ids.Length > 1 ? ids[1] : null, ctx);
 
         var parameters = ctx.paramList() == null
         ? ImmutableArray<string>.Empty
         : ctx.paramList().ID().Select(id => id.GetText().ToLowerInvariant()).ToImmutableArray();
 
         return new Subroutine(
-            ids[0].GetText().ToLowerInvariant(),
+            name,
             parameters,
             BuildSpecPart(ctx.specPart()),
             BuildBlock(ctx.execPart().block()),
@@ -459,6 +473,8 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
     public override Node VisitFunctionDef(FortranParser.FunctionDefContext ctx)
     {
         var ids = ctx.ID();
+        var name = ids[0].GetText().ToLowerInvariant();
+        CheckEndName("function", name, ids.Length > 1 ? ids[1] : null, ctx);
 
         var parameters = ctx.paramList() == null
         ? ImmutableArray<string>.Empty
@@ -478,7 +494,7 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
         }
 
         return new Function(
-            ids[0].GetText().ToLowerInvariant(),
+            name,
             parameters,
             prefix,
             resultName,
