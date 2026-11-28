@@ -4,6 +4,7 @@ using Antlr4.Runtime.Tree;
 using Fortran2Cpp.Core.Ast;
 using Fortran2Cpp.Core.Grammar;
 using Fortran2Cpp.Core.Diagnostics;
+using Antlr4.Runtime.Misc;
 
 public sealed class AstBuilder : FortranBaseVisitor<Node>
 {
@@ -25,6 +26,8 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
     public T Build<T>(IParseTree ctx) where T : Node => (T)Visit(ctx);
     public ImmutableArray<T> BuildAll<T>(IEnumerable<IParseTree> ctxs) where T : Node =>
         ctxs.Select(Build<T>).ToImmutableArray();
+    private ImmutableArray<Stmt> BuildBlock(FortranParser.BlockContext ctx) => 
+        BuildAll<Stmt>(ctx.stmt());
 
     public override Node VisitExprOnly(FortranParser.ExprOnlyContext ctx) =>
         Build<Expr>(ctx.expr());
@@ -247,5 +250,153 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
         }
 
         return new DimSpec(lower, upper, Span(ctx));
+    }
+
+    //Statements
+    public override Node VisitAssignmentStmt(FortranParser.AssignmentStmtContext ctx)
+    {
+        var exprs = ctx.expr();
+        return new Assignment(Build<Expr>(exprs[0]), Build<Expr>(exprs[1]), Span(ctx));
+    }
+
+    public override Node VisitCallStmt(FortranParser.CallStmtContext ctx) =>
+        new CallStmt(ctx.ID().GetText().ToLowerInvariant(), BuildAll<Expr>(ctx.expr()), Span(ctx));
+
+    public override Node VisitPrintStmt(FortranParser.PrintStmtContext ctx)
+    {
+        if (ctx.ioFormat().STRING_LIT() != null)
+            _diagnostics.Unsupported(DiagnosticCodes.UnsupportedIo,
+                $"Formated output isn't supported currently",
+                Span(ctx));
+
+        var items = ctx.exprList() != null ?
+                    BuildAll<Expr>(ctx.exprList().expr()) :
+                    ImmutableArray<Expr>.Empty;
+
+        return new PrintStmt(items, Span(ctx));
+    }
+
+    public override Node VisitWriteStmt(FortranParser.WriteStmtContext ctx)
+    {
+        if (ctx.ioUnit().expr() != null)
+            _diagnostics.Unsupported(DiagnosticCodes.UnsupportedIo,
+                $"Writing to a unit other than * isn't supported currently",
+                Span(ctx.ioUnit()));
+
+        if (ctx.ioFormat().STRING_LIT() != null)
+            _diagnostics.Unsupported(DiagnosticCodes.UnsupportedIo,
+                $"Formated output isn't supported currently",
+                Span(ctx));
+
+        var items = ctx.exprList() != null ?
+                    BuildAll<Expr>(ctx.exprList().expr()) :
+                    ImmutableArray<Expr>.Empty;
+
+        return new PrintStmt(items, Span(ctx));
+    }
+
+    public override Node VisitReadStmt(FortranParser.ReadStmtContext ctx)
+    {
+        if(ctx.ioFormat().STRING_LIT() != null)
+            _diagnostics.Unsupported(DiagnosticCodes.UnsupportedIo,
+                $"Formated input isn't supported currently",
+                Span(ctx.ioFormat()));
+
+        if (ctx.ioUnit() != null && ctx.ioUnit().expr() != null)
+            _diagnostics.Unsupported(DiagnosticCodes.UnsupportedIo,
+                "Reading from a unit other than * isn't supported currently",
+                Span(ctx.ioUnit()));
+
+        var targets = ctx.exprList() != null ?
+                    BuildAll<Expr>(ctx.exprList().expr()) :
+                    ImmutableArray<Expr>.Empty;
+
+        return new ReadStmt(targets, Span(ctx));
+    }
+
+    public override Node VisitExitStmt(FortranParser.ExitStmtContext ctx) =>
+        new ExitStmt(ctx.ID()?.GetText().ToLowerInvariant(),
+                     Span(ctx));
+
+    public override Node VisitCycleStmt(FortranParser.CycleStmtContext ctx) =>
+        new CycleStmt(ctx.ID()?.GetText().ToLowerInvariant(),
+                      Span(ctx));
+
+    public override Node VisitStopStmt(FortranParser.StopStmtContext ctx) =>
+        new StopStmt(ctx.expr() != null ? Build<Expr>(ctx.expr()) : null,
+                     Span(ctx));
+
+    public override Node VisitReturnStmt(FortranParser.ReturnStmtContext ctx) =>
+        new ReturnStmt(Span(ctx));
+
+    public override Node VisitContinueStmt(FortranParser.ContinueStmtContext ctx) =>
+        new ContinueStmt(Span(ctx));
+
+    public override Node VisitLogicalIfStmt(FortranParser.LogicalIfStmtContext ctx)
+    {
+        var body = ImmutableArray.Create(Build<Stmt>(ctx.actionStmt()));
+        var branch = new IfBranch(Build<Expr>(ctx.expr()), body, Span(ctx));
+        return new IfStmt(ImmutableArray.Create(branch), null, Span(ctx));
+    }
+
+    public override Node VisitIfConstruct(FortranParser.IfConstructContext ctx)
+    {
+        var conditions = ctx.expr();
+        var blocks = ctx.block();
+
+        var branches = ImmutableArray.CreateBuilder<IfBranch>();
+        for (int i = 0; i < conditions.Length; i++)
+        {
+            branches.Add(new IfBranch(
+                Build<Expr>(conditions[i]),
+                BuildBlock(blocks[i]),
+                Span(conditions[i])));
+        }
+
+        ImmutableArray<Stmt>? elseBody =
+            ctx.ELSE() != null ? BuildBlock(blocks[conditions.Length]) : null;
+
+        return new IfStmt(branches.ToImmutable(), elseBody, Span(ctx));
+    }
+
+    public override Node VisitDoConstruct(FortranParser.DoConstructContext ctx)
+    {
+        var exprs = ctx.expr();
+
+        //null because phase 1 doesn't support named loops
+        return new DoLoop(
+            null,
+            ctx.ID().GetText().ToLowerInvariant(),
+            Build<Expr>(exprs[0]),
+            Build<Expr>(exprs[1]),
+            exprs.Length == 3 ? Build<Expr>(exprs[2]) : null,
+            BuildBlock(ctx.block()),
+            Span(ctx));
+    }
+
+    public override Node VisitDoWhileConstruct(FortranParser.DoWhileConstructContext ctx) =>
+        new DoWhile(
+            null,
+            Build<Expr>(ctx.expr()),
+            BuildBlock(ctx.block()),
+            Span(ctx));
+
+    public override Node VisitDoInfiniteConstruct(FortranParser.DoInfiniteConstructContext ctx) =>
+        new DoInfinite(null, 
+            BuildBlock(ctx.block()), 
+            Span(ctx));
+
+    public override Node VisitUnsupportedStmt(FortranParser.UnsupportedStmtContext ctx)
+    {
+        //Taking the first token as the keyword
+        var first = ctx.Start;
+        //Last marks the place where the statement ends
+        var last = ctx.eos().Start;
+
+        var input = first.InputStream;
+        //Getting the entire text of the unsupported statement
+        var text = input.GetText(new Antlr4.Runtime.Misc.Interval(first.StartIndex, last.StartIndex - 1)).Trim();
+
+        return new UnsupportedStmt(first.Text.ToLowerInvariant(), text, Span(ctx));
     }
 }

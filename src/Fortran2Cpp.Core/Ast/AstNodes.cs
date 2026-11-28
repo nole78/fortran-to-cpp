@@ -180,15 +180,24 @@ public sealed record DoLoop(
     ImmutableArray<Stmt> Body,
     SourceSpan Span) : Stmt(Span);
 
-/// <summary><c>DO WHILE (cond)</c>. <c>DO</c> bez kontrole je DoWhile sa Condition = null.</summary>
+/// <summary><c>DO WHILE (cond)</c>. <c>DO</c></summary>
 public sealed record DoWhile(
     string? ConstructName,
-    Expr? Condition,
+    Expr Condition,
+    ImmutableArray<Stmt> Body,
+    SourceSpan Span) : Stmt(Span);
+
+/// <summary>
+/// <c>DO ... END DO</c> bez kontrole. Izvršava se dok ga ne prekine EXIT, STOP ili RETURN.
+/// </summary>
+public sealed record DoInfinite(
+    string? ConstructName,
     ImmutableArray<Stmt> Body,
     SourceSpan Span) : Stmt(Span);
 
 public sealed record ExitStmt(string? ConstructName, SourceSpan Span) : Stmt(Span);
 public sealed record CycleStmt(string? ConstructName, SourceSpan Span) : Stmt(Span);
+public sealed record ContinueStmt(SourceSpan Span) : Stmt(Span);
 
 /// <summary>
 /// <c>PRINT *, ...</c> i <c>WRITE(*,*) ...</c>. Oba su list-directed izlaz na stdout,
