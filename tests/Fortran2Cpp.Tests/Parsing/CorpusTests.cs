@@ -15,6 +15,7 @@ public class CorpusTests
         if (dir == null) throw new DirectoryNotFoundException("samples/free-form nije pronađen");
 
         var files = Directory.GetFiles(Path.Combine(dir.FullName, "samples", "free-form"), "*.f90");
+        var filesWithInputs = Directory.GetFiles(Path.Combine(dir.FullName, "samples", "free-form"), "*/main.f90");
         if (files.Length == 0)
             throw new InvalidOperationException($"Nema .f90 fajlova u {dir.FullName}\\samples\\free-form");
 
