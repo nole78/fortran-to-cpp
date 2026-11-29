@@ -169,23 +169,29 @@ Detalji i obrazloženja su u [docs/analiza.md](docs/analiza.md) i [docs/odluke.m
 
 ## Verifikacija i testiranje
 
-Glavni metod je diferencijalno testiranje: originalni program i prevod se pokreću na istim ulazima i porede im se izlazi.
+Glavni metod je diferencijalno testiranje: originalni program i prevod se pokreću na istim ulazima i porede im se izlazi. Očekivani izlazi se ne čuvaju u repou, nego ih gfortran pravi pri svakom pokretanju.
+
+Uzorak bez ulaza je jedan `.f90` fajl, a uzorak koji koristi `READ` je folder:
 
 ```
-samples/free-form/bubble_sort/
-  main.f90
-  inputs/01_typical.txt ...
-  expected/01_typical.out ...   ← generiše gfortran, commit-uje se
-  test.json                     ← tolerancija, očekivani status ("pass" / "unsupported")
+samples/free-form/
+  01_hello.f90               # bez ulaza
+  14_zbir/
+    main.f90
+    inputs/                  # svaki .txt je jedan stdin
+      01_tipican.txt
+      02_los_unos.txt
 ```
 
+- Uzorak bez `inputs/` pokreće se jednom, sa praznim stdin-om, a uzorak sa `inputs/` po jednom za svaki `inputs/*.txt`.
+- Verifikacija pokriva samo isprobane ulaze.
 - Izlazi se porede token po token. Celi brojevi moraju biti jednaki, realni brojevi se porede sa tolerancijom (npr. 1e-5 za `REAL`, 1e-12 za `DOUBLE PRECISION`), a razmaci se ignorišu. Poredi se i izlazni kod programa.
 - Ulazi se biraju ovako:
   - klase ekvivalencije (tipični ulazi);
   - granične vrednosti (0, 1, prazan niz, petlja sa nula iteracija, negativan korak);
   - pokrivenost grana (svaki `IF` u obe grane, proverava se sa `gfortran --coverage` + `gcov`);
   - nasumični ulazi sa fiksnim seed-om.
-- `samples/negative/` proverava da alat za nepodržan kod prijavi tačnu dijagnostiku, a ne da pukne.
+- `samples/negative/` (od nedelje 2) proverava da alat za nepodržan kod prijavi tačnu dijagnostiku, a ne da pukne.
 - Unit i snapshot testovi (xUnit + Verify) čuvaju odobreni AST i generisani C++ za svaki uzorak.
 
 ## Opcioni AI
@@ -206,10 +212,10 @@ U nedelji 3, lokalni model (Ollama, preko `Microsoft.Extensions.AI`) predlaže �
 dotnet build
 
 # prevođenje jednog fajla ili celog foldera
-dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/bubble_sort -o out/bubble_sort
+dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/14_zbir -o out/14_zbir
 
 # prevođenje + verifikacija + izveštaj
-dotnet run --project src/Fortran2Cpp.Cli -- verify samples/free-form/bubble_sort
+dotnet run --project src/Fortran2Cpp.Cli -- verify samples/free-form/14_zbir
 
 # testovi (bez E2E testova kojima trebaju kompajleri)
 dotnet test --filter "Category!=E2E"
@@ -237,7 +243,7 @@ Fortran2Cpp/
 │   ├── Fortran2Cpp.Ai/                                                           [3]
 │   └── Fortran2Cpp.Cli/        Program.cs                                        [1]
 ├── runtime/f2c/                runtime, array, strings, io, ops, stop [1], intrinsics [3]
-├── samples/                    free-form/, negative/ [1], multi-file/ [2], fixed-form/ [kasnije]
+├── samples/                    free-form/ [1], negative/, multi-file/ [2], fixed-form/ [kasnije]
 ├── tests/Fortran2Cpp.Tests/    Parsing/, Semantics/, CodeGen/, Verification/, EndToEnd/
 └── docs/                       analiza.md, odluke.md
 ```

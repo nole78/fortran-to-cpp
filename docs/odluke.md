@@ -100,11 +100,12 @@ samples/free-form/
       01_tipican.txt    
       02_los_unos.txt
 ```
-2. **Podržani Samples:** samples bez inputa u formatu `*.f90` i samples sa inputom u folderu `[sample_name]/` koji mora imati `main.f90` i oseban `/inputs` folder u kome su `.txt` fajlovi za simuliranje `READ` sa stdin
+2. **Podržani Samples:** samples bez inputa u formatu `*.f90` i samples sa inputom u folderu `[sample_name]/` koji mora imati `main.f90` i poseban `/inputs` folder u kome su `.txt` fajlovi za simuliranje `READ` sa stdin
 
-
-3. **Nema expected fajlova:** u samples sa input nema `/expeceted` foldera i fajlova, jer će gfortran i g++ sami da generišu outpute i onda ih validator upoređuje
+3. **Nema expected fajlova:** u samples sa input nema `/expected` foldera i fajlova, jer će gfortran i g++ sami da generišu outpute i onda ih validator upoređuje
 
 4. **Ograničenje verfikacije:** verifikacija proverava samo isprobane ulaze, koji bi već trebali da postoje u legacy codebase-ovima zbog testiranja
 
 5. **Kasnije proširenje:** dodati `samples/multi-file/` za multifajl programe i njihovo testiranje, kao i `samples/negative/` za negativne testove **[nedelja 2]**
+
+6. **Pokretanje sample-ova sa `/inputs`:** pokreće se samo jednom sa praznim stdin ako je `/inputs` prazan, u suprotnom po jednom za svaki `.txt` u `ìnputs`
