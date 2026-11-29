@@ -1,6 +1,6 @@
 namespace Fortran2Cpp.Verification.Comparison;
 
-public sealed record OutputDifference(int TokenIdx, string? ExpectedToken, string? ActualToken);
+public sealed record TokenDifference(int TokenIdx, string? ExpectedToken, string? ActualToken);
 
 public sealed record ExitCodeDifference(int ExpectedExitCode, int ActualExitCode);
 
