@@ -44,6 +44,7 @@ public static class DiagnosticCodes
     public const string OutputMismatch = "F2C5003";
     public const string ExitCodeMismatch = "F2C5004";
     public const string Timeout = "F2C5005";
+    public const string OutputDirectoryFailed = "F2C5006";
 
     // 9xxx: interne greške alata
     public const string InternalError = "F2C9001";

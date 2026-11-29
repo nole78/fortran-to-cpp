@@ -13,11 +13,13 @@ public class CompilerRunner(
 
     public async Task<bool> RunFortranCompiler(string sourceFilePath, string destinationFilePath)
     {
-        CreateParentDirectory(destinationFilePath);
+        if (!CreateParentDirectory(destinationFilePath))
+            return false;
         
         var fortranCompiler = Cli.Wrap("gfortran")
             .WithArguments(args => args
                 .Add(sourceFilePath)
+                .Add("-g")
                 .Add("-o")
                 .Add(destinationFilePath))
             .WithValidation(CommandResultValidation.None);
@@ -39,7 +41,8 @@ public class CompilerRunner(
     }
     public async Task<bool> RunCppCompiler(string sourceFilePath, string destinationFilePath)
     {
-        CreateParentDirectory(destinationFilePath);
+        if (!CreateParentDirectory(destinationFilePath))
+            return false;
         
         var cppCompiler = Cli.Wrap("g++")
             .WithArguments(args => args
@@ -69,10 +72,23 @@ public class CompilerRunner(
         return false;
     }
     
-    private static void CreateParentDirectory(string filePath)
+    private bool CreateParentDirectory(string filePath)
     {
         var directory = Path.GetDirectoryName(filePath);
-        if (!string.IsNullOrEmpty(directory))
+        if (string.IsNullOrEmpty(directory))
+            return true;
+
+        try
+        {
             Directory.CreateDirectory(directory);
+            return true;
+        }
+        catch(Exception e)
+        when(e is IOException or UnauthorizedAccessException)
+        {
+            diagnostics.Error(DiagnosticCodes.OutputDirectoryFailed,$"{filePath}: {e.Message}", SourceSpan.None);
+        }
+
+        return false;
     }
 }

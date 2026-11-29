@@ -456,6 +456,40 @@ public sealed class CompilerRunnerTests : IDisposable
         ShouldContainSingleError(DiagnosticCodes.CppCompileFailed);
     }
 
+    // Izlazni folder ne može da se napravi
+
+    [Fact]
+    public async Task RunFortranCompiler_DestinationDirectoryIsFile_ShouldAddOutputDirectoryFailedError()
+    {
+        // Arrange: na mestu izlaznog foldera već postoji fajl
+        var source = WriteSource("ok.f90", ValidFortran);
+        WriteSource("zauzeto", "");
+
+        // Act
+        var success = await CreateRunner().RunFortranCompiler(
+            source, ExecutablePath(Path.Combine("zauzeto", "fortran")));
+
+        // Assert
+        success.ShouldBeFalse();
+        ShouldContainSingleError(DiagnosticCodes.OutputDirectoryFailed);
+    }
+
+    [Fact]
+    public async Task RunCppCompiler_DestinationDirectoryIsFile_ShouldAddOutputDirectoryFailedError()
+    {
+        // Arrange: na mestu izlaznog foldera već postoji fajl
+        var source = WriteSource("ok.cpp", ValidCpp);
+        WriteSource("zauzeto", "");
+
+        // Act
+        var success = await CreateRunner().RunCppCompiler(
+            source, ExecutablePath(Path.Combine("zauzeto", "cpp")));
+
+        // Assert
+        success.ShouldBeFalse();
+        ShouldContainSingleError(DiagnosticCodes.OutputDirectoryFailed);
+    }
+
     // Zajednički DiagnosticBag
 
     [Fact]
