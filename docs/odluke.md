@@ -87,3 +87,25 @@ Fajlovi: `array.hpp`, `strings.hpp`, `ops.hpp`, `io.hpp`, `stop.hpp`, `runtime.h
 - Deklaracije inicijalizovati na nulu (`int c = 0;`): gfortran promenljive glavnog programa kreću od 0, a lokalne promenljive u C++-u su smeće.
 - Niz stringova traži početnu vrednost: `f2c::Array<f2c::FixedString, 1> names({f2c::Bounds(1, 2)}, f2c::FixedString(3));`.
 - Literal kao string piše se kao `"..."`; `Print` ima poseban overload za `const char*`, inače bi se literal ispisao kao `T`.
+
+## 2026-11-29: Samples struktura foldera
+
+1. **Arhitektura folder strukture:**
+```text
+samples/free-form/
+  01_hello.f90               # uzorak bez ulaza ostaje jedan fajl
+  14_zbir/
+    main.f90
+    inputs/                 # stdin, samo za uzorke koji čitaju READ
+      01_tipican.txt    
+      02_los_unos.txt
+```
+2. **Podržani Samples:** samples bez inputa u formatu `*.f90` i samples sa inputom u folderu `[sample_name]/` koji mora imati `main.f90` i poseban `/inputs` folder u kome su `.txt` fajlovi za simuliranje `READ` sa stdin
+
+3. **Nema expected fajlova:** u samples sa input nema `/expected` foldera i fajlova, jer će gfortran i g++ sami da generišu outpute i onda ih validator upoređuje
+
+4. **Ograničenje verfikacije:** verifikacija proverava samo isprobane ulaze, koji bi već trebali da postoje u legacy codebase-ovima zbog testiranja
+
+5. **Kasnije proširenje:** dodati `samples/multi-file/` za multifajl programe i njihovo testiranje, kao i `samples/negative/` za negativne testove **[nedelja 2]**
+
+6. **Pokretanje sample-ova sa `/inputs`:** pokreće se samo jednom sa praznim stdin ako je `/inputs` prazan, u suprotnom po jednom za svaki `.txt` u `ìnputs`

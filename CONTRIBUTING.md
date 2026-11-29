@@ -116,14 +116,13 @@ Napomene:
 
 ### Novi podržani konstrukt
 
-1. Dodati uzorak u `samples/` (`.f90`, ulazi i `test.json`).
-2. Generisati očekivane izlaze gfortranom i commit-ovati ih u `expected/`.
-3. Dodati snapshot test (AST i/ili C++).
-4. Ažurirati tabelu podržanog skupa u README-u i `docs/analiza.md`.
+1. Dodati uzorak u `samples/free-form/`: jedan `.f90` fajl, a ako program koristi `READ`, folder sa `main.f90` i `inputs/*.txt` (struktura je u [docs/odluke.md](docs/odluke.md)).
+2. Dodati snapshot test (AST i/ili C++).
+3. Ažurirati tabelu podržanog skupa u README-u i `docs/analiza.md`.
 
 ### Nepodržan konstrukt
 
-Dodati uzorak u `samples/negative/` sa očekivanom šifrom dijagnostike. Alat nikad ne sme da generiše pogrešan kod bez upozorenja.
+Dodati uzorak u `samples/negative/` (od nedelje 2) sa očekivanom šifrom dijagnostike. Alat nikad ne sme da generiše pogrešan kod bez upozorenja.
 
 ### Odluke
 

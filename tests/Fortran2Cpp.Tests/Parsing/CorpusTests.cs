@@ -14,12 +14,16 @@ public class CorpusTests
             dir = dir.Parent;
         if (dir == null) throw new DirectoryNotFoundException("samples/free-form nije pronađen");
 
-        var files = Directory.GetFiles(Path.Combine(dir.FullName, "samples", "free-form"), "*.f90");
+        var root = Path.Combine(dir.FullName, "samples", "free-form");
+        var files = Directory.GetFiles(root, "*.f90")
+            .Concat(Directory.GetDirectories(root).Select(d => Path.Combine(d, "main.f90")))
+            .ToArray();
+        
         if (files.Length == 0)
             throw new InvalidOperationException($"Nema .f90 fajlova u {dir.FullName}\\samples\\free-form");
 
         foreach (var f in files)
-            yield return new object[] { Path.GetFileName(f), f };
+            yield return new object[] { Path.GetRelativePath(root, f), f };
     }
 
     [Theory]
