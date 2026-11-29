@@ -3,6 +3,7 @@ using CliWrap;
 using CliWrap.Buffered;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Verification;
+using Fortran2Cpp.Verification.Running;
 using Shouldly;
 
 namespace Fortran2Cpp.Tests.Verification;

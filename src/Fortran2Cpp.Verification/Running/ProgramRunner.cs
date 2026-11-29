@@ -4,7 +4,7 @@ using CliWrap.Buffered;
 using Fortran2Cpp.Core.Ast;
 using Fortran2Cpp.Core.Diagnostics;
 
-namespace Fortran2Cpp.Verification;
+namespace Fortran2Cpp.Verification.Running;
 
 public class ProgramRunner(
     DiagnosticBag diagnostics)

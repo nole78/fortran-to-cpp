@@ -1,4 +1,4 @@
-namespace Fortran2Cpp.Verification;
+namespace Fortran2Cpp.Verification.Running;
 
 public enum ProgramStatus
 {
