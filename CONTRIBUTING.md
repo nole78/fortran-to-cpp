@@ -26,30 +26,32 @@ Ugovor čine `Ast/`, `Diagnostics/` i `Semantics/SemanticModel.cs`. To je jedina
 
 ## Plan po nedeljama
 
-Oznake fajlova (`[1]`, `[2]`, `[3]`) u README-u odgovaraju nedeljama.
+Oznake fajlova (`[1]`, `[2]`, `[3]`) u README-u odgovaraju fazama i prvobitnom planu. Kad se deo posla pomeri, važi raspored odavde.
 
 ### Nedelja 1: jedan fajl (faza 1)
 
-Cilj: ceo korpus `samples/free-form/` prolazi end-to-end (Fortran → C++ → g++ → poređenje sa gfortranom).
+Cilj: spremni ugovor, front-end za jedan fajl, runtime i osnova verifikacije. CodeGen i `convert` su prešli u nedelju 2.
 
 | Ko | Zadaci |
 |---|---|
 | Zajedno (dani 1–2) | Inicijalizacija solution-a, CI, devcontainer. Ugovor: `AstNodes`, `SourceSpan`, `Diagnostic`, `DiagnosticBag`, `SemanticModel`. Korpus od 8–10 malih programa sa ulazima. `docs/analiza.md` sa podržanim skupom. |
 | Anja | Integracija ANTLR-a i provera gramatike na korpusu (velika/mala slova, `&`). `SyntaxErrorListener`. `AstBuilder` za konstrukte faze 1. `SemanticAnalyzer` za jedan fajl: deklaracije, implicitni tipovi, niz ili poziv, `INTENT`. `UnsupportedDetector`. Snapshot testovi AST-a. |
-| David | Runtime: `array.hpp`, `io.hpp`, `ops.hpp`. `CppWriter`, `TypeMapper`, `ExprEmitter`, `StmtEmitter`, `DeclEmitter`, `CMakeGenerator`. `CompilerRunner`, `OutputComparer`, `Verifier`, izveštaj u konzoli i JSON-u. Snapshot testovi generisanog C++-a. |
-| Zajedno (kraj) | `Transpiler.cs` i `Cli` komanda `convert`. |
+| David | Runtime: `array.hpp`, `io.hpp`, `ops.hpp`, `strings.hpp`, `stop.hpp`. `CompilerRunner`, `ProgramRunner`, `OutputComparer`. |
 
-### Nedelja 2: više fajlova (faza 2)
+### Nedelja 2: CodeGen i više fajlova (kraj faze 1, faza 2)
 
-Cilj: folder sa više fajlova i modula se prevodi, kompajlira i verifikuje, uz izveštaj.
+Cilj: korpus `samples/free-form/` prolazi end-to-end (Fortran → C++ → g++ → poređenje sa gfortranom), a zatim se prevodi, kompajlira i verifikuje folder sa više fajlova i modula.
 
 | Ko | Zadaci |
 |---|---|
 | Anja | Učitavanje svih fajlova projekta. `IncludeResolver` uz `SourceMap`. Parsiranje `MODULE`, `USE`, `ONLY`, preimenovanja, `PUBLIC`/`PRIVATE`. Globalna tabela simbola. `ModuleGraph`: topološki redosled i detekcija ciklusa. |
-| David | `HeaderGenerator`: `.hpp/.cpp` po modulu, `namespace`, `externals.hpp`. CMake za više fajlova. Verifikacija celog projekta (gfortran topološkim redom). HTML izveštaj sa statusom po fajlu, dijagnostikama i mapom Fortran → C++ linija. |
+| David (kraj faze 1) | `Verifier` i izveštaj u konzoli. `CppWriter`, `TypeMapper`, `ExprEmitter`, `StmtEmitter`, `DeclEmitter`, `CMakeGenerator`. Snapshot testovi generisanog C++-a. |
+| David (faza 2) | `HeaderGenerator`: `.hpp/.cpp` po modulu, `namespace`, `externals.hpp`. CMake za više fajlova. Verifikacija celog projekta (gfortran topološkim redom). |
+| David (ako ostane vremena, inače nedelja 3) | JSON i HTML izveštaj sa statusom po fajlu, dijagnostikama i mapom Fortran → C++ linija. |
+| Zajedno | Dogovor o ugovoru za `MODULE` i `USE`. `Transpiler.cs` i `Cli` komanda `convert`. |
 | Zajedno | Korpus `samples/multi-file/`: 3–4 projekta sa modulima i jedan sa namernim ciklusom. Komanda `verify`. |
 
-Najveći rizik su moduli i `USE`. Oni treba da rade do sredine nedelje.
+Najveći rizik su moduli i `USE`. Ugovor za njih treba da bude dogovoren do sredine nedelje, da CodeGen može da krene čim završi fazu 1.
 
 ### Nedelja 3: intrinsici, AI, završetak
 
