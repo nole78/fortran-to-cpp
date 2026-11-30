@@ -112,7 +112,7 @@ samples/free-form/
 
 ## 2026-11-30: Verifikacija (`Fortran2Cpp.Verification`)
 
-Fajlovi: `Running/` (`CompilerRunner`, `ProgramRunner`), `Comparison/` (`OutputComparer`).
+Fajlovi: `Verifier/` (`Verifier`), `Running/` (`CompilerRunner`, `ProgramRunner`), `Comparison/` (`OutputComparer`).
 
 1. **Kompajleri i programi se pokreću preko CliWrap-a.**
    *Zašto:* argumenti se zadaju kao lista (razmaci u putanjama), oba izlaza se čitaju istovremeno i timeout ide preko `CancellationToken`-a.
@@ -141,7 +141,16 @@ Fajlovi: `Running/` (`CompilerRunner`, `ProgramRunner`), `Comparison/` (`OutputC
 
 6. **Pravila poređenja:** stdout po tokenima razdvojenim belinama, kao tekst; prijavljuje se prva razlika sa indeksom od 0, a token koji fali je `null`. Sa stderr se poredi samo prva linija koja počinje sa `STOP`. Svaka vrsta razlike (stdout, izlazni kod, `STOP`) ima svoju dijagnostiku.
 
+7. **`Verifier` obrađuje jedan uzorak po pozivu i vraća po jedan rezultat za svaki ulaz.** Oba programa se build-uju jednom. Bez ulaza se pokreću jednom, sa praznim stdin-om. Razlika ili greška na jednom ulazu ne prekida ostale. Ako bilo koji build padne, svaki ulaz dobija `BuildFailed`.
+   *Zašto:* izveštaj prikazuje status po uzorku i ulazu. Pronalaženje uzoraka i petlja kroz njih su posao pozivaoca.
+
+8. **Status `RunFailed`** pored `Match`, `Mismatch`, `BuildFailed` i `Timeout`: bar jedan od dva programa nije mogao da se pokrene (`F2C5007`) ili ulaz nije mogao da se pročita (`F2C5008`). Ima prednost nad `Timeout`.
+   *Zašto:* nijedan od ostala četiri statusa to ne opisuje.
+   *Odbačeno:* prijavljivanje kao `Mismatch` ili `BuildFailed`, što navodi na pogrešan uzrok.
+
+9. **Ime uzorka** je ime `.f90` fajla bez ekstenzije, a za `main.f90` ime njegovog foldera. Izvršni fajlovi idu u `<izlazni folder>/<ime uzorka>/fortran` i `cpp` (na Windows-u sa `.exe`) i ne brišu se posle verifikacije. Izlazni folder, putanju do runtime-a i timeout zadaje pozivalac.
+   *Zašto:* uzorci u folderima se svi zovu `main.f90`, pa bi se inače prepisivali. Sačuvani programi pomažu pri istraživanju razlike.
+
 Otvoreno:
 
 - Da li se realni brojevi porede sa tolerancijom ili kao tekst (trenutno kao tekst).
-- Koji status `Verifier` daje kad program ne može da se pokrene (`Failed`), jer `Match`, `Mismatch`, `BuildFailed` i `Timeout` to ne pokrivaju.

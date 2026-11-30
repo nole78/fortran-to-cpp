@@ -250,7 +250,7 @@ Fortran2Cpp/
 │   │   ├── Running/            CompilerRunner, ProgramRunner                     [1]
 │   │   ├── Comparison/         OutputComparer, ComparisonResult                  [1]
 │   │   ├── Report/             izveštaj o verifikaciji                          [1]
-│   │   └── Verifier.cs                                                           [1]
+│   │   └── Verifying/          Verifier, VerifierOutput                          [1]
 │   ├── Fortran2Cpp.Ai/                                                           [3]
 │   └── Fortran2Cpp.Cli/        Program.cs                                        [1]
 ├── runtime/f2c/                runtime, array, strings, io, ops, stop [1], intrinsics [3]
