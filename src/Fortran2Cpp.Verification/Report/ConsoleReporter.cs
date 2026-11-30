@@ -51,7 +51,7 @@ public class ConsoleReporter(
                                   ? "(none)"
                                   : $"\"{tokenDiff.ExpectedToken}\"") +
                               ", actual: " +
-                              (tokenDiff.ActualToken is null ? "(none)" : $"\"{tokenDiff.ActualToken}\", ");
+                              (tokenDiff.ActualToken is null ? "(none)" : $"\"{tokenDiff.ActualToken}\"");
         }
 
         if (comparisonResult.ExitCodeDifference is not null)
@@ -68,10 +68,10 @@ public class ConsoleReporter(
             formatedResult += $"\n\tstop message: " +
                               "expected: " + (stopMessageDiff.ExpectedMessage is null
                                   ? "(none)"
-                                  : $"\"{stopMessageDiff.ExpectedMessage}\", ") +
+                                  : $"\"{stopMessageDiff.ExpectedMessage}\"") +
                               ", actual: " + (stopMessageDiff.ActualMessage is null
                                   ? "(none)"
-                                  : $"\"{stopMessageDiff.ActualMessage}\", ");
+                                  : $"\"{stopMessageDiff.ActualMessage}\"");
         }
 
         return formatedResult;
