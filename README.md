@@ -18,7 +18,7 @@ Fortran izvor → preprocesiranje → ANTLR (CST) → AstBuilder (AST)
 2. **Parsiranje.** ANTLR gramatika daje CST (parse tree). `AstBuilder` od njega pravi naš AST: čiste, nepromenljive C# record-e nezavisne od gramatike. Ako se gramatika promeni, menja se samo `AstBuilder`.
 3. **Semantička analiza.** `SemanticAnalyzer` pravi tabelu simbola, određuje tipove (uključujući implicitne: imena koja počinju sa I–N su `INTEGER`) i razrešava dvosmislenosti, npr. da li je `a(i)` element niza ili poziv funkcije. Rezultat je `SemanticModel`, koji za svaki čvor kaže na koji simbol se odnosi i kog je tipa. Nepodržani konstrukti (`GOTO`, `COMMON`...) dobijaju dijagnostiku, a ne pogrešan kod.
 4. **Generisanje koda.** Emiteri prevode AST u C++. `PROGRAM` postaje `main()`, `SUBROUTINE` postaje `void` funkcija sa argumentima po referenci, a `INTENT(IN)` postaje `const T&`. Uz kod se generiše `CMakeLists.txt` i kopira runtime.
-5. **Verifikacija.** Originalni program se kompajlira sa `gfortran`, a prevod sa `g++`. Oba se pokreću na istim ulazima i izlazi se porede.
+5. **Verifikacija.** Originalni program se kompajlira sa `gfortran`, a prevod sa `g++` (Debug, da radi provera granica nizova). Oba se pokreću na istim ulazima, uz vremensko ograničenje, i porede se izlaz, izlazni kod i `STOP` poruka.
 6. **Izveštaj.** Sve faze upisuju dijagnostike u zajednički `DiagnosticBag`, a iz njega nastaje izveštaj (konzola, JSON, HTML) sa mapiranjem Fortran linija na C++ linije.
 
 ### Više fajlova (`MODULE`, `USE`, `INCLUDE`)
@@ -185,7 +185,11 @@ samples/free-form/
 
 - Uzorak bez `inputs/` pokreće se jednom, sa praznim stdin-om, a uzorak sa `inputs/` po jednom za svaki `inputs/*.txt`.
 - Verifikacija pokriva samo isprobane ulaze.
-- Izlazi se porede token po token. Celi brojevi moraju biti jednaki, realni brojevi se porede sa tolerancijom (npr. 1e-5 za `REAL`, 1e-12 za `DOUBLE PRECISION`), a razmaci se ignorišu. Poredi se i izlazni kod programa.
+- Porede se tri stvari:
+  - stdout, token po token. Razmaci i prelomi linija se ignorišu, a prijavljuje se prva razlika;
+  - izlazni kod programa. Kod različit od 0 nije greška sam po sebi, bitno je da je isti;
+  - `STOP` poruka na stderr. Ostale linije sa stderr se ne porede.
+- Tokeni se za sada porede kao tekst. Poređenje realnih brojeva sa tolerancijom (npr. 1e-5 za `REAL`, 1e-12 za `DOUBLE PRECISION`) je planirano, ali još nije urađeno.
 - Ulazi se biraju ovako:
   - klase ekvivalencije (tipični ulazi);
   - granične vrednosti (0, 1, prazan niz, petlja sa nula iteracija, negativan korak);
@@ -219,6 +223,9 @@ dotnet run --project src/Fortran2Cpp.Cli -- verify samples/free-form/14_zbir
 
 # testovi (bez E2E testova kojima trebaju kompajleri)
 dotnet test --filter "Category!=E2E"
+
+# svi testovi (trebaju gfortran i g++ na PATH-u)
+dotnet test
 ```
 
 ## Struktura repoa
@@ -239,7 +246,11 @@ Fortran2Cpp/
 │   │   ├── CodeGen/            CppWriter, TypeMapper, Expr/Stmt/DeclEmitter, CMakeGenerator [1],
 │   │   │                       HeaderGenerator [2]
 │   │   └── Transpiler.cs                                                         [1]
-│   ├── Fortran2Cpp.Verification/  CompilerRunner, OutputComparer, Verifier, Report/  [1]
+│   ├── Fortran2Cpp.Verification/
+│   │   ├── Running/            CompilerRunner, ProgramRunner                     [1]
+│   │   ├── Comparison/         OutputComparer, ComparisonResult                  [1]
+│   │   ├── Report/             izveštaj o verifikaciji                          [1]
+│   │   └── Verifier.cs                                                           [1]
 │   ├── Fortran2Cpp.Ai/                                                           [3]
 │   └── Fortran2Cpp.Cli/        Program.cs                                        [1]
 ├── runtime/f2c/                runtime, array, strings, io, ops, stop [1], intrinsics [3]

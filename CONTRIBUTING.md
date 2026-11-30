@@ -131,6 +131,8 @@ Svaka važna tehnička odluka ide u `docs/odluke.md`, uz datum, šta je odlučen
 ### Konvencije koda
 
 - AST čvorovi su nepromenljivi `record`-i i svaki ima `SourceSpan`.
+- Namespace prati folder (`Verification/Comparison/` → `Fortran2Cpp.Verification.Comparison`).
+- Spoljni programi se pokreću preko CliWrap-a, a argumenti se zadaju kao lista, ne kao jedan string (putanje mogu da imaju razmake).
 - Greške se ne bacaju kao izuzeci, nego se upisuju u `DiagnosticBag`. Izuzetak je samo za greške u samom alatu.
 - Šifre dijagnostika su stabilne (npr. `F2C1001`) i navode se u `docs/analiza.md`.
 - Za obilazak AST-a se jednom odlučuje između visitora i `switch` pattern matching-a. Odluka ide u `odluke.md`.
@@ -141,3 +143,4 @@ Svaka važna tehnička odluka ide u `docs/odluke.md`, uz datum, šta je odlučen
 - Jedna test klasa po klasi koja se testira (`DiagnosticBag` → `DiagnosticBagTests`), u folderu koji prati `src/` (`Semantics/`, `CodeGen/`...).
 - Ime testa ima oblik `Akcija_Uslov_OčekivaniRezultat`, na engleskom i bez dijakritika, npr. `CanGenerate_UnsupportedDiagnostic_ShouldBeFalse` ili `EmitDoLoop_NegativeStep_ShouldCountDown`.
 - Telo testa je podeljeno komentarima `// Arrange`, `// Act`, `// Assert`.
+- Testovi koji pozivaju prave kompajlere ili pokreću programe označeni su sa `[Trait("Category", "E2E")]`.
