@@ -1,6 +1,6 @@
 using Fortran2Cpp.Verification.Comparison;
 
-namespace Fortran2Cpp.Verification.Verifier;
+namespace Fortran2Cpp.Verification.Verifying;
 
 public record VerifierOutput(string SampleName, 
     VerificationResult Result,

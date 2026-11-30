@@ -1,9 +1,9 @@
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Verification;
-using Fortran2Cpp.Verification.Verifier;
+using Fortran2Cpp.Verification.Verifying;
 using Shouldly;
 // Verify.Xunit ima svoju klasu istog imena
-using Verifier = Fortran2Cpp.Verification.Verifier.Verifier;
+using Verifier = Fortran2Cpp.Verification.Verifying.Verifier;
 
 namespace Fortran2Cpp.Tests.Verification;
 

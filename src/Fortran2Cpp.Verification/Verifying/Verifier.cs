@@ -2,7 +2,7 @@ using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Verification.Comparison;
 using Fortran2Cpp.Verification.Running;
 
-namespace Fortran2Cpp.Verification.Verifier;
+namespace Fortran2Cpp.Verification.Verifying;
 
 public class Verifier(
     DiagnosticBag diagnostics,
