@@ -109,3 +109,48 @@ samples/free-form/
 5. **Kasnije proširenje:** dodati `samples/multi-file/` za multifajl programe i njihovo testiranje, kao i `samples/negative/` za negativne testove **[nedelja 2]**
 
 6. **Pokretanje sample-ova sa `/inputs`:** pokreće se samo jednom sa praznim stdin ako je `/inputs` prazan, u suprotnom po jednom za svaki `.txt` u `ìnputs`
+
+## 2026-11-30: Verifikacija (`Fortran2Cpp.Verification`)
+
+Fajlovi: `Verifying/` (`Verifier`), `Running/` (`CompilerRunner`, `ProgramRunner`), `Comparison/` (`OutputComparer`).
+
+1. **Kompajleri i programi se pokreću preko CliWrap-a.**
+   *Zašto:* argumenti se zadaju kao lista (razmaci u putanjama), oba izlaza se čitaju istovremeno i timeout ide preko `CancellationToken`-a.
+   *Odbačeno:* `System.Diagnostics.Process` (jedan string argumenata i mogućnost deadlock-a pri čitanju izlaza).
+
+2. **Komande za build:** `gfortran -g` i `g++ -std=c++20 -g -Wall -Wextra -I <runtime>`, bez `-DNDEBUG` (runtime #5). Uspeh se određuje po izlaznom kodu, pa upozorenja nisu greška. Putanju do runtime-a i izlaznog fajla zadaje pozivalac.
+
+3. **Neuspesi idu u `DiagnosticBag`, ne bacaju se:**
+
+   | Šifra | Kada |
+   |---|---|
+   | `F2C5001` / `F2C5002` | Fortran / C++ se ne kompajlira, ili kompajler ne može da se pokrene |
+   | `F2C5003` | razlika u stdout-u ili `STOP` poruci |
+   | `F2C5004` | razlika u izlaznom kodu |
+   | `F2C5005` | program je prekoračio vremensko ograničenje |
+   | `F2C5006` | izlazni folder ne može da se napravi |
+   | `F2C5007` | program ne može da se pokrene |
+   | `F2C5008` | ulazni fajl ne može da se pročita |
+
+4. **Izlazni kod različit od 0 nije greška u `ProgramRunner`-u.** Rezultat ima status `Completed`, `Timeout` ili `Failed`, a `ExitCode` je `null` ako program nije završio.
+   *Zašto:* `STOP n` i loš ulaz su očekivano ponašanje (runtime #9), koje se poredi.
+
+5. **`OutputComparer` prima `ProgramOutput` (stdout, stderr, izlazni kod), bez statusa.** `Verifier` proverava status i poredi samo programe koji su završili.
+   *Zašto:* prazni izlazi dva neuspela pokretanja ne smeju da izgledaju kao poklapanje.
+   *Odbačeno:* poređenje dva `ProgramRunnerOutput`-a.
+
+6. **Pravila poređenja:** stdout po tokenima razdvojenim belinama, kao tekst; prijavljuje se prva razlika sa indeksom od 0, a token koji fali je `null`. Sa stderr se poredi samo prva linija koja počinje sa `STOP`. Svaka vrsta razlike (stdout, izlazni kod, `STOP`) ima svoju dijagnostiku.
+
+7. **`Verifier` obrađuje jedan uzorak po pozivu i vraća po jedan rezultat za svaki ulaz.** Oba programa se build-uju jednom. Bez ulaza se pokreću jednom, sa praznim stdin-om. Razlika ili greška na jednom ulazu ne prekida ostale. Ako bilo koji build padne, svaki ulaz dobija `BuildFailed`.
+   *Zašto:* izveštaj prikazuje status po uzorku i ulazu. Pronalaženje uzoraka i petlja kroz njih su posao pozivaoca.
+
+8. **Status `RunFailed`** pored `Match`, `Mismatch`, `BuildFailed` i `Timeout`: bar jedan od dva programa nije mogao da se pokrene (`F2C5007`) ili ulaz nije mogao da se pročita (`F2C5008`). Ima prednost nad `Timeout`.
+   *Zašto:* nijedan od ostala četiri statusa to ne opisuje.
+   *Odbačeno:* prijavljivanje kao `Mismatch` ili `BuildFailed`, što navodi na pogrešan uzrok.
+
+9. **Ime uzorka** je ime `.f90` fajla bez ekstenzije, a za `main.f90` ime njegovog foldera. Izvršni fajlovi idu u `<izlazni folder>/<ime uzorka>/fortran` i `cpp` (na Windows-u sa `.exe`) i ne brišu se posle verifikacije. Izlazni folder, putanju do runtime-a i timeout zadaje pozivalac.
+   *Zašto:* uzorci u folderima se svi zovu `main.f90`, pa bi se inače prepisivali. Sačuvani programi pomažu pri istraživanju razlike.
+
+Otvoreno:
+
+- Da li se realni brojevi porede sa tolerancijom ili kao tekst (trenutno kao tekst).
