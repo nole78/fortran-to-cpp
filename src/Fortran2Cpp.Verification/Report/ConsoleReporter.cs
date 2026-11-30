@@ -50,7 +50,7 @@ public class ConsoleReporter(
                               "expected: " + (tokenDiff.ExpectedToken is null
                                   ? "(none)"
                                   : $"\"{tokenDiff.ExpectedToken}\"") +
-                              ", actual :" +
+                              ", actual: " +
                               (tokenDiff.ActualToken is null ? "(none)" : $"\"{tokenDiff.ActualToken}\", ");
         }
 
@@ -58,18 +58,18 @@ public class ConsoleReporter(
         {
             var exitCodeDiff = comparisonResult.ExitCodeDifference;
             formatedResult += $"\n\texit code: " +
-                              $"expected \"{exitCodeDiff.ExpectedExitCode}\"" +
-                              $", actual \"{exitCodeDiff.ActualExitCode}\"";
+                              $"expected: \"{exitCodeDiff.ExpectedExitCode}\"" +
+                              $", actual: \"{exitCodeDiff.ActualExitCode}\"";
         }
 
         if (comparisonResult.StopMessageDifference is not null)
         {
             var stopMessageDiff = comparisonResult.StopMessageDifference;
             formatedResult += $"\n\tstop message: " +
-                              "expected :" + (stopMessageDiff.ExpectedMessage is null
+                              "expected: " + (stopMessageDiff.ExpectedMessage is null
                                   ? "(none)"
                                   : $"\"{stopMessageDiff.ExpectedMessage}\", ") +
-                              ", actual :" + (stopMessageDiff.ActualMessage is null
+                              ", actual: " + (stopMessageDiff.ActualMessage is null
                                   ? "(none)"
                                   : $"\"{stopMessageDiff.ActualMessage}\", ");
         }
