@@ -112,7 +112,7 @@ samples/free-form/
 
 ## 2026-11-30: Verifikacija (`Fortran2Cpp.Verification`)
 
-Fajlovi: `Verifier/` (`Verifier`), `Running/` (`CompilerRunner`, `ProgramRunner`), `Comparison/` (`OutputComparer`).
+Fajlovi: `Verifying/` (`Verifier`), `Running/` (`CompilerRunner`, `ProgramRunner`), `Comparison/` (`OutputComparer`).
 
 1. **Kompajleri i programi se pokreću preko CliWrap-a.**
    *Zašto:* argumenti se zadaju kao lista (razmaci u putanjama), oba izlaza se čitaju istovremeno i timeout ide preko `CancellationToken`-a.
