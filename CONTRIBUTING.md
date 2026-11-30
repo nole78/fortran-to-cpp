@@ -38,16 +38,15 @@ Cilj: spremni ugovor, front-end za jedan fajl, runtime i osnova verifikacije. Co
 | Anja | Integracija ANTLR-a i provera gramatike na korpusu (velika/mala slova, `&`). `SyntaxErrorListener`. `AstBuilder` za konstrukte faze 1. `SemanticAnalyzer` za jedan fajl: deklaracije, implicitni tipovi, niz ili poziv, `INTENT`. `UnsupportedDetector`. Snapshot testovi AST-a. |
 | David | Runtime: `array.hpp`, `io.hpp`, `ops.hpp`, `strings.hpp`, `stop.hpp`. `CompilerRunner`, `ProgramRunner`, `OutputComparer`. |
 
-### Nedelja 2: CodeGen i više fajlova (kraj faze 1, faza 2)
+### Nedelja 2: CodeGen i CLI za jedan fajl (kraj faze 1)
 
-Cilj: korpus `samples/free-form/` prolazi end-to-end (Fortran → C++ → g++ → poređenje sa gfortranom), a zatim se prevodi, kompajlira i verifikuje folder sa više fajlova i modula.
+Cilj: korpus `samples/free-form/` prolazi end-to-end (Fortran → C++ → g++ → poređenje sa gfortranom), a alat se pokreće iz terminala nad jednim fajlom.
 
 | Ko | Zadaci |
 |---|---|
 | Anja | Učitavanje svih fajlova projekta. `IncludeResolver` uz `SourceMap`. Parsiranje `MODULE`, `USE`, `ONLY`, preimenovanja, `PUBLIC`/`PRIVATE`. Globalna tabela simbola. `ModuleGraph`: topološki redosled i detekcija ciklusa. |
-| David (kraj faze 1) | `Verifier` i izveštaj u konzoli. `CppWriter`, `TypeMapper`, `ExprEmitter`, `StmtEmitter`, `DeclEmitter`, `CMakeGenerator`. Snapshot testovi generisanog C++-a. |
-| David (faza 2) | `HeaderGenerator`: `.hpp/.cpp` po modulu, `namespace`, `externals.hpp`. CMake za više fajlova. Verifikacija celog projekta (gfortran topološkim redom). |
-| David (ako ostane vremena, inače nedelja 3) | JSON i HTML izveštaj sa statusom po fajlu, dijagnostikama i mapom Fortran → C++ linija. |
+| David (CodeGen) | `Verifier` i izveštaj u konzoli. `CppWriter`, `TypeMapper`, `ExprEmitter`, `StmtEmitter`, `DeclEmitter`, `CMakeGenerator`. Snapshot testovi generisanog C++-a. |
+| David (CLI, posle CodeGen-a) | Komande `convert` i `verify` za jedan fajl: opcije, ispis dijagnostika, izlazni kodovi. |
 | Zajedno | Dogovor o ugovoru za `MODULE` i `USE`. `Transpiler.cs` i `Cli` komanda `convert`. |
 | Zajedno | Korpus `samples/multi-file/`: 3–4 projekta sa modulima i jedan sa namernim ciklusom. Komanda `verify`. |
 
