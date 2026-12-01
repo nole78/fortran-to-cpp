@@ -85,7 +85,7 @@ Fajlovi: `array.hpp`, `strings.hpp`, `ops.hpp`, `io.hpp`, `stop.hpp`, `runtime.h
 ### Napomene za CodeGen
 
 - Deklaracije inicijalizovati na nulu (`int c = 0;`): gfortran promenljive glavnog programa kreću od 0, a lokalne promenljive u C++-u su smeće.
-- Niz stringova traži početnu vrednost: `f2c::Array<f2c::FixedString, 1> names({f2c::Bounds(1, 2)}, f2c::FixedString(3));`.
+- Niz stringova traži početnu vrednost: `Array<FixedString, 1> names({Bounds(1, 2)}, FixedString(3));`.
 - Literal kao string piše se kao `"..."`; `Print` ima poseban overload za `const char*`, inače bi se literal ispisao kao `T`.
 
 ## 2026-11-29: Samples struktura foldera
@@ -164,3 +164,10 @@ Otvoreno:
 2. **Linije se završavaju sa `\n` na svim sistemima.**
    *Zašto:* isti Fortran ulaz daje isti izlaz na Windows-u i Linux-u, pa testovi mogu da porede tekst znak po znak.
    *Odbačeno:* `Environment.NewLine` i `StringBuilder.AppendLine`, koji na Windows-u pišu `\r\n`.
+
+## 2026-12-01: Imena iz runtime-a u generisanom kodu
+
+1. **Generisani kod piše `using namespace f2c;` posle `#include "f2c/runtime.hpp"`, a runtime imena (`Array`, `FixedString`, `Bounds`, `Print`, `Read`, `ipow`, `rpow`, `stop`, `concat`) piše bez `f2c::`.** `TypeMapper` zato vraća `FixedString` i `Array<T, Rank>`.
+   *Zašto:* kod je čitljiviji, a isti oblik već koristi ručno pisan par u `demo/runtime/`.
+   *Odbačeno:* `f2c::` ispred svakog imena.
+   *Napomena:* runtime i dalje živi u `namespace f2c`, a ranije odluke i issue-i (#14, #16, #17) pišu `f2c::` kao puno ime. Primeri u README-u i u napomenama za CodeGen su usklađeni sa ovom odlukom.
