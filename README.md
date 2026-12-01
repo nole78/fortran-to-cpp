@@ -141,12 +141,12 @@ end program
 #include "f2c/runtime.hpp"
 
 int main() {
-    int i = 0;
-    f2c::Array<float, 1> a(5);          // indeksi 1..5
-    for (i = 1; i <= 5; ++i) {
-        a(i) = static_cast<float>(f2c::ipow(i, 2));
-    }
-    f2c::Print() << a(3);               // 9.00000000, kao gfortran
+	int i = 0;
+	f2c::Array<float, 1> a(5);          // indeksi 1..5
+	for (i = 1; i <= 5; ++i) {
+		a(i) = static_cast<float>(f2c::ipow(i, 2));
+	}
+	f2c::Print() << a(3);               // 9.00000000, kao gfortran
 }
 ```
 

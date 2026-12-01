@@ -154,3 +154,13 @@ Fajlovi: `Verifying/` (`Verifier`), `Running/` (`CompilerRunner`, `ProgramRunner
 Otvoreno:
 
 - Da li se realni brojevi porede sa tolerancijom ili kao tekst (trenutno kao tekst).
+
+## 2026-12-01: Format generisanog C++ koda (`CodeGen/CppWriter`)
+
+1. **Uvlačenje je jedan tab po nivou.**
+   *Zašto:* jedan znak po nivou, a širinu prikaza svako podešava u svom editoru.
+   *Odbačeno:* 4 razmaka.
+
+2. **Linije se završavaju sa `\n` na svim sistemima.**
+   *Zašto:* isti Fortran ulaz daje isti izlaz na Windows-u i Linux-u, pa testovi mogu da porede tekst znak po znak.
+   *Odbačeno:* `Environment.NewLine` i `StringBuilder.AppendLine`, koji na Windows-u pišu `\r\n`.
