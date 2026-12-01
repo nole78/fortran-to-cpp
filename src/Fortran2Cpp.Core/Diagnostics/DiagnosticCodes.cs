@@ -28,6 +28,9 @@ public static class DiagnosticCodes
     public const string ArgumentCountMismatch = "F2C2005";
     public const string TypeMismatch = "F2C2006";
     public const string NonConstantParameter = "F2C2007";
+    public const string AssignToIntentIn = "F2C2008";   // dodela dummy argumentu sa intent(in)
+    public const string ExitOutsideLoop = "F2C2009";   // exit/cycle van petlje
+
 
     // 3xxx: nepodržano
     public const string UnsupportedStatement = "F2C3001";  // GOTO, COMMON, EQUIVALENCE, FORMAT...

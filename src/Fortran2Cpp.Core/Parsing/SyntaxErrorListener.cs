@@ -6,12 +6,12 @@ namespace Fortran2Cpp.Core.Parsing;
 
 public sealed class SyntaxErrorListener : BaseErrorListener, IAntlrErrorListener<int>
 {
-    private readonly DiagnosticBag _diagnostics;
+    private readonly DiagnosticBag _diagnostic;
     private readonly string _file;
 
     public SyntaxErrorListener(DiagnosticBag diagnostics, string file)
     {
-        _diagnostics = diagnostics;
+        _diagnostic = diagnostics;
         _file = file;
     }
 
@@ -38,7 +38,7 @@ public sealed class SyntaxErrorListener : BaseErrorListener, IAntlrErrorListener
     private void Report(int line, int charPositionInLine, string msg) 
     {
         var span = new SourceSpan(_file, line, charPositionInLine + 1, line, charPositionInLine + 1);
-        _diagnostics.Error(DiagnosticCodes.SyntaxError, msg, span);
+        _diagnostic.Error(DiagnosticCodes.SyntaxError, msg, span);
     }
 
 }
