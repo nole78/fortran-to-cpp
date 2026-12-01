@@ -1,0 +1,505 @@
+using Fortran2Cpp.Core.Ast;
+using Fortran2Cpp.Core.CodeGen;
+using Shouldly;
+
+namespace Fortran2Cpp.Tests.CodeGen;
+
+public class ExprEmitterTests
+{
+    private static SourceSpan L(int line) => new("test.f90", line, 1, line, 1);
+
+    private static Expr Int(long value) => new IntLiteral(value, value.ToString(), L(1));
+    private static Expr Name(string name) => new NameExpr(name, L(1));
+    private static Expr Bin(BinaryOp op, Expr left, Expr right) => new BinaryExpr(op, left, right, L(1));
+    private static Expr Un(UnaryOp op, Expr operand) => new UnaryExpr(op, operand, L(1));
+    private static Expr Paren(Expr inner) => new ParenExpr(inner, L(1));
+
+    // ---------------------------------------------------------------------
+    // Literali i imena
+    // ---------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(7)]
+    [InlineData(2147483647)]
+    public void Emit_IntLiteral_ShouldUseOriginalText(long value)
+    {
+        // Arrange
+        var expr = Int(value);
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe(value.ToString());
+    }
+
+    /// <summary>
+    /// <code>x</code>
+    /// </summary>
+    [Fact]
+    public void Emit_NameExpr_ShouldEmitName()
+    {
+        // Arrange
+        var expr = Name("x");
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("x");
+    }
+
+    [Theory]
+    [InlineData(true, "true")]
+    [InlineData(false, "false")]
+    public void Emit_LogicalLiteral_ShouldBeLowercaseCppBool(bool value, string expected)
+    {
+        // Arrange
+        var expr = new LogicalLiteral(value, L(1));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe(expected);
+    }
+
+    // Single precision dobija sufiks f, a d/D eksponent double literala postaje e.
+    [Theory]
+    [InlineData("1.0", false, "1.0f")]
+    [InlineData("1.5e3", false, "1.5e3f")]
+    [InlineData(".5", false, ".5f")]
+    [InlineData("1.5d3", true, "1.5e3")]
+    [InlineData("2.5D-2", true, "2.5e-2")]
+    [InlineData("1.0d0", true, "1.0e0")]
+    public void Emit_RealLiteral_ShouldMapSingleAndDoublePrecision(string text, bool isDouble, string expected)
+    {
+        // Arrange
+        var expr = new RealLiteral(text, isDouble, L(1));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe(expected);
+    }
+
+    /// <summary>
+    /// <code>'hello'</code>
+    /// </summary>
+    [Fact]
+    public void Emit_StringLiteral_ShouldBeInDoubleQuotes()
+    {
+        // Arrange
+        var expr = new StringLiteral("hello", L(1));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("\"hello\"");
+    }
+
+    [Theory]
+    [InlineData("say \"hi\"", "\"say \\\"hi\\\"\"")]
+    [InlineData("a\\b", "\"a\\\\b\"")]
+    [InlineData("", "\"\"")]
+    public void Emit_StringLiteral_ShouldEscapeQuoteAndBackslash(string value, string expected)
+    {
+        // Arrange
+        var expr = new StringLiteral(value, L(1));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe(expected);
+    }
+
+    // ---------------------------------------------------------------------
+    // Binarni operatori
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// <code>a + b</code>  (isto za -, *, /)
+    /// </summary>
+    [Theory]
+    [InlineData(BinaryOp.Add, "a + b")]
+    [InlineData(BinaryOp.Sub, "a - b")]
+    [InlineData(BinaryOp.Mul, "a * b")]
+    [InlineData(BinaryOp.Div, "a / b")]
+    public void Emit_ArithmeticBinary_ShouldUseCppOperator(BinaryOp op, string expected)
+    {
+        // Arrange
+        var expr = Bin(op, Name("a"), Name("b"));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe(expected);
+    }
+
+    /// <summary>
+    /// <code>a == b</code> i <code>a .eq. b</code> su isti operator.
+    /// </summary>
+    [Theory]
+    [InlineData(BinaryOp.Eq, "a == b")]
+    [InlineData(BinaryOp.Ne, "a != b")]
+    [InlineData(BinaryOp.Lt, "a < b")]
+    [InlineData(BinaryOp.Le, "a <= b")]
+    [InlineData(BinaryOp.Gt, "a > b")]
+    [InlineData(BinaryOp.Ge, "a >= b")]
+    public void Emit_RelationalBinary_ShouldUseCppOperator(BinaryOp op, string expected)
+    {
+        // Arrange
+        var expr = Bin(op, Name("a"), Name("b"));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe(expected);
+    }
+
+    /// <summary>
+    /// <code>a .and. b</code>, <code>.or.</code>, <code>.eqv.</code>, <code>.neqv.</code>
+    /// </summary>
+    [Theory]
+    [InlineData(BinaryOp.And, "a && b")]
+    [InlineData(BinaryOp.Or, "a || b")]
+    [InlineData(BinaryOp.Eqv, "a == b")]
+    [InlineData(BinaryOp.Neqv, "a != b")]
+    public void Emit_LogicalBinary_ShouldUseCppOperator(BinaryOp op, string expected)
+    {
+        // Arrange
+        var expr = Bin(op, Name("a"), Name("b"));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe(expected);
+    }
+
+    /// <summary>
+    /// <code>a ** 2</code>
+    /// </summary>
+    [Fact]
+    public void Emit_Pow_ShouldBeIpowCall()
+    {
+        // Arrange
+        var expr = Bin(BinaryOp.Pow, Name("a"), Int(2));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("ipow(a, 2)");
+    }
+
+    /// <summary>
+    /// <code>2 ** 3 ** 2</code>  (desno asocijativno: 2 ** (3 ** 2))
+    /// </summary>
+    [Fact]
+    public void Emit_NestedPow_ShouldNestIpowCalls()
+    {
+        // Arrange
+        var expr = Bin(BinaryOp.Pow, Int(2), Bin(BinaryOp.Pow, Int(3), Int(2)));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("ipow(2, ipow(3, 2))");
+    }
+
+    // ---------------------------------------------------------------------
+    // Unarni operatori
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// <code>-a</code>, <code>+a</code>, <code>.not. a</code>
+    /// </summary>
+    [Theory]
+    [InlineData(UnaryOp.Minus, "-a")]
+    [InlineData(UnaryOp.Plus, "+a")]
+    [InlineData(UnaryOp.Not, "!a")]
+    public void Emit_Unary_ShouldPutOperatorDirectlyBeforeOperand(UnaryOp op, string expected)
+    {
+        // Arrange
+        var expr = Un(op, Name("a"));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe(expected);
+    }
+
+    // ---------------------------------------------------------------------
+    // Zagrade
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// <code>(a + b) * 3</code>  (zagrade iz izvora, bez dodatnih)
+    /// </summary>
+    [Fact]
+    public void Emit_ParenExprAsOperand_ShouldNotAddExtraParentheses()
+    {
+        // Arrange
+        var expr = Bin(BinaryOp.Mul, Paren(Bin(BinaryOp.Add, Name("a"), Name("b"))), Int(3));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("(a + b) * 3");
+    }
+
+    /// <summary>
+    /// <code>(a)</code>
+    /// </summary>
+    [Fact]
+    public void Emit_ParenExpr_ShouldKeepSourceParentheses()
+    {
+        // Arrange
+        var expr = Paren(Name("a"));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("(a)");
+    }
+
+    /// <summary>
+    /// <code>a + b * 3</code>  (stablo: a + (b * 3))
+    /// </summary>
+    [Fact]
+    public void Emit_BinaryInsideBinary_ShouldParenthesizeInnerOperand()
+    {
+        // Arrange
+        var expr = Bin(BinaryOp.Add, Name("a"), Bin(BinaryOp.Mul, Name("b"), Int(3)));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("a + (b * 3)");
+    }
+
+    /// <summary>
+    /// <code>a - b - 3</code>  (levo asocijativno: (a - b) - 3)
+    /// </summary>
+    [Fact]
+    public void Emit_LeftNestedBinary_ShouldParenthesizeLeftOperand()
+    {
+        // Arrange
+        var expr = Bin(BinaryOp.Sub, Bin(BinaryOp.Sub, Name("a"), Name("b")), Int(3));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("(a - b) - 3");
+    }
+
+    /// <summary>
+    /// Stablo je desno ugnježdeno: Add(3, Add(5, 6)).
+    /// <code>3 + (5 + 6)</code>
+    /// </summary>
+    [Fact]
+    public void Emit_RightNestedBinary_ShouldParenthesizeRightOperand()
+    {
+        // Arrange
+        var expr = Bin(BinaryOp.Add, Int(3), Bin(BinaryOp.Add, Int(5), Int(6)));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("3 + (5 + 6)");
+    }
+
+    /// <summary>
+    /// <code>-a * b</code>  (u Fortranu je to -(a * b))
+    /// </summary>
+    [Fact]
+    public void Emit_UnaryOfBinary_ShouldParenthesizeOperand()
+    {
+        // Arrange
+        var expr = Un(UnaryOp.Minus, Bin(BinaryOp.Mul, Name("a"), Name("b")));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("-(a * b)");
+    }
+
+    /// <summary>
+    /// <code>- (-a)</code>  (bez zagrada bi u C++-u ispalo <c>--a</c>, dekrement)
+    /// </summary>
+    [Fact]
+    public void Emit_UnaryOfUnary_ShouldParenthesizeOperand()
+    {
+        // Arrange
+        var expr = Un(UnaryOp.Minus, Un(UnaryOp.Minus, Name("a")));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("-(-a)");
+    }
+
+    /// <summary>
+    /// <code>(-a) * b</code>  (unarni izraz kao operand binarnog)
+    /// </summary>
+    [Fact]
+    public void Emit_UnaryAsBinaryOperand_ShouldParenthesizeUnary()
+    {
+        // Arrange
+        var expr = Bin(BinaryOp.Mul, Un(UnaryOp.Minus, Name("a")), Name("b"));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("(-a) * b");
+    }
+
+    /// <summary>
+    /// <code>-a ** 2</code>  (stablo: -(a ** 2); Pow je poziv funkcije, pa mu zagrade ne trebaju)
+    /// </summary>
+    [Fact]
+    public void Emit_UnaryOfPow_ShouldNotWrapIpowCall()
+    {
+        // Arrange
+        var expr = Un(UnaryOp.Minus, Bin(BinaryOp.Pow, Name("a"), Int(2)));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("-ipow(a, 2)");
+    }
+
+    /// <summary>
+    /// <code>a + b ** 2</code>
+    /// </summary>
+    [Fact]
+    public void Emit_PowAsBinaryOperand_ShouldNotWrapIpowCall()
+    {
+        // Arrange
+        var expr = Bin(BinaryOp.Add, Name("a"), Bin(BinaryOp.Pow, Name("b"), Int(2)));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("a + ipow(b, 2)");
+    }
+
+    /// <summary>
+    /// <code>a // b</code>
+    /// </summary>
+    [Fact]
+    public void Emit_Concat_ShouldBeConcatCall()
+    {
+        // Arrange
+        var expr = Bin(BinaryOp.Concat, Name("a"), Name("b"));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("concat(a, b)");
+    }
+
+    /// <summary>
+    /// <code>a // b // c</code>  (levo asocijativno)
+    /// </summary>
+    [Fact]
+    public void Emit_NestedConcat_ShouldNestConcatCalls()
+    {
+        // Arrange
+        var expr = Bin(BinaryOp.Concat, Bin(BinaryOp.Concat, Name("a"), Name("b")), Name("c"));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("concat(concat(a, b), c)");
+    }
+
+    /// <summary>
+    /// <code>(a + b) ** 2</code>
+    /// </summary>
+    [Fact]
+    public void Emit_PowWithParenBase_ShouldKeepSourceParentheses()
+    {
+        // Arrange
+        var expr = Bin(BinaryOp.Pow, Paren(Bin(BinaryOp.Add, Name("a"), Name("b"))), Int(2));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("ipow((a + b), 2)");
+    }
+
+    /// <summary>
+    /// <code>.not. a .and. b</code>  (stablo: (.not. a) .and. b)
+    /// </summary>
+    [Fact]
+    public void Emit_NotAsAndOperand_ShouldParenthesizeUnary()
+    {
+        // Arrange
+        var expr = Bin(BinaryOp.And, Un(UnaryOp.Not, Name("a")), Name("b"));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("(!a) && b");
+    }
+
+    /// <summary>
+    /// <code>a &lt; b .and. c &gt; d</code>  (stablo: (a &lt; b) .and. (c &gt; d))
+    /// </summary>
+    [Fact]
+    public void Emit_RelationalsInsideAnd_ShouldParenthesizeBothOperands()
+    {
+        // Arrange
+        var expr = Bin(BinaryOp.And,
+            Bin(BinaryOp.Lt, Name("a"), Name("b")),
+            Bin(BinaryOp.Gt, Name("c"), Name("d")));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("(a < b) && (c > d)");
+    }
+
+    /// <summary>
+    /// <code>a + b + c + d</code>  (stablo ((a + b) + c) + d)
+    /// </summary>
+    [Fact]
+    public void Emit_DeeplyLeftNestedBinary_ShouldParenthesizeEveryLevel()
+    {
+        // Arrange
+        var ab = Bin(BinaryOp.Add, Name("a"), Name("b"));
+        var abc = Bin(BinaryOp.Add, ab, Name("c"));
+        var expr = Bin(BinaryOp.Add, abc, Name("d"));
+
+        // Act
+        var cpp = ExprEmitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("((a + b) + c) + d");
+    }
+}
