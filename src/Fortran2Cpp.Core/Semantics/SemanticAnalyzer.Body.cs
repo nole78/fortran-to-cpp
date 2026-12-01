@@ -107,6 +107,10 @@ public sealed partial class SemanticAnalyzer
                 _diagnostic.Error(DiagnosticCodes.ExitOutsideLoop,
                     "'exit' and 'cycle' must be inside a loop.", stmt.Span);
                 break;
+            case ReturnStmt:
+                if (unit.Kind == UnitKind.Program)
+                    _diagnostic.Error(DiagnosticCodes.ReturnInMainProgram, "RETURN is not allowed in main", stmt.Span);
+                break;
 
                 // ExitStmt, CycleStmt (in a loop), ReturnStmt, UnsupportedStmt: don't have statements
         }

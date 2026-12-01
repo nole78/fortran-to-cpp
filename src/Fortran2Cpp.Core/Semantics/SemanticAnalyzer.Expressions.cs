@@ -131,7 +131,7 @@ public sealed partial class SemanticAnalyzer
 
         // 1. Variable inside given scope
         var v = ResolveVariable(unit, nc.Name);
-        if (v is not null && v.Kind != VariableKind.FunctionResult)
+        if (v is not null && v.Type.IsArray)
             return TypeOfArrayElement(nc, v, argTypes);
 
         // 2. Function from given file
@@ -208,10 +208,11 @@ public sealed partial class SemanticAnalyzer
     private void CheckArguments(UnitSymbol callee, List<FortranType> argTypes, SourceSpan where)
     {
         var ps = callee.Params;
+
         if (ps.Length != argTypes.Count)
         {
             _diagnostic.Error(DiagnosticCodes.ArgumentCountMismatch,
-                $"'{callee.Name}' gets {ps.Length} argumenats, but was called with {argTypes.Count}.", where);
+                $"'{callee.Name}' gets {ps.Length} arguments, but was called with {argTypes.Count}.", where);
             return;
         }
 
@@ -219,7 +220,9 @@ public sealed partial class SemanticAnalyzer
         {
             var expected = ps[i].Type;
             var actual = argTypes[i];
-            if (expected.Base != actual.Base || expected.IsArray != actual.IsArray)
+            if (expected.IsArray != actual.IsArray)
+                _diagnostic.Unsupported(DiagnosticCodes.UnsupportedKind, "Expected an array, but got an array element", where);
+            if (expected.Base != actual.Base)
                 Mismatch($"Argument {i + 1} from function '{callee.Name}': expected {Describe(expected)}, but got {Describe(actual)}.",
                     where);
         }

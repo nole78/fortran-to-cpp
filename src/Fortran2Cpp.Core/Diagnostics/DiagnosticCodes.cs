@@ -30,13 +30,14 @@ public static class DiagnosticCodes
     public const string NonConstantParameter = "F2C2007";
     public const string AssignToIntentIn = "F2C2008";   // dodela dummy argumentu sa intent(in)
     public const string ExitOutsideLoop = "F2C2009";   // exit/cycle van petlje
-
+    public const string ReturnInMainProgram = "F2C2010";
 
     // 3xxx: nepodržano
     public const string UnsupportedStatement = "F2C3001";  // GOTO, COMMON, EQUIVALENCE, FORMAT...
     public const string UnsupportedKind = "F2C3002";       // integer(kind=8), real(8)
     public const string UnsupportedArrayShape = "F2C3003"; // a(:), a(*), rank > 2
     public const string UnsupportedIo = "F2C3004";         // WRITE(10,*), formatirani izlaz
+    public const string UnsupportedArgument = "F2C3005";   // call s(a(2), 3) kad je parametar niz
 
     // 4xxx: generisanje koda
     public const string LossyConversion = "F2C4001";       // Warning: npr. real → integer dodela

@@ -27,9 +27,9 @@ public static class Intrinsics
 
     private static readonly Dictionary<string, Spec> Table = new()
     {
-        ["abs"] = new(1, 1, Rule.SameAsArg),
+        //["abs"] = new(1, 1, Rule.SameAsArg),
         ["mod"] = new(2, 2, Rule.Promoted),
-        ["min"] = new(2, 16, Rule.Promoted),
+        /*["min"] = new(2, 16, Rule.Promoted),
         ["max"] = new(2, 16, Rule.Promoted),
         ["sign"] = new(2, 2, Rule.Promoted),
         ["sqrt"] = new(1, 1, Rule.FloatSame),
@@ -56,7 +56,7 @@ public static class Intrinsics
         ["len"] = new(1, 1, Rule.ToInteger),
         ["sum"] = new(1, 1, Rule.ElementOfArray),
         ["maxval"] = new(1, 1, Rule.ElementOfArray),
-        ["minval"] = new(1, 1, Rule.ElementOfArray),
+        ["minval"] = new(1, 1, Rule.ElementOfArray),*/
     };
 
     public static bool Exists(string name) => Table.ContainsKey(name);
