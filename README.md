@@ -114,11 +114,11 @@ public sealed record DoLoop(string Var, Expr Start, Expr End, Expr? Step,
 
 | Header | Sadrži | Fortran → C++ |
 |---|---|---|
-| `array.hpp` | `f2c::Array<T, Rank>`: indeksi od 1 ili od zadate donje granice, column-major raspored, provera granica u debug build-u | `real :: m(2, 3)` → `f2c::Array<float, 2> m(2, 3);`<br>`real :: z(0:9)` → `f2c::Array<float, 1> z({f2c::Bounds(0, 9)});` |
-| `strings.hpp` | `f2c::FixedString` za `CHARACTER(len=n)`: dopunjava razmacima, odseca višak, poredi bez razmaka na kraju | `character(len=5) :: s` → `f2c::FixedString s(5);`<br>`s // t` → `f2c::concat(s, t)` |
-| `io.hpp` | `PRINT *`, `WRITE(*,*)` i `READ *`, sa formatom brojeva kao kod gfortrana i `T`/`F` za logičke vrednosti | `print *, x, 'a'` → `f2c::Print() << x << "a";`<br>`read *, n` → `f2c::Read() >> n;` |
-| `ops.hpp` | `**` | `i ** n` → `f2c::ipow(i, n)`, `x ** y` → `f2c::rpow(x, y)` |
-| `stop.hpp` | `STOP`, sa porukom i izlaznim kodom kao kod gfortrana | `stop 3` → `f2c::stop(3);` |
+| `array.hpp` | `f2c::Array<T, Rank>`: indeksi od 1 ili od zadate donje granice, column-major raspored, provera granica u debug build-u | `real :: m(2, 3)` → `Array<float, 2> m(2, 3);`<br>`real :: z(0:9)` → `Array<float, 1> z({Bounds(0, 9)});` |
+| `strings.hpp` | `f2c::FixedString` za `CHARACTER(len=n)`: dopunjava razmacima, odseca višak, poredi bez razmaka na kraju | `character(len=5) :: s` → `FixedString s(5);`<br>`s // t` → `concat(s, t)` |
+| `io.hpp` | `PRINT *`, `WRITE(*,*)` i `READ *`, sa formatom brojeva kao kod gfortrana i `T`/`F` za logičke vrednosti | `print *, x, 'a'` → `Print() << x << "a";`<br>`read *, n` → `Read() >> n;` |
+| `ops.hpp` | `**` | `i ** n` → `ipow(i, n)`, `x ** y` → `rpow(x, y)` |
+| `stop.hpp` | `STOP`, sa porukom i izlaznim kodom kao kod gfortrana | `stop 3` → `stop(3);` |
 | `intrinsics.hpp` | `MOD`, `ABS`, `SQRT`, `SUM`... | nedelja 3 |
 
 Obrazloženja (zašto C++20, zašto `std::vector`, zašto `Print()` objekat...) su u [docs/odluke.md](docs/odluke.md).
@@ -140,13 +140,15 @@ end program
 ```cpp
 #include "f2c/runtime.hpp"
 
+using namespace f2c;
+
 int main() {
     int i = 0;
-    f2c::Array<float, 1> a(5);          // indeksi 1..5
+    Array<float, 1> a(5);              // indeksi 1..5
     for (i = 1; i <= 5; ++i) {
-        a(i) = static_cast<float>(f2c::ipow(i, 2));
+        a(i) = static_cast<float>(ipow(i, 2));
     }
-    f2c::Print() << a(3);               // 9.00000000, kao gfortran
+    Print() << a(3);                   // 9.00000000, kao gfortran
 }
 ```
 
