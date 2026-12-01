@@ -9,11 +9,11 @@ using Antlr4.Runtime.Misc;
 public sealed class AstBuilder : FortranBaseVisitor<Node>
 {
     private readonly string _file;
-    private readonly DiagnosticBag _diagnostics;
+    private readonly DiagnosticBag _diagnostic;
     public AstBuilder(string file, DiagnosticBag diagnostics)
     {
         _file = file;
-        _diagnostics = diagnostics;
+        _diagnostic = diagnostics;
     }
 
     private SourceSpan Span(ParserRuleContext ctx)
@@ -62,7 +62,7 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
 
         var endName = endId.GetText().ToLowerInvariant();
         if (endName != name)
-            _diagnostics.Warning(DiagnosticCodes.EndNameMismatch,
+            _diagnostic.Warning(DiagnosticCodes.EndNameMismatch,
                 $"Name '{endName}' after 'end {unitKind}' does not match '{name}'",
                 Span(ctx));
     }
@@ -244,7 +244,7 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
                     intent = Intent.InOut;
                     break;
                 default:
-                    _diagnostics.Error(DiagnosticCodes.InvalidIntent,
+                    _diagnostic.Error(DiagnosticCodes.InvalidIntent,
                         $"Unknown intent '{text}' (expected in, out or inout)", Span(ctx));
                     intent = Intent.In;
                     break;
@@ -300,7 +300,7 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
     public override Node VisitPrintStmt(FortranParser.PrintStmtContext ctx)
     {
         if (ctx.ioFormat().STRING_LIT() != null)
-            _diagnostics.Unsupported(DiagnosticCodes.UnsupportedIo,
+            _diagnostic.Unsupported(DiagnosticCodes.UnsupportedIo,
                 $"Formated output isn't supported currently",
                 Span(ctx));
 
@@ -314,12 +314,12 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
     public override Node VisitWriteStmt(FortranParser.WriteStmtContext ctx)
     {
         if (ctx.ioUnit().expr() != null)
-            _diagnostics.Unsupported(DiagnosticCodes.UnsupportedIo,
+            _diagnostic.Unsupported(DiagnosticCodes.UnsupportedIo,
                 $"Writing to a unit other than * isn't supported currently",
                 Span(ctx.ioUnit()));
 
         if (ctx.ioFormat().STRING_LIT() != null)
-            _diagnostics.Unsupported(DiagnosticCodes.UnsupportedIo,
+            _diagnostic.Unsupported(DiagnosticCodes.UnsupportedIo,
                 $"Formated output isn't supported currently",
                 Span(ctx));
 
@@ -333,12 +333,12 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
     public override Node VisitReadStmt(FortranParser.ReadStmtContext ctx)
     {
         if(ctx.ioFormat().STRING_LIT() != null)
-            _diagnostics.Unsupported(DiagnosticCodes.UnsupportedIo,
+            _diagnostic.Unsupported(DiagnosticCodes.UnsupportedIo,
                 $"Formated input isn't supported currently",
                 Span(ctx.ioFormat()));
 
         if (ctx.ioUnit() != null && ctx.ioUnit().expr() != null)
-            _diagnostics.Unsupported(DiagnosticCodes.UnsupportedIo,
+            _diagnostic.Unsupported(DiagnosticCodes.UnsupportedIo,
                 "Reading from a unit other than * isn't supported currently",
                 Span(ctx.ioUnit()));
 
@@ -487,7 +487,7 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
         {
             var resultIds = ctx.resultClause().ID();
             if (resultIds[0].GetText().ToLowerInvariant() != "result")
-                _diagnostics.Error(DiagnosticCodes.SyntaxError,
+                _diagnostic.Error(DiagnosticCodes.SyntaxError,
                     $"Expected 'result' but found '{resultIds[0].GetText()}'", Span(ctx.resultClause()));
             else
                 resultName = resultIds[1].GetText().ToLowerInvariant();

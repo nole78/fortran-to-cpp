@@ -30,7 +30,7 @@ Fajlovi: `src/Fortran2Cpp.Core/Ast/`, `Diagnostics/`, `Semantics/SemanticModel.c
 
 10. **Opsezi šifara dijagnostika:** `F2C1xxx` parsiranje, `2xxx` semantika, `3xxx` nepodržano, `4xxx` CodeGen, `5xxx` verifikacija, `9xxx` interne greške (`DiagnosticCodes.cs`).
 
-11. **Implicitne konverzije:** Nema čvora `ConvertExpr`. `SemanticAnalyzer` beleži tip svakog izraza, a CodeGen poredi `GetType(izraz)` sa tipom koji kontekst traži (leva strana dodele, parametar, promovisani tip operacije) i emituje `static_cast` samo kad se tipovi razlikuju. Pravila promocije su jedna funkcija `TypeRules.Promote` u Semantics, koju koriste i analizator i CodeGen.
+11. **Implicitne konverzije:** Nema čvora `ConvertExpr`. `SemanticAnalyzer` beleži tip svakog izraza, a CodeGen poredi `GetType(izraz)` sa tipom koji kontekst traži (leva strana dodele, parametar, promovisani tip operacije) i emituje `static_cast` samo kad se tipovi razlikuju. Pravila promocije su jedna funkcija `SemanticAnalyzer.Promote` u Semantics, koju koriste i analizator i CodeGen.
 *Zašto:* `SemanticModel` je vezan za reference čvorova (odluka 3), pa umetanje čvorova menja AST i kvari model. C++ pri mešanju tipova u aritmetici već radi isto što i Fortran, pa je cast potreban samo pri dodeli, prosleđivanju argumenata i za literale.
 
 12. **Host association:** Faza 1 podržava samo domaćina `PROGRAM`. Promenljive glavnog programa su na nivou fajla (anonimni `namespace`), interne procedure su obične funkcije iznad `main`. `CONTAINS` u podprogramu ili funkciji prijavljuje se kao `Unsupported` (F2C3xxx). Model dobija `UnitSymbol.IsInternal => Host is not null`. Pravilo traženja imena u analizatoru: lokalno → host → implicitna tipizacija.
