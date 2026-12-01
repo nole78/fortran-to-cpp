@@ -86,14 +86,14 @@ public static class Intrinsics
         if (!args.All(a => a.IsNumeric))
             return new(null, "Arguments must be numbers.");
 
-        //var promoted = args.Select(a => a.Base).Aggregate(SemanticAnalyzer.Promote);
+        var promoted = args.Select(a => a.Base).Aggregate(SemanticAnalyzer.Promote);
 
         return spec.Rule switch
         {
             Rule.SameAsArg => new(new FortranType(args[0].Base, args[0].Dims), null),
-            //Rule.Promoted => new(new FortranType(promoted, []), null),
-            //Rule.FloatSame when promoted == BaseType.Integer => new(null, "Argument must be typed as real or double precision."),
-            //Rule.FloatSame => new(new FortranType(promoted, []), null),
+            Rule.Promoted => new(new FortranType(promoted, []), null),
+            Rule.FloatSame when promoted == BaseType.Integer => new(null, "Argument must be typed as real or double precision."),
+            Rule.FloatSame => new(new FortranType(promoted, []), null),
             Rule.ToReal => new(FortranType.Real, null),
             Rule.ToDouble => new(FortranType.Double, null),
             _ => new(FortranType.Integer, null),
