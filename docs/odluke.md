@@ -171,3 +171,23 @@ Otvoreno:
    *Zašto:* kod je čitljiviji, a isti oblik već koristi ručno pisan par u `demo/runtime/`.
    *Odbačeno:* `f2c::` ispred svakog imena.
    *Napomena:* runtime i dalje živi u `namespace f2c`, a ranije odluke i issue-i (#14, #16, #17) pišu `f2c::` kao puno ime. Primeri u README-u i u napomenama za CodeGen su usklađeni sa ovom odlukom.
+
+## 2026-12-02: Greške u CodeGen-u (`ExprEmitter`, `TypeMapper`)
+
+1. **Čvor koji parser podržava, a CodeGen još ne, ide u `DiagnosticBag`**, ne baca se izuzetak. Šifra je `F2C4002` (`DiagnosticCodes.CodeGenUnsupportedNode`), severity `Unsupported`, a `Span` je mesto čvora. Primeri: `NameOrCall`, `RangeExpr`, `ArrayConstructor` dok nisu implementirani (#16, #17).
+   *Zašto:* to je ispravan Fortran, pa korisnik treba da dobije tačno mesto, a ne pad programa. Izuzetak bi prijavio samo prvu grešku.
+   *Napomena:* ime je `CodeGenUnsupportedNode` da se ne meša sa `F2C3xxx`. Tamo je ono što parser ne podržava, a ovde ono što parser podržava, a CodeGen još ne.
+
+2. **Emitovanje se nastavlja.** Emiter na mestu nepodržanog čvora vraća placeholder `/* unsupported */`, pa jedan prolaz prijavi sve nepodržane čvorove.
+   *Odbačeno:* prazan string (u `a + <prazno>` izgleda kao ispravan kod); prekid preko internog `CodeGenException`-a koji hvata `CodeGenerator` (prijavljuje samo prvu grešku); povratna vrednost `(string, bool)` (provlači se kroz svaku rekurziju, a bag već nosi tu informaciju).
+
+3. **Uspeh se proverava jednom, na kraju, u `CodeGenerator.Generate`.** Ako bag posle emitovanja ima `Error` ili `Unsupported`, `Generate` vraća `""`. Rezultat emitera sa placeholderom nikad ne sme da se koristi bez te provere.
+
+4. **`ExprEmitter` je instanca** (`new ExprEmitter(diagnostics)`), a ne statička klasa, jer mu treba `DiagnosticBag`. Kad se doda konverzija tipova (odluka 11), dobiće i `SemanticModel`.
+
+5. **Izuzetak ostaje za greške u samom alatu.** `MapBinaryOp`, `MapUnaryOp` i `TypeMapper.MapBaseType` bacaju `NotSupportedException` za vrednost enuma koju ne poznaju. Sve trenutne vrednosti su mapirane (`Pow` i `Concat` se emituju kao pozivi, pre `MapBinaryOp`-a), pa se to dešava samo kad se enum proširi, a mapper ne dopuni. Metode imaju `<exception>` u komentaru.
+   *Zašto:* korisnikov ulaz ne može da stigne do te grane, jer nepodržane tipove (`real(8)`, rang veći od 2) prijavljuju ranije faze (`F2C3xxx`). Dijagnostika bi tu sakrila grešku u kodu iza placeholdera.
+   *Isto važi za `SemanticModel`:* nedostajući tip za izraz je bug analizatora (`SemanticModel.Missing`).
+
+6. **`TypeMapper` ostaje statičan i bez `DiagnosticBag`-a.**
+   *Zašto:* nema grane koju korisnikov ulaz može da izazove, pa bi mu bag i `SourceSpan` služili samo za nedostižan kod.
