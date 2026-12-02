@@ -138,7 +138,7 @@ doConstruct : DO ID '=' expr ',' expr (',' expr)? eos block END_DO eos ;
 
 doInfiniteConstruct : DO eos block END_DO eos ;
 
-unsupportedStmt : (ID | INT_LIT) ~EOL* eos ;
+unsupportedStmt : (ID | INT_LIT | PARAMETER) ~EOL* eos ;
 
 exprList : expr (',' expr)* ;
 
