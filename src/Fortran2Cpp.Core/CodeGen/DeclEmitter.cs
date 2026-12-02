@@ -5,12 +5,36 @@ using Fortran2Cpp.Core.Semantics;
 
 namespace Fortran2Cpp.Core.CodeGen;
 
+/// <summary>
+/// Piše C++ deklaraciju jedne promenljive iz <see cref="VariableSymbol"/>-a (odluke.md, 2026-12-02, #1 i #2).
+/// Tip, vrsta i inicijalizator dolaze iz <c>SemanticModel</c>-a, ne iz <c>TypeDecl</c> čvora, pa se
+/// deklarišu i implicitno tipizovane promenljive. Gde deklaracija završava i koje se promenljive
+/// preskaču (<c>Dummy</c>) bira pozivalac (<see cref="CodeGenerator"/>).
+/// </summary>
+/// <remarks>
+/// Izuzeci u ovoj klasi su samo za grane do kojih korisnikov ulaz ne može da stigne, jer ga ranije faze
+/// odbijaju (ugovor #8). Takva grana znači bug u alatu, pa se ne prijavljuje preko <c>DiagnosticBag</c>-a.
+/// </remarks>
 public class DeclEmitter(
     CppWriter writer,
     ExprEmitter exprEmitter,
     DiagnosticBag diagnostics,
     SemanticModel model)
 {
+    /// <summary>
+    /// Piše jednu liniju deklaracije. Promenljiva bez inicijalizatora kreće od nule, <c>PARAMETER</c> postaje
+    /// <c>constexpr</c> (string <c>const</c>), a inicijalizator drugog tipa se konvertuje po
+    /// <see cref="TypeConversions"/> (odluke #6–#8). Niz je van opsega faze 1: umesto deklaracije u
+    /// <c>DiagnosticBag</c> ide <c>CodeGenUnsupportedNode</c> (F2C4002) i ništa se ne piše.
+    /// </summary>
+    /// <exception cref="NotSupportedException">
+    /// Inicijalizator tipa koji se ne može upisati u promenljivu (<see cref="ConversionKind.Invalid"/>), ili
+    /// string bez dužine (<c>len=*</c>). Oba mora da odbije SemanticAnalyzer, vidi <see cref="GetBasicInitializer"/>
+    /// i <see cref="GetStringInitializer"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Inicijalizator nema tip u modelu (<c>SemanticModel.GetType</c>, ugovor #6): bug analizatora.
+    /// </exception>
     public void Emit(VariableSymbol decl)
     {   
         if (decl.Type.IsArray)
@@ -31,6 +55,12 @@ public class DeclEmitter(
         }
     }
 
+    /// <summary>
+    /// Piše <c>CHARACTER</c> promenljivu kao <c>FixedString ime(dužina[, početna vrednost]);</c>.
+    /// <c>FixedString</c> nema podrazumevani konstruktor, pa dužina uvek mora da se prosledi.
+    /// Konstanta dobija <c>const</c>, a ne <c>constexpr</c>, jer <c>FixedString</c> nije literal tip.
+    /// </summary>
+    /// <exception cref="NotSupportedException">Isto kao <see cref="GetStringInitializer"/>.</exception>
     private void EmitString(VariableSymbol decl)
     {
         var line = new StringBuilder();
@@ -43,6 +73,11 @@ public class DeclEmitter(
         writer.WriteLine(line.ToString());
     }
 
+    /// <summary>
+    /// Piše skalar brojevnog ili logičkog tipa kao <c>T ime = vrednost;</c>, a konstantu kao
+    /// <c>constexpr T ime = vrednost;</c>.
+    /// </summary>
+    /// <exception cref="NotSupportedException">Isto kao <see cref="GetBasicInitializer"/>.</exception>
     private void EmitBasic(VariableSymbol decl)
     {
         var line = new StringBuilder();
@@ -56,6 +91,20 @@ public class DeclEmitter(
         writer.WriteLine(line.ToString());
     }
 
+    /// <summary>
+    /// Vraća desnu stranu deklaracije skalara. Bez inicijalizatora je to nula tog tipa
+    /// (<see cref="GetDefault"/>). Sa inicijalizatorom odlučuje <see cref="TypeConversions"/>:
+    /// <c>Same</c> i <c>Implicit</c> (integer ↔ logical) pišu izraz bez izmene, <c>Cast</c> ga omota u
+    /// <c>static_cast</c>, a <c>LossyCast</c> uz to prijavljuje F2C4001 (<see cref="WarnLossy"/>).
+    /// </summary>
+    /// <param name="type">C++ tip promenljive, već izračunat preko <see cref="TypeMapper"/>.</param>
+    /// <exception cref="NotSupportedException">
+    /// Za <see cref="ConversionKind.Invalid"/> (npr. <c>real :: x = .true.</c>). gfortran takav par odbija, pa ga
+    /// mora odbiti i SemanticAnalyzer (F2C2006), a CodeGen se tada ne pokreće (ugovor #8).
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Za vrednost <see cref="ConversionKind"/> koja nije imenovana u enumu (nevažeći cast). Greška u kodu alata.
+    /// </exception>
     private string GetBasicInitializer(VariableSymbol decl, string type)
     {
         if (decl.Initializer is null)
@@ -73,6 +122,16 @@ public class DeclEmitter(
         };
     }
 
+    /// <summary>
+    /// Vraća argumente konstruktora <c>FixedString</c>-a, bez zagrada: <c>20</c> ili <c>20, "Ana"</c>.
+    /// Različita dužina literala nije konverzija (<see cref="ConversionKind.Same"/>): <c>FixedString</c> sam
+    /// odseca ili dopunjava razmacima.
+    /// </summary>
+    /// <exception cref="NotSupportedException">
+    /// Ako je <c>CharLength</c> <c>null</c> (<c>len=*</c>): to sme samo dummy argument, koga pozivalac ne šalje
+    /// ovde, i PARAMETER, kome analizator treba da upiše dužinu vrednosti. Takođe ako inicijalizator nije
+    /// string (npr. <c>character(len=5) :: s = 5</c>), što mora da odbije SemanticAnalyzer (F2C2006).
+    /// </exception>
     private string GetStringInitializer(VariableSymbol decl)
     {
         if (decl.Type.CharLength is null)
@@ -86,6 +145,14 @@ public class DeclEmitter(
             $"{decl.Type.CharLength}, {exprEmitter.Emit(decl.Initializer)}" : 
             throw new NotSupportedException("Cannot convert initializer to string");
     }
+    /// <summary>
+    /// Nula za tip promenljive bez inicijalizatora: gfortran promenljive glavnog programa kreću od nule,
+    /// a lokalne promenljive u C++-u nisu inicijalizovane (odluke.md, napomene za CodeGen).
+    /// </summary>
+    /// <exception cref="NotSupportedException">
+    /// Za niz ili tip koji nije broj ni logical. Niz <see cref="Emit"/> zaustavlja ranije, a string ide kroz
+    /// <see cref="GetStringInitializer"/>, pa se ovo dešava samo pri grešci u kodu alata.
+    /// </exception>
     private static string GetDefault(FortranType type)
     {
         if(type.IsArray)
@@ -99,6 +166,11 @@ public class DeclEmitter(
             _ => throw new NotSupportedException("Cannot emit a default for unknown type")
         };
     }
+    /// <summary>
+    /// Real/double u integer (<see cref="ConversionKind.LossyCast"/>): prijavljuje <c>LossyConversion</c>
+    /// (F2C4001, Warning, odluka #7) i vraća <c>static_cast</c>. Cast odseca decimale (<c>2.7</c> → <c>2</c>)
+    /// isto kao gfortran, pa je izlaz ispravan, a upozorenje ne blokira generisanje.
+    /// </summary>
     private string WarnLossy(string type, FortranType initType, VariableSymbol decl)
     {
         diagnostics.Warning(DiagnosticCodes.LossyConversion,$"Konverzija sa gubitcima iz {initType} u {decl.Type}", decl.DeclaredAt);
