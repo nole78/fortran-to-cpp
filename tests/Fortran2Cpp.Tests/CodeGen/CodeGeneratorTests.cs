@@ -365,4 +365,92 @@ public class CodeGeneratorTests
         // Assert
         _diagnostics.Select(d => d.Span).ShouldBe([first.Span, second.Span]);
     }
+
+    // ---------------------------------------------------------------------
+    // Uzorci iz kriterijuma prihvatanja #14 (snapshot)
+    // ---------------------------------------------------------------------
+
+    private string Generate(SampleAst sample) =>
+        new CodeGenerator(_diagnostics, sample.Model, sample.Unit).Generate();
+
+    /// <summary>
+    /// <c>samples/free-form/01_hello.f90</c> (AST u <see cref="Phase1Samples.Hello"/>).
+    /// Program bez promenljivih: bez namespace bloka, jedan Print u main-u.
+    /// </summary>
+    [Fact]
+    public Task Generate_Sample01Hello_ShouldMatchSnapshot()
+    {
+        // Arrange
+        var sample = Phase1Samples.Hello();
+
+        // Act
+        var cpp = Generate(sample);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldContain("Print() << \"Zdravo, svete\";");
+        cpp.ShouldNotContain("namespace\n");
+        return Verify(cpp);
+    }
+
+    /// <summary>
+    /// <c>samples/free-form/02_aritmetika.f90</c> (AST u <see cref="Phase1Samples.Aritmetika"/>).
+    /// Celobrojni <c>**</c> ide kroz <c>ipow</c> (odluke o runtime-u #10), a redosled iz stabla ostaje.
+    /// </summary>
+    [Fact]
+    public Task Generate_Sample02Aritmetika_ShouldMatchSnapshot()
+    {
+        // Arrange
+        var sample = Phase1Samples.Aritmetika();
+
+        // Act
+        var cpp = Generate(sample);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldContain("c = a / b;");
+        cpp.ShouldContain("ipow(2, ipow(3, 2))");
+        cpp.ShouldContain("-ipow(a, 2)");
+        cpp.ShouldNotContain("rpow");
+        return Verify(cpp);
+    }
+
+    /// <summary>
+    /// <c>samples/free-form/07_tipovi.f90</c> (AST u <see cref="Phase1Samples.Tipovi"/>).
+    /// Sve dodele su istog osnovnog tipa, pa nema static_cast-a; string ide u FixedString bez cast-a.
+    /// </summary>
+    [Fact]
+    public Task Generate_Sample07Tipovi_ShouldMatchSnapshot()
+    {
+        // Arrange
+        var sample = Phase1Samples.Tipovi();
+
+        // Act
+        var cpp = Generate(sample);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldContain("ime = \"Anja\";");
+        cpp.ShouldContain("Print() << n << x << y;");
+        cpp.ShouldNotContain("static_cast");
+        return Verify(cpp);
+    }
+
+    /// <summary>
+    /// <c>samples/free-form/15_pravougaonik/main.f90</c> (AST u <see cref="Phase1Samples.Pravougaonik"/>).
+    /// </summary>
+    [Fact]
+    public Task Generate_Sample15Pravougaonik_ShouldMatchSnapshot()
+    {
+        // Arrange
+        var sample = Phase1Samples.Pravougaonik();
+
+        // Act
+        var cpp = Generate(sample);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldContain("Read() >> a >> b;");
+        return Verify(cpp);
+    }
 }
