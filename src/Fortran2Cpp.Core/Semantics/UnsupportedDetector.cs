@@ -14,7 +14,7 @@ public static class UnsupportedDetector
         "complex", "optional", "pointer", "target", "allocatable", "private", "public",
     ];
 
-    private static void Check(CompilationUnit unit, DiagnosticBag diag)
+    public static void Check(CompilationUnit unit, DiagnosticBag diag)
     {
         foreach (var u in unit.Units)
             CheckUnit(u, diag);
@@ -61,8 +61,17 @@ public static class UnsupportedDetector
     {
         var keyword = unsupported.Keyword.ToLowerInvariant();
 
+        //This one's a special case, you can declare parameters either with parameter (m=5) or
+        //integer, parameter :: m = 5, only the latter is currently supported
+        if (keyword == "parameter")
+        {
+            diag.Unsupported(DiagnosticCodes.UnsupportedStatement,
+                "PARAMETER statement isn't supported; use 'integer, parameter :: m = 5'", unsupported.Span);
+            return;
+        }
+
         //First part of the if is for labels, unsupported currently
-        if(keyword.Length > 0 && keyword.All(char.IsDigit) || KnownUnsupported.Contains(keyword))
+        if (keyword.Length > 0 && keyword.All(char.IsDigit) || KnownUnsupported.Contains(keyword))
         {
             diag.Unsupported(DiagnosticCodes.UnsupportedStatement,
                 $"Statement {unsupported.Text.Trim()} isn't currently supported",
