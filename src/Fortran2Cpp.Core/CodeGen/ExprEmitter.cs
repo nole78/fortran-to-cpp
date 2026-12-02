@@ -1,10 +1,13 @@
 using Fortran2Cpp.Core.Ast;
+using Fortran2Cpp.Core.Diagnostics;
 
 namespace Fortran2Cpp.Core.CodeGen;
 
-public class ExprEmitter
+public class ExprEmitter(
+    DiagnosticBag diagnostics)
 {
-    public static string Emit(Expr expr)
+    private const string Unsupported = "/* unsupported */";
+    public string Emit(Expr expr)
     {
         return expr switch
         {
@@ -18,34 +21,32 @@ public class ExprEmitter
             RealLiteral realLiteral => Emit(realLiteral),
             LogicalLiteral literal => Emit(literal),
             StringLiteral stringLiteral => Emit(stringLiteral),
-            _ => throw new NotSupportedException("Unknown expression type")
+            _ => UnsupportedExpr(expr)
         };
     }
     
     #region Expressions
-    private static string Emit(ParenExpr expr)
+    private string Emit(ParenExpr expr)
     {
         return "(" + Emit(expr.Inner) + ")";
     }
     
-    private static string Emit(BinaryExpr expr)
+    private string Emit(BinaryExpr expr)
     {
-        if (expr.Op == BinaryOp.Concat)
-            return "concat(" + Emit(expr.Left) + ", " + Emit(expr.Right) + ")";
-        if (expr.Op == BinaryOp.Pow)
+        return expr.Op switch
         {
-            // TODO: in phase 2 rpow for REAL ** REAL is needed
-            return "ipow(" + Emit(expr.Left) + ", " + Emit(expr.Right) + ")";
-        }
-        return EmitInnerExpr(expr.Left) + MapBinaryOp(expr.Op) + EmitInnerExpr(expr.Right);
+            BinaryOp.Concat => "concat(" + Emit(expr.Left) + ", " + Emit(expr.Right) + ")",
+            BinaryOp.Pow => "ipow(" + Emit(expr.Left) + ", " + Emit(expr.Right) + ")",
+            _ => EmitInnerExpr(expr.Left) + MapBinaryOp(expr.Op) + EmitInnerExpr(expr.Right)
+        };
     }
 
-    private static string Emit(UnaryExpr expr)
+    private string Emit(UnaryExpr expr)
     {
         return MapUnaryOp(expr.Op) + EmitInnerExpr(expr.Operand);
     }
 
-    private static string Emit(NameExpr expr)
+    private string Emit(NameExpr expr)
     {
         return expr.Name;
     }
@@ -90,7 +91,7 @@ public class ExprEmitter
     /// okružuju zagradama da C++ zadrži redosled iz stabla: Add(3, Add(5, 6)) daje "3 + (5 + 6)".
     /// ParenExpr (zagrade iz izvora) i Pow (poziv funkcije) se ne okružuju.
     /// </summary>
-    private static string EmitInnerExpr(Expr expr)
+    private string EmitInnerExpr(Expr expr)
     {
         if (expr is not (BinaryExpr or UnaryExpr))
             return Emit(expr);
@@ -132,6 +133,12 @@ public class ExprEmitter
             UnaryOp.Plus => "+",
             _ => throw new NotSupportedException("Unknown unary op")
         };
+    }
+
+    private string UnsupportedExpr(Expr expr)
+    {
+        diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode, $"{expr.GetType().Name} nije podržan u CodeGen-u", expr.Span);
+        return Unsupported;
     }
     #endregion
 }
