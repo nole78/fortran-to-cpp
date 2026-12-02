@@ -215,7 +215,7 @@ public enum NameOrCallKind
 {
     ArrayElement,
     FunctionCall,
-    // IntrinsicCall dolazi u fazi 3
+    IntrinsicCall
 }
 
 public sealed class SemanticModel
