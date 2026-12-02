@@ -56,6 +56,22 @@ public sealed record FortranType(
         other is not null && Base == other.Base && Rank == other.Rank && CharLength == other.CharLength;
 
     public override int GetHashCode() => HashCode.Combine(Base, Rank, CharLength);
+
+    // Ručni ToString sprečava da record sam ispisuje sva javna svojstva
+    // (ElementType za skalar vraća this, pa je ispis išao u beskonačnost).
+    public override string ToString()
+    {
+        var name = Base switch
+        {
+            BaseType.Integer => "INTEGER",
+            BaseType.Real => "REAL",
+            BaseType.DoublePrecision => "DOUBLE PRECISION",
+            BaseType.Logical => "LOGICAL",
+            BaseType.Character => CharLength is { } n ? $"CHARACTER(len={n})" : "CHARACTER(len=*)",
+            _ => Base.ToString().ToUpperInvariant(),
+        };
+        return IsArray ? $"{name}, rank {Rank}" : name;
+    }
 }
 
 // -----------------------------------------------------------------------------
