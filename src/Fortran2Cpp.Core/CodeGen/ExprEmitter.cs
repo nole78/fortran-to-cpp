@@ -7,6 +7,17 @@ public class ExprEmitter(
     DiagnosticBag diagnostics)
 {
     private const string Unsupported = "/* unsupported */";
+
+    /// <summary>
+    /// Pretvara izraz u C++ izraz. Čvor koji emiter ne poznaje (npr. <c>NameOrCall</c>, <c>RangeExpr</c>)
+    /// ne prekida emitovanje: u <c>DiagnosticBag</c> se upisuje <c>CodeGenUnsupportedNode</c> (F2C4002),
+    /// a na njegovom mestu u rezultatu stoji <c>/* unsupported */</c>. Pozivalac mora da proveri bag
+    /// pre nego što iskoristi rezultat.
+    /// </summary>
+    /// <exception cref="NotSupportedException">
+    /// Ako je operator u <c>BinaryExpr</c> ili <c>UnaryExpr</c> vrednost enuma koju emiter ne poznaje
+    /// (vidi <see cref="MapBinaryOp"/> i <see cref="MapUnaryOp"/>).
+    /// </exception>
     public string Emit(Expr expr)
     {
         return expr switch
@@ -99,6 +110,14 @@ public class ExprEmitter(
             return Emit(binaryExpr);
         return "(" + Emit(expr) + ")";
     }
+    /// <summary>Mapira binarni operator na C++ operator, sa razmacima oko njega.</summary>
+    /// <exception cref="NotSupportedException">
+    /// Za <see cref="BinaryOp"/> koji nema mapiranje. <c>Pow</c> i <c>Concat</c> se ne mapiraju ovde nego se
+    /// emituju kao pozivi (<c>ipow</c>, <c>concat</c>), pa ne smeju da stignu do ove metode. Sve ostale
+    /// vrednosti enuma su mapirane, pa se izuzetak dešava samo kad se enum proširi, a emiter ne dopuni,
+    /// ili pri nevažećem castu. To je greška u kodu alata, ne u korisnikovom ulazu, pa se ne prijavljuje
+    /// preko <c>DiagnosticBag</c>-a.
+    /// </exception>
     private static string MapBinaryOp(BinaryOp operand)
     {
         return operand switch
@@ -124,6 +143,12 @@ public class ExprEmitter(
         };
     }
 
+    /// <summary>Mapira unarni operator na C++ operator.</summary>
+    /// <exception cref="NotSupportedException">
+    /// Za <see cref="UnaryOp"/> koji nema mapiranje. Sve trenutne vrednosti enuma su mapirane, pa se izuzetak
+    /// dešava samo kad se enum proširi, a emiter ne dopuni, ili pri nevažećem castu. To je greška u kodu alata,
+    /// ne u korisnikovom ulazu, pa se ne prijavljuje preko <c>DiagnosticBag</c>-a.
+    /// </exception>
     private static string MapUnaryOp(UnaryOp operand)
     {
         return operand switch

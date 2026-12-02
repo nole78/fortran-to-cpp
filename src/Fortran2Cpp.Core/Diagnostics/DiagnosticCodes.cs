@@ -37,7 +37,7 @@ public static class DiagnosticCodes
 
     // 4xxx: generisanje koda
     public const string LossyConversion = "F2C4001";       // Warning: npr. real → integer dodela
-    public const string CodeGenUnsupportedNode = "F2C4002";
+    public const string CodeGenUnsupportedNode = "F2C4002"; // Unsupported: parser ga podržava, CodeGen još ne (npr. NameOrCall)
 
     // 5xxx: verifikacija
     public const string FortranCompileFailed = "F2C5001";
