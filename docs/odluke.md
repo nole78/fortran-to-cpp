@@ -215,3 +215,7 @@ Otvoreno:
    - Lokalne promenljive u `main`-u, a host promenljive se prosleđuju kao parametri: potpis C++ funkcije više ne odgovara Fortranu, a CodeGen bi morao da računa koje host promenljive koristi svaka procedura, i preko drugih procedura.
 
    *Otvoreno:* promenljiva programa sa istim imenom kao eksterna procedura (`integer :: foo` i `subroutine foo`) u C++-u daje sukob imena. Rešava se preimenovanjem kad procedure dođu na red, bez promene ove strukture.
+
+5. **Program bez promenljivih ne dobija `namespace` blok.** Ako je `UnitSymbol.Variables` prazan, `CodeGenerator` ne otvara anonimni `namespace`, pa izlaz ide direktno od `using namespace f2c;` na `int main()`.
+   *Zašto:* prazan `namespace { }` je ispravan C++, ali je šum u generisanom kodu (npr. `01_hello`) i u snapshot-ovima.
+   *Odbačeno:* uvek otvoren blok (jednostavnije, ali ostavlja prazan blok).
