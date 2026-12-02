@@ -1,11 +1,21 @@
 using Fortran2Cpp.Core.Ast;
 using Fortran2Cpp.Core.CodeGen;
+using Fortran2Cpp.Core.Diagnostics;
 using Shouldly;
 
 namespace Fortran2Cpp.Tests.CodeGen;
 
 public class ExprEmitterTests
 {
+    // xUnit pravi novu instancu klase za svaki test, pa bag i emiter nisu deljeni između testova.
+    private readonly DiagnosticBag _diagnostics = new();
+    private readonly ExprEmitter _emitter;
+
+    public ExprEmitterTests()
+    {
+        _emitter = new ExprEmitter(_diagnostics);
+    }
+
     private static SourceSpan L(int line) => new("test.f90", line, 1, line, 1);
 
     private static Expr Int(long value) => new IntLiteral(value, value.ToString(), L(1));
@@ -28,7 +38,7 @@ public class ExprEmitterTests
         var expr = Int(value);
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe(value.ToString());
@@ -44,7 +54,7 @@ public class ExprEmitterTests
         var expr = Name("x");
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("x");
@@ -59,7 +69,7 @@ public class ExprEmitterTests
         var expr = new LogicalLiteral(value, L(1));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe(expected);
@@ -79,7 +89,7 @@ public class ExprEmitterTests
         var expr = new RealLiteral(text, isDouble, L(1));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe(expected);
@@ -95,7 +105,7 @@ public class ExprEmitterTests
         var expr = new StringLiteral("hello", L(1));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("\"hello\"");
@@ -111,7 +121,7 @@ public class ExprEmitterTests
         var expr = new StringLiteral(value, L(1));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe(expected);
@@ -135,7 +145,7 @@ public class ExprEmitterTests
         var expr = Bin(op, Name("a"), Name("b"));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe(expected);
@@ -157,7 +167,7 @@ public class ExprEmitterTests
         var expr = Bin(op, Name("a"), Name("b"));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe(expected);
@@ -177,7 +187,7 @@ public class ExprEmitterTests
         var expr = Bin(op, Name("a"), Name("b"));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe(expected);
@@ -193,7 +203,7 @@ public class ExprEmitterTests
         var expr = Bin(BinaryOp.Pow, Name("a"), Int(2));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("ipow(a, 2)");
@@ -209,7 +219,7 @@ public class ExprEmitterTests
         var expr = Bin(BinaryOp.Pow, Int(2), Bin(BinaryOp.Pow, Int(3), Int(2)));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("ipow(2, ipow(3, 2))");
@@ -232,7 +242,7 @@ public class ExprEmitterTests
         var expr = Un(op, Name("a"));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe(expected);
@@ -252,7 +262,7 @@ public class ExprEmitterTests
         var expr = Bin(BinaryOp.Mul, Paren(Bin(BinaryOp.Add, Name("a"), Name("b"))), Int(3));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("(a + b) * 3");
@@ -268,7 +278,7 @@ public class ExprEmitterTests
         var expr = Paren(Name("a"));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("(a)");
@@ -284,7 +294,7 @@ public class ExprEmitterTests
         var expr = Bin(BinaryOp.Add, Name("a"), Bin(BinaryOp.Mul, Name("b"), Int(3)));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("a + (b * 3)");
@@ -300,7 +310,7 @@ public class ExprEmitterTests
         var expr = Bin(BinaryOp.Sub, Bin(BinaryOp.Sub, Name("a"), Name("b")), Int(3));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("(a - b) - 3");
@@ -317,7 +327,7 @@ public class ExprEmitterTests
         var expr = Bin(BinaryOp.Add, Int(3), Bin(BinaryOp.Add, Int(5), Int(6)));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("3 + (5 + 6)");
@@ -333,7 +343,7 @@ public class ExprEmitterTests
         var expr = Un(UnaryOp.Minus, Bin(BinaryOp.Mul, Name("a"), Name("b")));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("-(a * b)");
@@ -349,7 +359,7 @@ public class ExprEmitterTests
         var expr = Un(UnaryOp.Minus, Un(UnaryOp.Minus, Name("a")));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("-(-a)");
@@ -365,7 +375,7 @@ public class ExprEmitterTests
         var expr = Bin(BinaryOp.Mul, Un(UnaryOp.Minus, Name("a")), Name("b"));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("(-a) * b");
@@ -381,7 +391,7 @@ public class ExprEmitterTests
         var expr = Un(UnaryOp.Minus, Bin(BinaryOp.Pow, Name("a"), Int(2)));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("-ipow(a, 2)");
@@ -397,7 +407,7 @@ public class ExprEmitterTests
         var expr = Bin(BinaryOp.Add, Name("a"), Bin(BinaryOp.Pow, Name("b"), Int(2)));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("a + ipow(b, 2)");
@@ -413,7 +423,7 @@ public class ExprEmitterTests
         var expr = Bin(BinaryOp.Concat, Name("a"), Name("b"));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("concat(a, b)");
@@ -429,7 +439,7 @@ public class ExprEmitterTests
         var expr = Bin(BinaryOp.Concat, Bin(BinaryOp.Concat, Name("a"), Name("b")), Name("c"));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("concat(concat(a, b), c)");
@@ -445,7 +455,7 @@ public class ExprEmitterTests
         var expr = Bin(BinaryOp.Pow, Paren(Bin(BinaryOp.Add, Name("a"), Name("b"))), Int(2));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("ipow((a + b), 2)");
@@ -461,7 +471,7 @@ public class ExprEmitterTests
         var expr = Bin(BinaryOp.And, Un(UnaryOp.Not, Name("a")), Name("b"));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("(!a) && b");
@@ -479,7 +489,7 @@ public class ExprEmitterTests
             Bin(BinaryOp.Gt, Name("c"), Name("d")));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("(a < b) && (c > d)");
@@ -497,9 +507,160 @@ public class ExprEmitterTests
         var expr = Bin(BinaryOp.Add, abc, Name("d"));
 
         // Act
-        var cpp = ExprEmitter.Emit(expr);
+        var cpp = _emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("((a + b) + c) + d");
+    }
+
+    // ---------------------------------------------------------------------
+    // Nepodržani čvorovi (dijagnostike)
+    // ---------------------------------------------------------------------
+
+    // Čvorovi koje parser podržava, a CodeGen još ne (nizovi i pozivi dolaze u kasnijim issue-ima).
+    public static TheoryData<Expr> UnsupportedNodes => new()
+    {
+        new NameOrCall("f", [new IntLiteral(1, "1", L(7))], L(7)),
+        new RangeExpr(null, null, null, L(7)),
+        new ArrayConstructor([new IntLiteral(1, "1", L(7))], L(7)),
+    };
+
+    /// <summary>
+    /// <code>f(1)</code>, <code>(/ 1 /)</code>  (čvor koji CodeGen ne podržava)
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(UnsupportedNodes))]
+    public void Emit_UnsupportedNode_ShouldAddUnsupportedDiagnosticAtNodeSpan(Expr expr)
+    {
+        // Arrange
+
+        // Act
+        _emitter.Emit(expr);
+
+        // Assert
+        var diagnostic = _diagnostics.ShouldHaveSingleItem();
+        diagnostic.Code.ShouldBe(DiagnosticCodes.CodeGenUnsupportedNode);
+        diagnostic.Severity.ShouldBe(Severity.Unsupported);
+        diagnostic.Span.ShouldBe(expr.Span);
+    }
+
+    /// <summary>
+    /// <code>f(1)</code>
+    /// </summary>
+    [Fact]
+    public void Emit_UnsupportedNode_ShouldReturnPlaceholderInsteadOfThrowing()
+    {
+        // Arrange
+        var expr = new NameOrCall("f", [new IntLiteral(1, "1", L(1))], L(1));
+
+        // Act
+        var cpp = _emitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("/* unsupported */");
+    }
+
+    /// <summary>
+    /// <code>f(1) + g(2)</code>  (emitovanje se nastavlja, pa se prijavljuju obe greške)
+    /// </summary>
+    [Fact]
+    public void Emit_TwoUnsupportedNodes_ShouldReportBothAndKeepEmitting()
+    {
+        // Arrange
+        var f = new NameOrCall("f", [new IntLiteral(1, "1", L(1))], L(1));
+        var g = new NameOrCall("g", [new IntLiteral(2, "2", L(2))], L(2));
+        var expr = Bin(BinaryOp.Add, f, g);
+
+        // Act
+        var cpp = _emitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("/* unsupported */ + /* unsupported */");
+        _diagnostics.Count.ShouldBe(2);
+        _diagnostics.Select(d => d.Span.StartLine).ShouldBe([1, 2]);
+        _diagnostics.ShouldAllBe(d => d.Code == DiagnosticCodes.CodeGenUnsupportedNode);
+    }
+
+    /// <summary>
+    /// <code>a + f(1)</code>  (podržani deo ostaje ispravno emitovan)
+    /// </summary>
+    [Fact]
+    public void Emit_UnsupportedNodeInsideSupportedExpr_ShouldKeepSupportedPart()
+    {
+        // Arrange
+        var f = new NameOrCall("f", [new IntLiteral(1, "1", L(1))], L(1));
+        var expr = Bin(BinaryOp.Add, Name("a"), f);
+
+        // Act
+        var cpp = _emitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldStartWith("a + ");
+        _diagnostics.ShouldHaveSingleItem();
+    }
+
+    /// <summary>
+    /// <code>f(1)</code>  (posle ovoga CodeGen ne sme da vrati kod)
+    /// </summary>
+    [Fact]
+    public void Emit_UnsupportedNode_ShouldMakeCanGenerateFalse()
+    {
+        // Arrange
+        var expr = new NameOrCall("f", [new IntLiteral(1, "1", L(1))], L(1));
+
+        // Act
+        _emitter.Emit(expr);
+
+        // Assert
+        _diagnostics.CanGenerate.ShouldBeFalse();
+    }
+
+    /// <summary>
+    /// <code>a + b * 3</code>
+    /// </summary>
+    [Fact]
+    public void Emit_SupportedExpr_ShouldNotAddDiagnostics()
+    {
+        // Arrange
+        var expr = Bin(BinaryOp.Add, Name("a"), Bin(BinaryOp.Mul, Name("b"), Int(3)));
+
+        // Act
+        _emitter.Emit(expr);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        _diagnostics.CanGenerate.ShouldBeTrue();
+    }
+
+    // ---------------------------------------------------------------------
+    // Interne greške (izuzeci)
+    // ---------------------------------------------------------------------
+
+    // Nevažeći operator nije greška u korisnikovom ulazu nego u alatu, pa se baca izuzetak
+    // umesto da se upiše dijagnostika.
+    [Fact]
+    public void Emit_UndefinedBinaryOp_ShouldThrowInsteadOfEmittingWrongCode()
+    {
+        // Arrange
+        var expr = Bin((BinaryOp)999, Name("a"), Name("b"));
+
+        // Act
+        var act = () => _emitter.Emit(expr);
+
+        // Assert
+        Should.Throw<NotSupportedException>(act);
+    }
+
+    [Fact]
+    public void Emit_UndefinedUnaryOp_ShouldThrowInsteadOfEmittingWrongCode()
+    {
+        // Arrange
+        var expr = Un((UnaryOp)999, Name("a"));
+
+        // Act
+        var act = () => _emitter.Emit(expr);
+
+        // Assert
+        Should.Throw<NotSupportedException>(act);
     }
 }
