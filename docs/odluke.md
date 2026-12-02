@@ -172,6 +172,11 @@ Otvoreno:
    *Odbačeno:* `f2c::` ispred svakog imena.
    *Napomena:* runtime i dalje živi u `namespace f2c`, a ranije odluke i issue-i (#14, #16, #17) pišu `f2c::` kao puno ime. Primeri u README-u i u napomenama za CodeGen su usklađeni sa ovom odlukom.
 
+Otvoreno:
+
+- **Fortran imena koja su u C++-u zauzeta.** Fortran nema rezervisane reči, pa je `integer :: new, class, int, this` ispravan Fortran, a `int new = 0;` se ne kompajlira. Isto važi za ostale C++ ključne reči (`delete`, `template`, `switch`, `case`, `default`, `char`, `long`, `auto`...) i za `main`. Drugi slučaj su runtime funkcije sa malim slovima (`ipow`, `rpow`, `concat`, `compare`, `stop`): zbog `using namespace f2c;` promenljiva `ipow` čini poziv `ipow(...)` dvosmislenim. Imena sa velikim slovom (`Print`, `Read`, `Array`, `FixedString`, `Bounds`) nisu problem, jer su Fortran imena u AST-u uvek mala slova (ugovor #2).
+  Moguća rešenja: preimenovanje u CodeGen-u (npr. `new` → `new_`, uz proveru da novo ime nije već zauzeto), dijagnostika `F2C4xxx` koja odbija takav program, ili `f2c::` ispred runtime funkcija (rešava samo drugi slučaj). Uzorci za fazu 1 nemaju takva imena, pa se ovo ne rešava sada.
+
 ## 2026-12-02: Greške u CodeGen-u (`ExprEmitter`, `TypeMapper`)
 
 1. **Čvor koji parser podržava, a CodeGen još ne, ide u `DiagnosticBag`**, ne baca se izuzetak. Šifra je `F2C4002` (`DiagnosticCodes.CodeGenUnsupportedNode`), severity `Unsupported`, a `Span` je mesto čvora. Primeri: `NameOrCall`, `RangeExpr`, `ArrayConstructor` dok nisu implementirani (#16, #17).
@@ -219,3 +224,26 @@ Otvoreno:
 5. **Program bez promenljivih ne dobija `namespace` blok.** Ako je `UnitSymbol.Variables` prazan, `CodeGenerator` ne otvara anonimni `namespace`, pa izlaz ide direktno od `using namespace f2c;` na `int main()`.
    *Zašto:* prazan `namespace { }` je ispravan C++, ali je šum u generisanom kodu (npr. `01_hello`) i u snapshot-ovima.
    *Odbačeno:* uvek otvoren blok (jednostavnije, ali ostavlja prazan blok).
+
+6. **Konverzije osnovnih tipova su jedna tabela, `Semantics/TypeConversions`.** Za par (tip promenljive, tip vrednosti) `TypeConversions.Get` vraća jedan od pet ishoda (`ConversionKind`). Tabela prati gfortran 14.2 (svaki par proveren):
+
+   | promenljiva ↓ / vrednost → | Integer | Real | Double | Logical | Character |
+   |---|---|---|---|---|---|
+   | **Integer** | `Same` | `LossyCast` | `LossyCast` | `Implicit` | `Invalid` |
+   | **Real** | `Cast` | `Same` | `Cast` | `Invalid` | `Invalid` |
+   | **Double** | `Cast` | `Cast` | `Same` | `Invalid` | `Invalid` |
+   | **Logical** | `Implicit` | `Invalid` | `Invalid` | `Same` | `Invalid` |
+   | **Character** | `Invalid` | `Invalid` | `Invalid` | `Invalid` | `Same` |
+
+   Značenje u CodeGen-u (ugovor #11): `Same` i `Implicit` pišu izraz bez izmene; `Cast` i `LossyCast` pišu `static_cast<T>(izraz)`, gde `T` daje `TypeMapper`, a cast obuhvata ceo izraz (`static_cast<float>(n * 2)`); `Invalid` je izuzetak, jer takav par mora da odbije analizator (F2C2006, ugovor #8). Tabela gleda samo `BaseType`: različita dužina stringa je `Same`, jer `FixedString` sam odseca ili dopunjava razmacima, a rang niza proverava pozivalac.
+   *Zašto:* ista pravila trebaju analizatoru (da li je dodela ili inicijalizator dozvoljen) i CodeGen-u (kako se piše). Tabela na jednom mestu sprečava da se razilaze, a svaki par ima tačno jedan ishod, bez uslova koji mogu da omaše. Realni literal ostaje u svom tipu, pa `double precision :: d = 0.1` daje `static_cast<double>(0.1f)` i istu vrednost kao gfortran (`0.1` je `REAL(4)`).
+   *Odbačeno:* niz `if` uslova u `DeclEmitter`-u (teško se čita i lako omaši par); tabela u `CodeGen/` (Semantics bi zavisio od CodeGen-a, a radi pre njega).
+   *Otvoreno:* `SemanticAnalyzer.AssignCompatible` treba da koristi `TypeConversions.IsAllowed`, i za dodelu i za inicijalizator u deklaraciji. Sada ne proverava inicijalizator i odbija integer ↔ logical u dodeli (`ok = i`).
+
+7. **`LossyConversion` (F2C4001, Warning) samo za `LossyCast`, tj. real/double → integer.** Prijavljuje se kad cast odseca decimale (`integer :: i = 2.7` → `2`). Konverzija double → real se ne prijavljuje.
+   *Zašto:* odsecanje menja vrednost na način koji korisnik lako previdi, a izlaz je i dalje isti kao u gfortranu, pa je upozorenje dovoljno (ne blokira generisanje). Double → real gubi samo preciznost, a upozorenje na svaki `real :: x = 1.0d0` bi bilo šum.
+   *Odbačeno:* upozorenje i za double → real.
+
+8. **Integer ↔ logical je dozvoljen (`Implicit`), bez cast-a i bez upozorenja.** `logical :: ok = 2` → `bool ok = 2;`, `integer :: i = .true.` → `int i = true;`.
+   *Zašto:* to nije standardni Fortran, ali ga gfortran prihvata (uz "Extension: Conversion from INTEGER(4) to LOGICAL(4)"), a cilj je isti izlaz kao gfortran. Broj ≠ 0 je `.true.`, a `.true.` je 1, i C++ konvertuje `int` ↔ `bool` isto, pa cast ništa ne dodaje.
+   *Odbačeno:* `static_cast<bool>`/`static_cast<int>` (ispravno, ali višak koda u izlazu); odbijanje kao greška (gfortran ga prihvata, pa bi kod koji radi bio odbijen).
