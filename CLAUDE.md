@@ -4,9 +4,12 @@ Fortran2Cpp prevodi podržani skup Fortrana u C++. Arhitektura je u [README.md](
 
 ## Uloga AI-ja u ovom projektu
 
-AI u ovom repou piše **samo testove** (i pomaže oko issue-a i PR-ova). Implementaciju pišu ljudi, jer je cilj prakse da je razumeju.
+AI u ovom repou piše **testove**, **dokumentaciju** i **komentare u kodu** (i pomaže oko issue-a i PR-ova). Implementaciju pišu ljudi, jer je cilj prakse da je razumeju.
 
-- Menjaj samo fajlove u `tests/`. Ne menjaj `src/`, `runtime/`, `samples/` ni `docs/`, i ne predlaži kod implementacije.
+- Smeš da menjaš fajlove u `tests/` i dokumentaciju: `docs/` (uključujući `docs/odluke.md`), `README.md` i `CONTRIBUTING.md`.
+- Smeš da pišeš i menjaš komentare u kodu (`//`, `///`) u `src/` i `runtime/`, ali samo komentare: ne diraj kod, čak ni formatiranje oko njih.
+- Ne menjaj kod u `src/` i `runtime/`, ne menjaj `samples/`, i ne predlaži kod implementacije.
+- Promene van `tests/` (dokumentacija, komentari) idu na posebnu granu i u poseban PR na `main`, odvojen od PR-a sa implementacijom. Kad se on spoji, `main` se spaja u radnu granu.
 - Ako test ne može da prođe zato što implementacija još ne postoji ili je pogrešna, ostavi test da pada i reci zašto. Ne prilagođavaj test kodu da bi prošao.
 - Ako za test fali nešto u implementaciji (npr. klasa ili metoda koja ne postoji), napiši šta fali i stani, umesto da je napraviš.
 
