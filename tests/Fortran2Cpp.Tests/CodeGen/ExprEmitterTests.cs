@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Fortran2Cpp.Core.Ast;
 using Fortran2Cpp.Core.CodeGen;
 using Fortran2Cpp.Core.Diagnostics;
@@ -630,6 +631,76 @@ public class ExprEmitterTests
         // Assert
         _diagnostics.ShouldBeEmpty();
         _diagnostics.CanGenerate.ShouldBeTrue();
+    }
+
+    // ---------------------------------------------------------------------
+    // Reflection: svaki konkretan Expr (issue #14, ugovor #15)
+    // ---------------------------------------------------------------------
+
+    /// <summary>Izrazi koje ExprEmitter prevodi u issue-u #14. Ostali moraju da daju F2C4002.</summary>
+    private static readonly Type[] SupportedExpressions =
+    [
+        typeof(IntLiteral), typeof(RealLiteral), typeof(LogicalLiteral), typeof(StringLiteral),
+        typeof(NameExpr), typeof(UnaryExpr), typeof(BinaryExpr), typeof(ParenExpr),
+    ];
+
+    private static IEnumerable<Type> ConcreteExpressionTypes() =>
+        typeof(Expr).Assembly.GetTypes()
+            .Where(t => t.IsSubclassOf(typeof(Expr)) && !t.IsAbstract)
+            .OrderBy(t => t.Name, StringComparer.Ordinal);
+
+    /// <summary>Svaki konkretan Expr record koji ExprEmitter još ne prevodi, otkriven preko reflection-a.</summary>
+    public static TheoryData<Type> UnsupportedExpressionTypes()
+    {
+        var data = new TheoryData<Type>();
+        foreach (var type in ConcreteExpressionTypes().Except(SupportedExpressions))
+            data.Add(type);
+        return data;
+    }
+
+    /// <summary>
+    /// Reflection test iz issue-a #14: <c>switch</c> ne proverava potpunost (ugovor #15), pa za svaki
+    /// konkretan Expr koji nije u <see cref="SupportedExpressions"/> (NameOrCall, RangeExpr,
+    /// ArrayConstructor i svaki novi record koji se doda u AST) emiter mora da prijavi F2C4002
+    /// Unsupported na mestu čvora i vrati placeholder, a ne da baci izuzetak ili tiho napiše nešto.
+    /// Čvor se pravi bez konstruktora: emiter za nepodržan izraz sme da pročita samo tip i Span.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(UnsupportedExpressionTypes))]
+    public void Emit_ExpressionOutsideIssueScope_ShouldReportCodeGenUnsupported(Type expressionType)
+    {
+        // Arrange
+        var expr = (Expr)RuntimeHelpers.GetUninitializedObject(expressionType);
+        typeof(Node).GetProperty(nameof(Node.Span))!.SetValue(expr, L(5));
+
+        // Act
+        var cpp = _emitter.Emit(expr);
+
+        // Assert
+        var diagnostic = _diagnostics.ShouldHaveSingleItem();
+        diagnostic.Code.ShouldBe(DiagnosticCodes.CodeGenUnsupportedNode);
+        diagnostic.Severity.ShouldBe(Severity.Unsupported);
+        diagnostic.Span.ShouldBe(L(5));
+        cpp.ShouldBe("/* unsupported */");
+    }
+
+    /// <summary>
+    /// Čuva reflection test od toga da prođe naprazno: lista podržanih mora da postoji u AST-u
+    /// (inače je zastarela), a van opsega mora da ostane bar jedan poznat čvor.
+    /// </summary>
+    [Fact]
+    public void ConcreteExpressionTypes_ShouldIncludeSupportedAndOutOfScopeExpressions()
+    {
+        // Arrange
+        var all = ConcreteExpressionTypes().ToList();
+
+        // Act
+        var outOfScope = all.Except(SupportedExpressions).ToList();
+
+        // Assert
+        SupportedExpressions.ShouldBeSubsetOf(all);
+        outOfScope.ShouldContain(typeof(NameOrCall));
+        outOfScope.ShouldContain(typeof(ArrayConstructor));
     }
 
     // ---------------------------------------------------------------------
