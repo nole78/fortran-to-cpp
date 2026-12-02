@@ -22,7 +22,7 @@ public class CodeGenerator(
         _cppWriter = new CppWriter();
         _exprEmitter = new ExprEmitter(diagnostics);
         _stmtEmitter = new StmtEmitter(_cppWriter, _exprEmitter, diagnostics);        
-        _declEmitter = new DeclEmitter(_cppWriter, _exprEmitter, diagnostics);
+        _declEmitter = new DeclEmitter(_cppWriter, _exprEmitter, diagnostics, model);
 
         AddRuntimeLibrary();
         foreach (var unit in compilationUnit.Units)
