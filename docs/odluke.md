@@ -191,3 +191,27 @@ Otvoreno:
 
 6. **`TypeMapper` ostaje statičan i bez `DiagnosticBag`-a.**
    *Zašto:* nema grane koju korisnikov ulaz može da izazove, pa bi mu bag i `SourceSpan` služili samo za nedostižan kod.
+
+## 2026-12-02: Deklaracije u CodeGen-u (`DeclEmitter`, `CodeGenerator`)
+
+1. **Deklaracije se prave iz `SemanticModel`-a, a naredbe i izrazi iz AST-a.** `CodeGenerator` prolazi kroz `UnitSymbol.Variables` (ugovor #5), a `unit.Node.Body` predaje `StmtEmitter`-u. `TypeDecl`, `ParameterStmt` i `ImplicitNone` čvorove CodeGen ne obilazi.
+   *Zašto:* implicitno tipizovane promenljive nemaju `Decl` čvor, pa bi deklaracija iz AST-a izostala i C++ ne bi kompajlirao. Tip, vrsta (`NamedConstant`) i inicijalizator su u `VariableSymbol`-u već razrešeni, a iz `TypeDecl`-a bi CodeGen morao sam da ih zaključuje (ugovor #6).
+
+2. **`DeclEmitter` emituje jednu promenljivu (`VariableSymbol`) po pozivu.** Ne prima ceo `UnitSymbol` ni `Decl` čvor.
+   *Zašto:* dobija samo ono što mu treba. Kontekst jedinice, ako zatreba, dostupan je preko `VariableSymbol.Owner` i `IsSaved`.
+   *Odbačeno:* `Emit(UnitSymbol)` sa petljom unutar `DeclEmitter`-a (emiter bi znao i za stvari koje mu ne trebaju, npr. telo i interne procedure).
+
+3. **Mesto deklaracija bira pozivalac (`CodeGenerator`), ne `DeclEmitter`.** Za `PROGRAM` pozivalac otvara anonimni `namespace` blok (ugovor #12), a za proceduru (#17) deklaracije idu u telo funkcije. Pozivalac i filtrira po `VariableSymbol.Kind`: `Dummy` ide u potpis funkcije, a ne u deklaracije; `FunctionResult` je lokalna promenljiva.
+   *Zašto:* deklaracija (`int i = 0;`) izgleda isto na oba mesta, pa isti `DeclEmitter` služi i programu i procedurama bez izmena.
+
+4. **Promenljive glavnog programa ostaju u anonimnom `namespace`-u na nivou fajla, a ne lokalno u `int main()`.** Ovo potvrđuje ugovor #12 i beleži razloge s obzirom na procedure koje dolaze kasnije.
+   *Zašto:*
+   - Interne procedure (`CONTAINS` u programu) koriste promenljive programa (host association). Kao obične funkcije iznad `main`-a vide ih samo ako su na nivou fajla.
+   - Promenljive programa u Fortranu imaju implicitni `SAVE`, tj. žive koliko i program, kao globalne promenljive u C++-u. C++ ih nulira sam, kao i gfortran.
+   - To što ih "vide" i eksterne procedure ne menja ponašanje: da li procedura sme da koristi ime odlučuje `SemanticAnalyzer`, a lokalna (i implicitna) promenljiva procedure u C++-u zaklanja globalnu. Anonimni `namespace` ih krije od drugih `.cpp` fajlova.
+
+   *Odbačeno:*
+   - Lokalne promenljive u `main`-u, a interne procedure kao lambde u `main`-u: lambda ne može lako da bude rekurzivna, a procedure koje pozivaju jedna drugu moraju da budu definisane pravim redom, što Fortran ne traži.
+   - Lokalne promenljive u `main`-u, a host promenljive se prosleđuju kao parametri: potpis C++ funkcije više ne odgovara Fortranu, a CodeGen bi morao da računa koje host promenljive koristi svaka procedura, i preko drugih procedura.
+
+   *Otvoreno:* promenljiva programa sa istim imenom kao eksterna procedura (`integer :: foo` i `subroutine foo`) u C++-u daje sukob imena. Rešava se preimenovanjem kad procedure dođu na red, bez promene ove strukture.
