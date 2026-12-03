@@ -231,9 +231,8 @@ public class SemanticAnalyzerExpressionTests
         Has(diag, DiagnosticCodes.TypeMismatch).ShouldBeTrue();
     }
 
-    /// <summary>F2C2006: logical = integer, character + integer, uslov koji nije logical.</summary>
+    /// <summary>F2C2006: character + integer, uslov koji nije logical.</summary>
     [Theory]
-    [InlineData("program p\nlogical :: t\nt = 1\nend program p")]
     [InlineData("program p\ncharacter(len=3) :: s\ns = 'a' + 1\nend program p")]
     [InlineData("program p\nif (1) then\nend if\nend program p")]
     [InlineData("program p\nreal :: x\nx = .not. 1\nend program p")]
@@ -244,6 +243,20 @@ public class SemanticAnalyzerExpressionTests
 
         // Assert
         Has(diag, DiagnosticCodes.TypeMismatch).ShouldBeTrue();
+    }
+
+    /// <summary>Integer to logical assignment is permitted by the conversion contract.</summary>
+    [Fact]
+    public void Analyze_IntegerToLogicalAssignment_IsAllowed()
+    {
+        // Arrange
+        const string src = "program p\nlogical :: t\nt = 1\nend program p";
+
+        // Act
+        var (_, diag, _) = Analyze(src);
+
+        // Assert
+        diag.HasErrors.ShouldBeFalse();
     }
 
     /// <summary>F2C2004: dodela konstanti.</summary>

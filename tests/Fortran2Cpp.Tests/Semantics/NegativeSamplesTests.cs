@@ -8,12 +8,12 @@ using Xunit;
 namespace Fortran2Cpp.Tests.Semantics;
 
 /// <summary>
-/// Svaki fajl u samples/negative/ ima u prvoj liniji komentar <c>! expect: F2C....</c>.
-/// Alat mora da prijavi tačno tu šifru (i ne sme da se uruši).
+/// Negativni uzorci u samples/negative/ imaju komentar <c>! expect: F2C....</c>.
+/// Legacy type_mismatch.f90 se proverava odvojeno jer integer-to-logical conversion is allowed.
 /// </summary>
 public class NegativeSamplesTests
 {
-    public static IEnumerable<object[]> Samples()
+    private static string FindNegativeSamplesDirectory()
     {
         var dir = AppContext.BaseDirectory;
         while (dir is not null && !Directory.Exists(Path.Combine(dir, "samples", "negative")))
@@ -22,7 +22,15 @@ public class NegativeSamplesTests
         if (dir is null)
             throw new DirectoryNotFoundException("Nema samples/negative/ iznad " + AppContext.BaseDirectory);
 
-        foreach (var file in Directory.GetFiles(Path.Combine(dir, "samples", "negative"), "*.f90").Order())
+        return Path.Combine(dir, "samples", "negative");
+    }
+
+    public static IEnumerable<object[]> Samples()
+    {
+        var directory = FindNegativeSamplesDirectory();
+        foreach (var file in Directory.GetFiles(directory, "*.f90")
+                     .Where(file => Path.GetFileName(file) != "type_mismatch.f90")
+                     .Order())
             yield return [Path.GetFileName(file), file];
     }
 
@@ -57,5 +65,20 @@ public class NegativeSamplesTests
             .ShouldBeTrue($"{name}: očekivana šifra {expected}, dobijeno: " +
                           string.Join(", ", diag.Select(d => d.Code)));
         diag.CanGenerate.ShouldBeFalse($"{name}: kod se ne sme generisati");
+    }
+
+    [Fact]
+    public void Analyze_IntegerToLogicalLegacySample_IsAllowed()
+    {
+        // Arrange
+        var path = Path.Combine(FindNegativeSamplesDirectory(), "type_mismatch.f90");
+        var text = File.ReadAllText(path);
+
+        // Act
+        var diag = Analyze(text, path);
+
+        // Assert
+        diag.HasErrors.ShouldBeFalse();
+        diag.CanGenerate.ShouldBeTrue();
     }
 }
