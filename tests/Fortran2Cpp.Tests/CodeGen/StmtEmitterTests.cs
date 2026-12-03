@@ -11,8 +11,11 @@ namespace Fortran2Cpp.Tests.CodeGen;
 /// Testovi za StmtEmitter u opsegu issue-a #14: <c>PRINT</c> → <c>Print() &lt;&lt; a &lt;&lt; b;</c>,
 /// <c>READ</c> → <c>Read() &gt;&gt; a &gt;&gt; b;</c> (odluke o runtime-u #7, imena bez <c>f2c::</c> po odluci
 /// o <c>using namespace f2c;</c>) i dodela sa konverzijom tipa (ugovor #11, TypeConversions, odluka od
-/// 2026-12-02 #6–#8). Sve ostale naredbe (kontrola toka, potprogrami, STOP) su van opsega i daju
-/// F2C4002 sa severity <c>Unsupported</c> (odluke za CodeGen, 2026-12-01 #1 i #2).
+/// 2026-12-02 #6–#8), i u opsegu issue-a #15: IF / ELSE IF / ELSE, DO, DO WHILE, DO bez kontrole,
+/// EXIT → <c>break</c>, CYCLE → <c>continue</c>, CONTINUE bez efekta. Ostale naredbe (potprogrami, STOP)
+/// su van opsega i daju F2C4002 sa severity <c>Unsupported</c> (odluka od 2026-12-02 #1 i #2).
+/// Ponašanje DO petlje (broj prolaza, vrednost promenljive posle petlje) proveravaju E2E testovi
+/// u <c>EndToEnd/Phase1SamplesTests</c>, jer zavisi od izvršavanja, a ne od oblika koda.
 /// </summary>
 public class StmtEmitterTests
 {
@@ -620,9 +623,13 @@ public class StmtEmitterTests
     // Naredbe van opsega #14 (F2C4002, odluke za CodeGen 2026-12-01 #1 i #2)
     // ---------------------------------------------------------------------
 
-    /// <summary>Naredbe koje StmtEmitter prevodi u issue-u #14. Ostale moraju da daju F2C4002.</summary>
+    /// <summary>Naredbe koje StmtEmitter prevodi posle issue-a #14 i #15. Ostale moraju da daju F2C4002.</summary>
     private static readonly Type[] SupportedStatements =
-        [typeof(PrintStmt), typeof(ReadStmt), typeof(Assignment)];
+    [
+        typeof(PrintStmt), typeof(ReadStmt), typeof(Assignment),
+        typeof(IfStmt), typeof(DoLoop), typeof(DoWhile), typeof(DoInfinite),
+        typeof(ExitStmt), typeof(CycleStmt), typeof(ContinueStmt),
+    ];
 
     /// <summary>Svaki konkretan Stmt record koji StmtEmitter još ne prevodi, otkriven preko reflection-a.</summary>
     public static TheoryData<Type> UnsupportedStatementTypes()
@@ -640,7 +647,7 @@ public class StmtEmitterTests
 
     /// <summary>
     /// Reflection test iz issue-a #14 (ugovor #15: <c>switch</c> ne proverava potpunost). Za svaki
-    /// konkretan Stmt koji nije u <see cref="SupportedStatements"/> (IfStmt, DoLoop, CallStmt, StopStmt...,
+    /// konkretan Stmt koji nije u <see cref="SupportedStatements"/> (CallStmt, StopStmt, ReturnStmt...,
     /// i svaki novi record koji se doda u AST) emiter mora da prijavi F2C4002 Unsupported na mestu
     /// naredbe, a ne da je tiho preskoči. Čvor se pravi bez konstruktora: emiter za nepodržanu naredbu
     /// sme da pročita samo tip i Span.
@@ -675,13 +682,13 @@ public class StmtEmitterTests
 
         // Assert
         SupportedStatements.ShouldBeSubsetOf(all);
-        outOfScope.ShouldContain(typeof(IfStmt));
+        outOfScope.ShouldContain(typeof(CallStmt));
         outOfScope.ShouldContain(typeof(StopStmt));
     }
 
     /// <summary>
     /// <code>
-    /// if (.true.) print *, 1
+    /// call foo()
     /// stop
     /// print *, 2
     /// </code>
@@ -692,12 +699,12 @@ public class StmtEmitterTests
     public void Emit_SeveralUnsupportedStatements_ShouldReportEachAndContinue()
     {
         // Arrange
-        var ifStmt = new IfStmt([new IfBranch(Bool(true), [new PrintStmt([Int(1)], L(3))], L(3))], null, L(3));
+        var call = new CallStmt("foo", [], L(3));
         var stopStmt = new StopStmt(null, L(4));
         var print = new PrintStmt([Int(2)], L(5));
 
         // Act
-        var cpp = Emit(ifStmt, stopStmt, print);
+        var cpp = Emit(call, stopStmt, print);
 
         // Assert
         _diagnostics.Select(d => (d.Code, d.Severity, d.Span)).ShouldBe(
@@ -706,6 +713,466 @@ public class StmtEmitterTests
             (DiagnosticCodes.CodeGenUnsupportedNode, Severity.Unsupported, L(4)),
         ]);
         cpp.ShouldContain("Print() << 2;");
+    }
+
+    // ---------------------------------------------------------------------
+    // PRINT logičkih izraza i poređenja (#15)
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// <code>
+    /// print *, a .and. b
+    /// print *, x > 3
+    /// </code>
+    /// U C++-u su <c>&amp;&amp;</c>, <c>||</c>, <c>==</c>, <c>!=</c> i poređenja slabiji od <c>&lt;&lt;</c>, pa bi
+    /// <c>Print() &lt;&lt; a &amp;&amp; b</c> značio <c>(Print() &lt;&lt; a) &amp;&amp; b</c>. Stavka mora da ostane
+    /// jedna vrednost, u zagradama.
+    /// </summary>
+    [Theory]
+    [InlineData(BinaryOp.And, BaseType.Logical, "a && b")]
+    [InlineData(BinaryOp.Or, BaseType.Logical, "a || b")]
+    [InlineData(BinaryOp.Eqv, BaseType.Logical, "a == b")]
+    [InlineData(BinaryOp.Neqv, BaseType.Logical, "a != b")]
+    [InlineData(BinaryOp.Eq, BaseType.Integer, "a == b")]
+    [InlineData(BinaryOp.Ne, BaseType.Integer, "a != b")]
+    [InlineData(BinaryOp.Lt, BaseType.Integer, "a < b")]
+    [InlineData(BinaryOp.Le, BaseType.Integer, "a <= b")]
+    [InlineData(BinaryOp.Gt, BaseType.Integer, "a > b")]
+    [InlineData(BinaryOp.Ge, BaseType.Integer, "a >= b")]
+    public void EmitPrint_LogicalOrComparisonItem_ShouldParenthesizeItem(BinaryOp op, BaseType operands, string expected)
+    {
+        // Arrange
+        var item = Bin(op, Var("a", TypeOf(operands)), Var("b", TypeOf(operands)), FortranType.Logical);
+        var stmt = new PrintStmt([item], L(2));
+
+        // Act
+        var cpp = Emit(stmt);
+
+        // Assert
+        cpp.ShouldBe($"Print() << ({expected});\n");
+    }
+
+    // ---------------------------------------------------------------------
+    // IF / ELSE IF / ELSE (#15)
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// <code>
+    /// if (x > 10) print *, x
+    /// </code>
+    /// Jednolinijski IF je IfStmt sa jednom granom; blok otvara CppWriter (odluka od 2026-12-01).
+    /// </summary>
+    [Fact]
+    public void EmitIf_SingleBranch_ShouldEmitIfBlock()
+    {
+        // Arrange
+        var condition = Bin(BinaryOp.Gt, Var("x", FortranType.Integer), Int(10), FortranType.Logical);
+        var stmt = new IfStmt([new IfBranch(condition, [new PrintStmt([Var("x", FortranType.Integer)], L(2))], L(2))],
+            null, L(2));
+
+        // Act
+        var cpp = Emit(stmt);
+
+        // Assert
+        cpp.ShouldBe("if (x > 10)\n{\n\tPrint() << x;\n}\n");
+    }
+
+    /// <summary>
+    /// <code>
+    /// if (x > 10) then
+    ///     print *, 1
+    /// else if (x > 3) then
+    ///     print *, 2
+    /// else
+    ///     print *, 3
+    /// end if
+    /// </code>
+    /// Grane idu redom kao u izvoru, kao jedan lanac <c>if / else if / else</c>.
+    /// </summary>
+    [Fact]
+    public void EmitIf_ElseIfAndElse_ShouldEmitChainInSourceOrder()
+    {
+        // Arrange
+        var x = FortranType.Integer;
+        var stmt = new IfStmt(
+            [
+                new IfBranch(Bin(BinaryOp.Gt, Var("x", x), Int(10), FortranType.Logical),
+                    [new PrintStmt([Int(1)], L(3))], L(2)),
+                new IfBranch(Bin(BinaryOp.Gt, Var("x", x), Int(3), FortranType.Logical),
+                    [new PrintStmt([Int(2)], L(5))], L(4)),
+            ],
+            [new PrintStmt([Int(3)], L(7))],
+            L(2));
+
+        // Act
+        var cpp = Emit(stmt);
+
+        // Assert
+        cpp.ShouldBe(
+            "if (x > 10)\n{\n\tPrint() << 1;\n}\n" +
+            "else if (x > 3)\n{\n\tPrint() << 2;\n}\n" +
+            "else\n{\n\tPrint() << 3;\n}\n");
+    }
+
+    /// <summary>
+    /// <code>
+    /// if (ok) then
+    ///     print *, 1
+    /// else
+    ///     print *, 2
+    /// end if
+    /// </code>
+    /// ELSE bez ELSE IF; uslov je logička promenljiva.
+    /// </summary>
+    [Fact]
+    public void EmitIf_ElseWithoutElseIf_ShouldEmitIfAndElse()
+    {
+        // Arrange
+        var stmt = new IfStmt(
+            [new IfBranch(Var("ok", FortranType.Logical), [new PrintStmt([Int(1)], L(3))], L(2))],
+            [new PrintStmt([Int(2)], L(5))],
+            L(2));
+
+        // Act
+        var cpp = Emit(stmt);
+
+        // Assert
+        cpp.ShouldBe("if (ok)\n{\n\tPrint() << 1;\n}\nelse\n{\n\tPrint() << 2;\n}\n");
+    }
+
+    /// <summary>
+    /// <code>
+    /// if (ok) then
+    /// end if
+    /// </code>
+    /// Prazno telo je ispravan Fortran i daje prazan blok.
+    /// </summary>
+    [Fact]
+    public void EmitIf_EmptyBody_ShouldEmitEmptyBlock()
+    {
+        // Arrange
+        var stmt = new IfStmt([new IfBranch(Var("ok", FortranType.Logical), [], L(2))], null, L(2));
+
+        // Act
+        var cpp = Emit(stmt);
+
+        // Assert
+        cpp.ShouldBe("if (ok)\n{\n}\n");
+        _diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <code>
+    /// if (p) then
+    ///     if (q) then
+    ///         a = 1
+    ///     end if
+    ///     a = 2
+    /// end if
+    /// </code>
+    /// Ugnježdeni blok je uvučen za još jedan nivo, a naredba posle njega se vraća na nivo spoljnog tela.
+    /// </summary>
+    [Fact]
+    public void EmitIf_NestedIf_ShouldIndentInnerBlock()
+    {
+        // Arrange
+        var a = FortranType.Integer;
+        var inner = new IfStmt(
+            [new IfBranch(Var("q", FortranType.Logical), [new Assignment(Var("a", a), Int(1), L(4))], L(3))],
+            null, L(3));
+        var outer = new IfStmt(
+            [new IfBranch(Var("p", FortranType.Logical), [inner, new Assignment(Var("a", a), Int(2), L(6))], L(2))],
+            null, L(2));
+
+        // Act
+        var cpp = Emit(outer);
+
+        // Assert
+        cpp.ShouldBe("if (p)\n{\n\tif (q)\n\t{\n\t\ta = 1;\n\t}\n\ta = 2;\n}\n");
+    }
+
+    /// <summary>
+    /// <code>
+    /// if (ok) then
+    ///     stop
+    /// end if
+    /// print *, 1
+    /// </code>
+    /// Nepodržana naredba u telu se prijavljuje na svom mestu, a blok se ipak zatvara i emitovanje
+    /// se nastavlja (odluka od 2026-12-02 #2).
+    /// </summary>
+    [Fact]
+    public void EmitIf_UnsupportedStatementInBody_ShouldReportItAndCloseBlock()
+    {
+        // Arrange
+        var stmt = new IfStmt([new IfBranch(Var("ok", FortranType.Logical), [new StopStmt(null, L(3))], L(2))],
+            null, L(2));
+        var print = new PrintStmt([Int(1)], L(5));
+
+        // Act
+        var cpp = Emit(stmt, print);
+
+        // Assert
+        ShouldReportSingleCodeGenUnsupported(L(3));
+        cpp.ShouldStartWith("if (ok)\n{\n");
+        cpp.ShouldEndWith("}\nPrint() << 1;\n");
+    }
+
+    // ---------------------------------------------------------------------
+    // DO WHILE i DO bez kontrole (#15)
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// <code>
+    /// do while (n /= 1)
+    ///     n = n / 2
+    /// end do
+    /// </code>
+    /// </summary>
+    [Fact]
+    public void EmitDoWhile_Condition_ShouldEmitWhileLoop()
+    {
+        // Arrange
+        var n = FortranType.Integer;
+        var stmt = new DoWhile(null, Bin(BinaryOp.Ne, Var("n", n), Int(1), FortranType.Logical),
+            [new Assignment(Var("n", n), Bin(BinaryOp.Div, Var("n", n), Int(2), n), L(3))], L(2));
+
+        // Act
+        var cpp = Emit(stmt);
+
+        // Assert
+        cpp.ShouldBe("while (n != 1)\n{\n\tn = n / 2;\n}\n");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do while (ok)
+    /// end do
+    /// </code>
+    /// </summary>
+    [Fact]
+    public void EmitDoWhile_EmptyBody_ShouldEmitEmptyBlock()
+    {
+        // Arrange
+        var stmt = new DoWhile(null, Var("ok", FortranType.Logical), [], L(2));
+
+        // Act
+        var cpp = Emit(stmt);
+
+        // Assert
+        cpp.ShouldBe("while (ok)\n{\n}\n");
+        _diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <code>
+    /// do
+    ///     print *, 1
+    ///     exit
+    /// end do
+    /// </code>
+    /// <c>DO</c> bez kontrole je poseban čvor DoInfinite (ugovor #13) i prevodi se u <c>while (true)</c>.
+    /// </summary>
+    [Fact]
+    public void EmitDoInfinite_WithExit_ShouldEmitWhileTrueWithBreak()
+    {
+        // Arrange
+        var stmt = new DoInfinite(null, [new PrintStmt([Int(1)], L(3)), new ExitStmt(null, L(4))], L(2));
+
+        // Act
+        var cpp = Emit(stmt);
+
+        // Assert
+        cpp.ShouldBe("while (true)\n{\n\tPrint() << 1;\n\tbreak;\n}\n");
+    }
+
+    // ---------------------------------------------------------------------
+    // EXIT, CYCLE, CONTINUE (#15)
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// <code>
+    /// do while (ok)
+    ///     cycle
+    /// end do
+    /// </code>
+    /// </summary>
+    [Fact]
+    public void EmitCycle_InsideDoWhile_ShouldEmitContinue()
+    {
+        // Arrange
+        var stmt = new DoWhile(null, Var("ok", FortranType.Logical), [new CycleStmt(null, L(3))], L(2));
+
+        // Act
+        var cpp = Emit(stmt);
+
+        // Assert
+        cpp.ShouldBe("while (ok)\n{\n\tcontinue;\n}\n");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do while (ok)
+    ///     exit
+    /// end do
+    /// </code>
+    /// </summary>
+    [Fact]
+    public void EmitExit_InsideDoWhile_ShouldEmitBreak()
+    {
+        // Arrange
+        var stmt = new DoWhile(null, Var("ok", FortranType.Logical), [new ExitStmt(null, L(3))], L(2));
+
+        // Act
+        var cpp = Emit(stmt);
+
+        // Assert
+        cpp.ShouldBe("while (ok)\n{\n\tbreak;\n}\n");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do while (ok)
+    ///     continue
+    ///     print *, 1
+    /// end do
+    /// </code>
+    /// Fortran CONTINUE ne radi ništa. Ne sme da postane C++ <c>continue</c>, koji bi preskočio ostatak tela.
+    /// </summary>
+    [Fact]
+    public void EmitContinue_InsideLoop_ShouldNotSkipRestOfBody()
+    {
+        // Arrange
+        var stmt = new DoWhile(null, Var("ok", FortranType.Logical),
+            [new ContinueStmt(L(3)), new PrintStmt([Int(1)], L(4))], L(2));
+
+        // Act
+        var cpp = Emit(stmt);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotContain("continue");
+        cpp.ShouldContain("Print() << 1;");
+    }
+
+    // ---------------------------------------------------------------------
+    // DO (#15). Ponašanje (broj prolaza, negativan korak, prazna petlja, vrednost posle petlje)
+    // proveravaju E2E testovi; ovde samo ono što ne zavisi od izabranog oblika prevoda.
+    // ---------------------------------------------------------------------
+
+    /// <summary>DO petlja vezana za promenljivu petlje, kao što radi SemanticAnalyzer.</summary>
+    private DoLoop Loop(string variable, Expr start, Expr end, Expr? step, params Stmt[] body)
+    {
+        Var(variable, FortranType.Integer);
+        var loop = new DoLoop(null, variable, start, end, step, [.. body], L(2));
+        _builder.Bind(loop, _program.Lookup(variable)!);
+        return loop;
+    }
+
+    private Expr Neg(long value) => Un(UnaryOp.Minus, Int(value));
+
+    private Expr Un(UnaryOp op, Expr operand)
+    {
+        var e = new UnaryExpr(op, operand, L(2));
+        _builder.SetType(e, FortranType.Integer);
+        return e;
+    }
+
+    /// <summary>
+    /// <code>
+    /// do i = 1, 10
+    /// do i = 10, 1, -3
+    /// do i = 5, 1
+    /// do i = 1, 5, -1
+    /// do i = -2, 2
+    /// </code>
+    /// sa telom <c>print *, i</c>. Sve su podržane petlje, pa nema dijagnostika, a telo je napisano tačno jednom.
+    /// </summary>
+    [Theory]
+    [InlineData(1L, 10L, null)]
+    [InlineData(10L, 1L, -3L)]
+    [InlineData(5L, 1L, null)]
+    [InlineData(1L, 5L, -1L)]
+    [InlineData(-2L, 2L, null)]
+    public void EmitDoLoop_SupportedBounds_ShouldEmitBodyOnceWithoutDiagnostics(long start, long end, long? step)
+    {
+        // Arrange
+        Expr Lit(long v) => v < 0 ? Neg(-v) : Int(v);
+        var loop = Loop("i", Lit(start), Lit(end), step is { } s ? Lit(s) : null,
+            new PrintStmt([Var("i", FortranType.Integer)], L(3)));
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.Split("Print() << i;").Length.ShouldBe(2);
+    }
+
+    /// <summary>
+    /// <code>
+    /// do i = 1, 3
+    /// end do
+    /// print *, 1
+    /// </code>
+    /// Prazno telo: nema dijagnostika, a naredba posle petlje je na nivou petlje (blok je zatvoren).
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_EmptyBody_ShouldCloseBlockBeforeNextStatement()
+    {
+        // Arrange
+        var loop = Loop("i", Int(1), Int(3), null);
+        var print = new PrintStmt([Int(1)], L(4));
+
+        // Act
+        var cpp = Emit(loop, print);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldEndWith("}\nPrint() << 1;\n");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do i = 1, 10
+    ///     exit
+    /// end do
+    /// </code>
+    /// EXIT u DO petlji je <c>break</c>.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_ExitInBody_ShouldEmitBreak()
+    {
+        // Arrange
+        var loop = Loop("i", Int(1), Int(10), null, new ExitStmt(null, L(3)));
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldContain("break;");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do i = 1, 3
+    ///     stop
+    /// end do
+    /// </code>
+    /// Nepodržana naredba u telu petlje se prijavljuje na svom mestu (odluka od 2026-12-02 #1).
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_UnsupportedStatementInBody_ShouldReportIt()
+    {
+        // Arrange
+        var loop = Loop("i", Int(1), Int(3), null, new StopStmt(null, L(3)));
+
+        // Act
+        Emit(loop);
+
+        // Assert
+        ShouldReportSingleCodeGenUnsupported(L(3));
     }
 
     // ---------------------------------------------------------------------

@@ -164,7 +164,7 @@ int main() {
 Na šta treba paziti pri prevođenju:
 
 - `REAL` je `float`, a literal `1.0` je single precision (`1.0f`). Double precision je `1.0d0`.
-- Broj iteracija `DO` petlje se računa unapred, a promenljiva posle petlje ima vrednost `kraj + korak`.
+- Broj prolaza `DO` petlje se računa unapred, `max((kraj - start + korak) / korak, 0)`, pa izmena granica u telu ne menja petlju. Promenljiva posle petlje ima vrednost `start + broj_prolaza * korak`, što je `kraj + korak` samo kad korak tačno pogađa kraj (`do i = 1, 10, 4` ostavlja `i = 13`, a prazna petlja ostavlja `i = start`).
 - Svi argumenti procedura se prosleđuju po referenci.
 
 Detalji i obrazloženja su u [docs/analiza.md](docs/analiza.md) i [docs/odluke.md](docs/odluke.md).

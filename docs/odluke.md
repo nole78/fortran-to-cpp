@@ -247,3 +247,26 @@ Otvoreno:
 8. **Integer ↔ logical je dozvoljen (`Implicit`), bez cast-a i bez upozorenja.** `logical :: ok = 2` → `bool ok = 2;`, `integer :: i = .true.` → `int i = true;`.
    *Zašto:* to nije standardni Fortran, ali ga gfortran prihvata (uz "Extension: Conversion from INTEGER(4) to LOGICAL(4)"), a cilj je isti izlaz kao gfortran. Broj ≠ 0 je `.true.`, a `.true.` je 1, i C++ konvertuje `int` ↔ `bool` isto, pa cast ništa ne dodaje.
    *Odbačeno:* `static_cast<bool>`/`static_cast<int>` (ispravno, ali višak koda u izlazu); odbijanje kao greška (gfortran ga prihvata, pa bi kod koji radi bio odbijen).
+
+## 2026-12-03: Kontrola toka u CodeGen-u (`StmtEmitter`, #15)
+
+Ovo su pravila koja prevod mora da poštuje, a ne izbor oblika C++ koda. Oblik bira onaj ko implementira, a testovi proveravaju ponašanje kroz E2E (`EndToEnd/Phase1SamplesTests`, `Phase1Samples.DoLoopCases`). Svaki slučaj je proveren sa gfortranom 14.2.
+
+1. **`DO var = start, kraj[, korak]`**:
+   - Broj prolaza se računa jednom, pre prvog prolaza: `max((kraj - start + korak) / korak, 0)`. Izmena promenljive iz granice u telu (`do i = 1, n` pa `n = 0`) ne menja broj prolaza.
+   - Smer se zna tek u toku rada: korak može biti promenljiva (`k = -2`, `do i = 6, 1, k` ide `6 4 2`), pa prevod ne sme da bira `<=` ili `>=` po obliku literala.
+   - Posle petlje promenljiva ima vrednost `start + broj_prolaza * korak`: `do i = 10, 1, -3` ostavlja `-2`, `do i = 1, 10, 4` ostavlja `13` (ne `kraj + korak`), a prazna petlja (`do i = 5, 1`, `do i = 1, 5, -1`) ostavlja `start`.
+   - `EXIT` ostavlja promenljivu na vrednosti prolaza u kom je izašao. `CYCLE` preskače ostatak tela, ali petlja i dalje napreduje: prevod koji pomera promenljivu na kraju tela ne sme da dozvoli da ga `continue` preskoči.
+   - Prekoračenje (`do i = 2147483646, 2147483647`) se ne testira: poslednje povećanje `i` je prekoračenje i u Fortranu, a binarni fajl iz gfortrana 14.2 (`-g`) se tu vrti beskonačno.
+
+2. **`EXIT` je `break`, `CYCLE` je `continue`** (bez imena, deluju na najbližu petlju). **`CONTINUE` ne radi ništa** i ne sme da postane C++ `continue`, koji bi preskočio ostatak tela.
+
+3. **Stavka `PRINT`-a koja je logički izraz ili poređenje mora da ostane jedna vrednost.** U C++-u su `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=` slabiji od `<<`, pa `Print() << p && q` znači `(Print() << p) && q` i ne kompajlira se. Testovi očekuju zagrade oko takve stavke: `Print() << (p && q);`. Uzorak `06_logika` zbog ovoga danas daje `BuildFailed`, iako `ExprEmitter` operatore mapira ispravno.
+
+4. **Oblik koji unit testovi očekuju** (`StmtEmitterTests`): blok otvara `CppWriter.OpenBlock`, pa je `{` u novom redu; `IF / ELSE IF / ELSE` je jedan lanac `if (...)`, `else if (...)`, `else`; jednolinijski IF je isti `if` sa blokom; `DO WHILE (c)` je `while (c)`; `DO` bez kontrole (ugovor #13) je `while (true)`; prazno telo daje prazan blok. Oblik `DO` petlje unit testovi ne propisuju.
+
+Otvoreno:
+
+- **`mod` u `04_do` i `05_do_while`** (#15): intrinsici su planirani za nedelju 3, a `ExprEmitter` za `NameOrCall` (i `IntrinsicCall`) prijavljuje F2C4002. Treba odlučiti da li se `mod` uvodi ranije ili ta dva uzorka čekaju. Do odluke nemaju ni ručni AST u testovima.
+- **Imenovane petlje** su van opsega #15. `AstBuilder` uvek postavlja `ConstructName = null`, pa CodeGen ime trenutno ne može da dobije. Ako se to promeni, `EXIT ime` ka spoljnoj petlji ne sme tiho da postane `break`.
+- **`DO` sa realnom promenljivom**: `SemanticAnalyzer` prihvata bilo koju numeričku promenljivu petlje, uključujući `REAL` (u Fortranu je to izbačena mogućnost, a gfortran je prihvata uz upozorenje). Treba odlučiti da li je CodeGen prevodi ili prijavljuje kao nepodržanu.

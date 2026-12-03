@@ -453,4 +453,91 @@ public class CodeGeneratorTests
         cpp.ShouldContain("Read() >> a >> b;");
         return Verify(cpp);
     }
+
+    // ---------------------------------------------------------------------
+    // Uzorci iz kriterijuma prihvatanja issue-a #15 (kontrola toka)
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// <c>samples/free-form/03_if.f90</c> (AST u <see cref="Phase1Samples.If"/>).
+    /// IF / ELSE IF / ELSE je jedan lanac, a jednolinijski IF je običan <c>if</c> sa jednom granom.
+    /// </summary>
+    [Fact]
+    public Task Generate_Sample03If_ShouldMatchSnapshot()
+    {
+        // Arrange
+        var sample = Phase1Samples.If();
+
+        // Act
+        var cpp = Generate(sample);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldContain("if (x > 10)");
+        cpp.ShouldContain("else if (x > 3)");
+        cpp.ShouldContain("if (x != 5)");
+        return Verify(cpp);
+    }
+
+    /// <summary>
+    /// <c>samples/free-form/06_logika.f90</c> (AST u <see cref="Phase1Samples.Logika"/>).
+    /// Logički izrazi i poređenja su u C++-u slabiji od <c>&lt;&lt;</c>, pa stavka PRINT-a ne sme da se
+    /// raspadne: <c>Print() &lt;&lt; p &amp;&amp; q</c> bi bio <c>(Print() &lt;&lt; p) &amp;&amp; q</c>.
+    /// </summary>
+    [Fact]
+    public Task Generate_Sample06Logika_ShouldMatchSnapshot()
+    {
+        // Arrange
+        var sample = Phase1Samples.Logika();
+
+        // Act
+        var cpp = Generate(sample);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldContain("Print() << (p && q);");
+        cpp.ShouldContain("(!p) && q");
+        cpp.ShouldContain("<< (x >= 4) << (x <= 3) << (x == 4) << (x != 4);");
+        return Verify(cpp);
+    }
+
+    /// <summary>
+    /// <c>samples/free-form/13_veliko_malo.f90</c> (AST u <see cref="Phase1Samples.VelikoMalo"/>).
+    /// DO WHILE je <c>while</c>, a imena su mala slova (ugovor #2).
+    /// </summary>
+    [Fact]
+    public Task Generate_Sample13VelikoMalo_ShouldMatchSnapshot()
+    {
+        // Arrange
+        var sample = Phase1Samples.VelikoMalo();
+
+        // Act
+        var cpp = Generate(sample);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldContain("while (counter < 3)");
+        cpp.ShouldContain("if (counter == 3)");
+        return Verify(cpp);
+    }
+
+    /// <summary>
+    /// <c>samples/free-form/14_zbir/main.f90</c> (AST u <see cref="Phase1Samples.Zbir"/>).
+    /// DO petlja čija je gornja granica promenljiva pročitana sa ulaza, sa READ-om u telu.
+    /// </summary>
+    [Fact]
+    public Task Generate_Sample14Zbir_ShouldMatchSnapshot()
+    {
+        // Arrange
+        var sample = Phase1Samples.Zbir();
+
+        // Act
+        var cpp = Generate(sample);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldContain("Read() >> x;");
+        cpp.ShouldContain("s = s + x;");
+        return Verify(cpp);
+    }
 }
