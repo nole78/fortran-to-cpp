@@ -298,7 +298,10 @@ Otvoreno:
 2. **`-o <folder>` je folder generisanog projekta.** `convert` u njega upisuje `<ime uzorka>.cpp` i kopiju runtime-a (`f2c/`), a kasnije i `CMakeLists.txt` (#52). Bez `-o` samo C++ ide na stdout, a runtime se ne kopira. Dijagnostike i poruke alata uvek idu na stderr.
    *Zašto:* bez `-o` stdout ostaje čist C++, pa radi brz pregled i preusmeravanje (`convert x.f90 > x.cpp`); kad je potreban projekat koji se build-uje, zadaje se folder.
    *Odbačeno:* podrazumevani folder (`out/<ime uzorka>/`) bez `-o` (nema brzog pregleda); `-o` kao putanja do jednog `.cpp` fajla (runtime nema gde da se kopira).
-   *Otvoreno:* gde `verify` piše prevod i izvršne fajlove (`-o` ili privremeni folder).
+
+7. **`verify` piše u privremeni folder i nema `-o`.** Prevod, kopija runtime-a i izvršni fajlovi idu u novi folder pod sistemskim privremenim folderom (`Path.GetTempPath()`), poseban za svako pokretanje. Kad su svi ulazi `Match`, folder se briše na kraju. Kad nešto ne prođe, folder ostaje, a njegova putanja se ispisuje na stderr.
+   *Zašto:* `verify` proverava prevod, a ne pravi projekat za korisnika (za to je `convert -o`), pa ne treba da ostavlja fajlove u radnom folderu. Folder koji ostaje posle neuspeha omogućava da se generisani `.cpp` i izvršni fajlovi pogledaju, kao što Verifikacija #9 i predviđa.
+   *Odbačeno:* `-o` i za `verify` (dve komande bi radile isto); brisanje uvek (posle neuspeha nema šta da se pogleda); nikad brisanje (privremeni folder raste sa svakim pokretanjem).
 
 3. **Generisani fajl je `<ime uzorka>.cpp`.** Ime uzorka se određuje kao u Verifier-u (Verifikacija #9): ime `.f90` fajla bez ekstenzije, a za `main.f90` ime njegovog foldera (`14_zbir/main.f90` → `14_zbir.cpp`).
    *Odbačeno:* uvek `main.cpp` (svi prevodi bi imali isto ime, pa se lako pomešaju).
