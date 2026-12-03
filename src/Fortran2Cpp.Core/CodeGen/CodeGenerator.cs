@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Fortran2Cpp.Core.Ast;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Core.Semantics;
@@ -5,29 +6,35 @@ using Fortran2Cpp.Core.Semantics;
 namespace Fortran2Cpp.Core.CodeGen;
 
 /// <summary>
-/// Prevodi AST i <see cref="SemanticModel"/> u C++. Jedna instanca je za jedan prevod: writer i emiteri
-/// se prave u konstruktoru i ne dele se između dva poziva <see cref="Generate"/>.
+/// Prevodi AST i <see cref="SemanticModel"/> u C++. Svaki poziv <see cref="Generate"/> počinje sa novim
+/// writer-om i emiterima, pa uzastopni pozivi (npr. za više fajlova) ne dele izlaz.
 /// </summary>
 public class CodeGenerator
 {
     private readonly DiagnosticBag _diagnostics;
     private readonly SemanticModel _model;
     private readonly CompilationUnit _compilationUnit;
-    private readonly CppWriter _cppWriter;
-    private readonly ExprEmitter _exprEmitter;
-    private readonly StmtEmitter _stmtEmitter;
-    private readonly DeclEmitter _declEmitter;
+    private CppWriter _cppWriter;
+    private ExprEmitter _exprEmitter;
+    private StmtEmitter _stmtEmitter;
+    private DeclEmitter _declEmitter;
 
     public CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, CompilationUnit compilationUnit)
     {
         _diagnostics = diagnostics;
         _model = model;
         _compilationUnit = compilationUnit;
+        CreateWriterAndEmitters();
+    }
 
+    // Emiteri pišu u writer koji dobiju, pa se uz novi writer prave i novi emiteri
+    [MemberNotNull(nameof(_cppWriter), nameof(_exprEmitter), nameof(_stmtEmitter), nameof(_declEmitter))]
+    private void CreateWriterAndEmitters()
+    {
         _cppWriter = new CppWriter();
-        _exprEmitter = new ExprEmitter(diagnostics);
-        _stmtEmitter = new StmtEmitter(_cppWriter, _exprEmitter, diagnostics, model);
-        _declEmitter = new DeclEmitter(_cppWriter, _exprEmitter, diagnostics, model);
+        _exprEmitter = new ExprEmitter(_diagnostics);
+        _stmtEmitter = new StmtEmitter(_cppWriter, _exprEmitter, _diagnostics, _model);
+        _declEmitter = new DeclEmitter(_cppWriter, _exprEmitter, _diagnostics, _model);
     }
 
     public string? Generate()
@@ -35,6 +42,7 @@ public class CodeGenerator
         if (!_diagnostics.CanGenerate)
             return null;
 
+        CreateWriterAndEmitters();
         AddRuntimeLibrary();
         foreach (var unit in _compilationUnit.Units)
         {
