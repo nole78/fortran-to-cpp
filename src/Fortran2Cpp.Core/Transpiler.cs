@@ -31,7 +31,7 @@ public static class Transpiler
         catch (Exception ex)
         {
             diag.Error(DiagnosticCodes.InternalError,
-                $"Internal error: {ex}",
+                $"Internal error: {ex.Message}",
                 SourceSpan.None);
             return new FrontendResult(null, null, diag);
         }
@@ -52,7 +52,7 @@ public static class Transpiler
         catch (Exception ex)
         {
             front.Diagnostics.Error(DiagnosticCodes.InternalError,
-                $"Internal error while generating the code: {ex}", SourceSpan.None);
+                $"Internal error while generating the code: {ex.Message}", SourceSpan.None);
             return new TranspileResult(front.Diagnostics, null);
         }
     }
