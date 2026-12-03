@@ -483,6 +483,45 @@ internal static partial class Phase1Samples
         ]));
     }
 
+    /// <summary>
+    /// Granice i korak tipa REAL uz INTEGER promenljivu petlje. Nije standardni Fortran (gfortran ga prihvata
+    /// uz "Deleted feature"), a SemanticAnalyzer ga propušta. Start, kraj i korak se pre petlje pretvaraju u
+    /// tip promenljive odsecanjem: korak 2.7 je 2, a <c>do i = 1.9, 4.9</c> je <c>do i = 1, 4</c>.
+    /// Ispisuje <c>1 3 5 7 9</c>, <c>11</c>, <c>1 2 3 4</c>, <c>5</c>. Nije u <see cref="DoLoopCases"/>, jer
+    /// svako odsecanje daje F2C4001 (odluka od 2026-12-02 #7).
+    /// </summary>
+    public static ProgramCase RealBounds()
+    {
+        const string source = """
+            program realne_granice
+                implicit none
+                integer :: i
+                real :: r
+                r = 2.7
+                do i = 1, 10, r
+                    print *, i
+                end do
+                print *, i
+                do i = 1.9, 4.9
+                    print *, i
+                end do
+                print *, i
+            end program realne_granice
+
+            """;
+        var s = new SampleBuilder("realne_granice.f90", "realne_granice");
+        var i = s.Local("i", Int, 3);
+        var r = s.Local("r", FortranType.Real, 4);
+        return new ProgramCase("realne_granice", source, s.Build("realne_granice",
+        [
+            s.Assign(5, s.Ref(r), s.Real("2.7")),
+            s.Do(6, i, s.Int(1), s.Int(10), s.Ref(r), s.Print(7, s.Ref(i))),
+            s.Print(9, s.Ref(i)),
+            s.Do(10, i, s.Real("1.9"), s.Real("4.9"), null, s.Print(11, s.Ref(i))),
+            s.Print(13, s.Ref(i)),
+        ]));
+    }
+
     /// <summary>Naredbe kontrole toka. DO petlja se vezuje za simbol svoje promenljive, kao u SemanticAnalyzer-u.</summary>
     private sealed partial class SampleBuilder
     {

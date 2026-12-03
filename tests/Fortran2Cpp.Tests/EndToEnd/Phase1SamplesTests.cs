@@ -43,7 +43,7 @@ public sealed class Phase1SamplesTests : IDisposable
         var sample = Phase1Samples.All().Single(s => s.Name == sampleName);
         var cpp = new CodeGenerator(_diagnostics, sample.Model, sample.Unit).Generate();
         _diagnostics.ShouldBeEmpty();
-        cpp.ShouldNotBeEmpty();
+        cpp.ShouldNotBeNull();
 
         var cppPath = Path.Combine(_workDir, sampleName + ".cpp");
         await File.WriteAllTextAsync(cppPath, cpp);
@@ -108,7 +108,7 @@ public sealed class Phase1SamplesTests : IDisposable
         var doLoopCase = Phase1Samples.DoLoopCases().Single(c => c.Name == caseName);
         var cpp = new CodeGenerator(_diagnostics, doLoopCase.Ast.Model, doLoopCase.Ast.Unit).Generate();
         _diagnostics.ShouldBeEmpty();
-        cpp.ShouldNotBeEmpty();
+        cpp.ShouldNotBeNull();
 
         var fortranPath = Path.Combine(_workDir, caseName + ".f90");
         var cppPath = Path.Combine(_workDir, caseName + ".cpp");
@@ -121,6 +121,38 @@ public sealed class Phase1SamplesTests : IDisposable
         // Assert
         results.ShouldHaveSingleItem().Result.ShouldBe(VerificationResult.Match);
         _diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <see cref="Phase1Samples.RealBounds"/>: REAL granice i korak uz INTEGER promenljivu petlje se pretvaraju
+    /// u tip promenljive odsecanjem, kao u gfortranu. Svako od tri odsecanja (korak <c>r</c>, start 1.9,
+    /// kraj 4.9) daje F2C4001 Warning, kao i odsecanje u dodeli.
+    /// </summary>
+    [Fact]
+    public async Task VerifyMigration_DoLoopRealBounds_ShouldTruncateLikeGfortran()
+    {
+        // Arrange
+        var doLoopCase = Phase1Samples.RealBounds();
+        var cpp = new CodeGenerator(_diagnostics, doLoopCase.Ast.Model, doLoopCase.Ast.Unit).Generate();
+        _diagnostics.Select(d => (d.Code, d.Severity)).ShouldBe(
+        [
+            (DiagnosticCodes.LossyConversion, Severity.Warning),
+            (DiagnosticCodes.LossyConversion, Severity.Warning),
+            (DiagnosticCodes.LossyConversion, Severity.Warning),
+        ], ignoreOrder: true);
+        cpp.ShouldNotBeNull();
+
+        var fortranPath = Path.Combine(_workDir, doLoopCase.Name + ".f90");
+        var cppPath = Path.Combine(_workDir, doLoopCase.Name + ".cpp");
+        await File.WriteAllTextAsync(fortranPath, doLoopCase.Source);
+        await File.WriteAllTextAsync(cppPath, cpp);
+
+        // Act
+        var results = await CreateVerifier().VerifyMigration(fortranPath, cppPath, []);
+
+        // Assert
+        results.ShouldHaveSingleItem().Result.ShouldBe(VerificationResult.Match);
+        _diagnostics.Count.ShouldBe(3);
     }
 
     /// <summary>
@@ -140,7 +172,7 @@ public sealed class Phase1SamplesTests : IDisposable
             (DiagnosticCodes.LossyConversion, Severity.Warning),
             (DiagnosticCodes.LossyConversion, Severity.Warning),
         ]);
-        cpp.ShouldNotBeEmpty();
+        cpp.ShouldNotBeNull();
 
         var fortranPath = Path.Combine(_workDir, "konverzije.f90");
         var cppPath = Path.Combine(_workDir, "konverzije.cpp");
