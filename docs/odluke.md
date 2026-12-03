@@ -186,7 +186,9 @@ Otvoreno:
 2. **Emitovanje se nastavlja.** Emiter na mestu nepodržanog čvora vraća placeholder `/* unsupported */`, pa jedan prolaz prijavi sve nepodržane čvorove.
    *Odbačeno:* prazan string (u `a + <prazno>` izgleda kao ispravan kod); prekid preko internog `CodeGenException`-a koji hvata `CodeGenerator` (prijavljuje samo prvu grešku); povratna vrednost `(string, bool)` (provlači se kroz svaku rekurziju, a bag već nosi tu informaciju).
 
-3. **Uspeh se proverava jednom, na kraju, u `CodeGenerator.Generate`.** Ako bag posle emitovanja ima `Error` ili `Unsupported`, `Generate` vraća `""`. Rezultat emitera sa placeholderom nikad ne sme da se koristi bez te provere.
+3. **Uspeh se proverava jednom, na kraju, u `CodeGenerator.Generate`.** Ako bag posle emitovanja ima `Error` ili `Unsupported`, `Generate` vraća `null` (povratni tip je `string?`). Isto važi i kad bag nije prazan već pre poziva, pa se CodeGen ni ne pokreće. Pozivalac (`Transpiler`, CLI) zato ne upisuje i ne prijavljuje kao uspeh ništa što je `null`. Rezultat emitera sa placeholderom nikad ne sme da se koristi bez te provere.
+   *Zašto `null`:* tip tera svakog pozivaoca da obradi slučaj „ništa nije generisano“, a `TranspileResult.Cpp` je već `string?`. Sa `""` je `convert` upisivao prazan `.cpp` i vraćao izlazni kod 0.
+   *Odbačeno:* `""` (ne razlikuje se od uspeha osim dodatnom proverom bag-a, koju je lako preskočiti).
 
 4. **`ExprEmitter` je instanca** (`new ExprEmitter(diagnostics)`), a ne statička klasa, jer mu treba `DiagnosticBag`. Kad se doda konverzija tipova (odluka 11), dobiće i `SemanticModel`.
 

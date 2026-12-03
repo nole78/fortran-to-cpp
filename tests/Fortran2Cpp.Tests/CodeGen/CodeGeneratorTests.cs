@@ -30,7 +30,7 @@ public class CodeGeneratorTests
     private static Function Func(string name, int line) =>
         new(name, [], null, null, [], [], [], L(line));
 
-    private string Generate(params ProgramUnit[] units)
+    private string? Generate(params ProgramUnit[] units)
     {
         var compilationUnit = new CompilationUnit("test.f90", [.. units], L(1));
         var generator = new CodeGenerator(_diagnostics, _builder.Build(), compilationUnit);
@@ -46,12 +46,13 @@ public class CodeGeneratorTests
     /// program p
     /// end program p
     /// </code>
-    /// uz grešku ili nepodržan konstrukt koji je prijavila ranija faza.
+    /// uz grešku ili nepodržan konstrukt koji je prijavila ranija faza. CodeGen se ne pokreće,
+    /// a <c>Generate</c> vraća <c>null</c>, ne prazan string (odluka od 2026-12-02, tačka 3).
     /// </summary>
     [Theory]
     [InlineData(Severity.Error)]
     [InlineData(Severity.Unsupported)]
-    public void Generate_BagBlocksGeneration_ShouldReturnEmptyString(Severity severity)
+    public void Generate_BagBlocksGeneration_ShouldReturnNull(Severity severity)
     {
         // Arrange
         var program = Program();
@@ -62,7 +63,7 @@ public class CodeGeneratorTests
         var cpp = Generate(program);
 
         // Assert
-        cpp.ShouldBeEmpty();
+        cpp.ShouldBeNull();
     }
 
     /// <summary>
@@ -113,6 +114,7 @@ public class CodeGeneratorTests
         var cpp = Generate(program);
 
         // Assert
+        cpp.ShouldNotBeNull();
         cpp.ShouldNotBeEmpty();
     }
 
@@ -158,6 +160,7 @@ public class CodeGeneratorTests
         var cpp = Generate(program);
 
         // Assert
+        cpp.ShouldNotBeNull();
         cpp.ShouldNotContain("namespace\n");
     }
 
@@ -208,6 +211,7 @@ public class CodeGeneratorTests
         var cpp = Generate(program);
 
         // Assert
+        cpp.ShouldNotBeNull();
         cpp.ShouldContain("namespace\n{\n");
     }
 
@@ -256,11 +260,12 @@ public class CodeGeneratorTests
     /// subroutine s          ! ili: function f()
     /// end subroutine s
     /// </code>
-    /// Bez procedure C++ ne bi bio potpun prevod, pa se ne vraća ništa (odluka od 2026-12-02, tačka 3).
+    /// Bez procedure C++ ne bi bio potpun prevod, pa <c>Generate</c> vraća <c>null</c>
+    /// (odluka od 2026-12-02, tačka 3).
     /// </summary>
     [Theory]
     [MemberData(nameof(ProcedureKinds))]
-    public void Generate_ExternalProcedure_ShouldReturnEmptyString(string kind)
+    public void Generate_ExternalProcedure_ShouldReturnNull(string kind)
     {
         // Arrange
         var program = Program();
@@ -272,7 +277,7 @@ public class CodeGeneratorTests
         var cpp = Generate(program, procedure);
 
         // Assert
-        cpp.ShouldBeEmpty();
+        cpp.ShouldBeNull();
     }
 
     /// <summary>
@@ -300,7 +305,7 @@ public class CodeGeneratorTests
         var cpp = Generate(program);
 
         // Assert
-        cpp.ShouldBeEmpty();
+        cpp.ShouldBeNull();
         var diagnostic = _diagnostics.ShouldHaveSingleItem();
         diagnostic.Code.ShouldBe(DiagnosticCodes.CodeGenUnsupportedNode);
         diagnostic.Severity.ShouldBe(Severity.Unsupported);
@@ -370,7 +375,7 @@ public class CodeGeneratorTests
     // Uzorci iz kriterijuma prihvatanja #14 (snapshot)
     // ---------------------------------------------------------------------
 
-    private string Generate(SampleAst sample) =>
+    private string? Generate(SampleAst sample) =>
         new CodeGenerator(_diagnostics, sample.Model, sample.Unit).Generate();
 
     /// <summary>
@@ -388,6 +393,7 @@ public class CodeGeneratorTests
 
         // Assert
         _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
         cpp.ShouldContain("Print() << \"Zdravo, svete\";");
         cpp.ShouldNotContain("namespace\n");
         return Verify(cpp);
@@ -408,6 +414,7 @@ public class CodeGeneratorTests
 
         // Assert
         _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
         cpp.ShouldContain("c = a / b;");
         cpp.ShouldContain("ipow(2, ipow(3, 2))");
         cpp.ShouldContain("-ipow(a, 2)");
@@ -430,6 +437,7 @@ public class CodeGeneratorTests
 
         // Assert
         _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
         cpp.ShouldContain("ime = \"Anja\";");
         cpp.ShouldContain("Print() << n << x << y;");
         cpp.ShouldNotContain("static_cast");
@@ -450,6 +458,7 @@ public class CodeGeneratorTests
 
         // Assert
         _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
         cpp.ShouldContain("Read() >> a >> b;");
         return Verify(cpp);
     }
@@ -473,6 +482,7 @@ public class CodeGeneratorTests
 
         // Assert
         _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
         cpp.ShouldContain("if (x > 10)");
         cpp.ShouldContain("else if (x > 3)");
         cpp.ShouldContain("if (x != 5)");
@@ -495,6 +505,7 @@ public class CodeGeneratorTests
 
         // Assert
         _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
         cpp.ShouldContain("Print() << (p && q);");
         cpp.ShouldContain("(!p) && q");
         cpp.ShouldContain("<< (x >= 4) << (x <= 3) << (x == 4) << (x != 4);");
@@ -516,6 +527,7 @@ public class CodeGeneratorTests
 
         // Assert
         _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
         cpp.ShouldContain("while (counter < 3)");
         cpp.ShouldContain("if (counter == 3)");
         return Verify(cpp);
@@ -536,6 +548,7 @@ public class CodeGeneratorTests
 
         // Assert
         _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
         cpp.ShouldContain("Read() >> x;");
         cpp.ShouldContain("s = s + x;");
         return Verify(cpp);
