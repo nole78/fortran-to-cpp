@@ -1175,6 +1175,37 @@ public class StmtEmitterTests
         ShouldReportSingleCodeGenUnsupported(L(3));
     }
 
+    /// <summary>
+    /// <code>
+    /// real :: x
+    /// do x = 2.5, 2.5, 2.5
+    ///     print *, 1
+    /// end do
+    /// </code>
+    /// i isto sa <c>double precision :: x</c>. Vrednosti granica nisu bitne, bitan je tip promenljive. Promenljiva petlje koja nije INTEGER se podržava preko broja
+    /// prolaza (#51), a oblik sa <c>x &lt;= kraj</c> daje jedan prolaz manje od gfortrana. Do #51 CodeGen
+    /// takvu petlju prijavljuje kao F2C4002 na mestu petlje, umesto da tiho generiše pogrešan kod
+    /// (odluka od 2026-12-03 #5). Kad se #51 uradi, ovaj test se menja u proveru da nema dijagnostika.
+    /// </summary>
+    [Theory]
+    [InlineData(BaseType.Real)]
+    [InlineData(BaseType.DoublePrecision)]
+    public void EmitDoLoop_NonIntegerVariable_ShouldReportCodeGenUnsupported(BaseType variableType)
+    {
+        // Arrange
+        var type = TypeOf(variableType);
+        Var("x", type);
+        var loop = new DoLoop(null, "x", LiteralOf(variableType), LiteralOf(variableType), LiteralOf(variableType),
+            [new PrintStmt([Int(1)], L(3))], L(2));
+        _builder.Bind(loop, _program.Lookup("x")!);
+
+        // Act
+        Emit(loop);
+
+        // Assert
+        ShouldReportSingleCodeGenUnsupported(L(2));
+    }
+
     // ---------------------------------------------------------------------
     // Format
     // ---------------------------------------------------------------------

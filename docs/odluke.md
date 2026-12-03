@@ -263,12 +263,17 @@ Ovo su pravila koja prevod mora da poštuje, a ne izbor oblika C++ koda. Oblik b
 
 2. **`EXIT` je `break`, `CYCLE` je `continue`** (bez imena, deluju na najbližu petlju). **`CONTINUE` ne radi ništa** i ne sme da postane C++ `continue`, koji bi preskočio ostatak tela.
 
-3. **Stavka `PRINT`-a koja je logički izraz ili poređenje mora da ostane jedna vrednost.** U C++-u su `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=` slabiji od `<<`, pa `Print() << p && q` znači `(Print() << p) && q` i ne kompajlira se. Testovi očekuju zagrade oko takve stavke: `Print() << (p && q);`. Uzorak `06_logika` zbog ovoga danas daje `BuildFailed`, iako `ExprEmitter` operatore mapira ispravno.
+3. **Stavka `PRINT`-a koja je logički izraz ili poređenje mora da ostane jedna vrednost.** U C++-u su `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=` slabiji od `<<`, pa `Print() << p && q` znači `(Print() << p) && q` i ne kompajlira se. Zato `StmtEmitter` takvu stavku stavlja u zagrade: `Print() << (p && q);`. Zagrade se ne dodaju u `ExprEmitter`-u, jer bi se tada pojavile i gde ne trebaju (`if ((x > 10))`, `((x > 3)) && ...`). Aritmetika, `.not.` i pozivi (`ipow`, `concat`) su jači od `<<`, pa im zagrade ne trebaju.
 
 4. **Oblik koji unit testovi očekuju** (`StmtEmitterTests`): blok otvara `CppWriter.OpenBlock`, pa je `{` u novom redu; `IF / ELSE IF / ELSE` je jedan lanac `if (...)`, `else if (...)`, `else`; jednolinijski IF je isti `if` sa blokom; `DO WHILE (c)` je `while (c)`; `DO` bez kontrole (ugovor #13) je `while (true)`; prazno telo daje prazan blok. Oblik `DO` petlje unit testovi ne propisuju.
 
+5. **`REAL` u `DO` petlji se podržava, ne odbija.** U Fortranu je izbačeno iz standarda, ali ga gfortran prihvata (uz "Deleted feature"), ima ga u legacy kodu, a `SemanticAnalyzer` ga već propušta.
+   - **`REAL` granice i korak uz `INTEGER` promenljivu** se pre petlje pretvaraju u tip promenljive odsecanjem, kao vrednost u dodeli (`EmitConverted`, uz F2C4001): korak `2.7` je `2`, a `do i = 1.9, 4.9` je `do i = 1, 4`.
+   - **`REAL` ili `DOUBLE PRECISION` promenljiva petlje** se prevodi preko broja prolaza, računatog u tipu promenljive, sa celobrojnim brojačem; promenljiva se samo povećava za korak (#51). Oblik sa uslovom `x <= kraj` gomila grešku zaokruživanja: `do x = 0.0, 1.0, 0.1` u gfortranu ima 11 prolaza (`x = 1.10000014`), a takav `for` 10 (`x = 1.00000012`). Oblik sa brojem prolaza se poklapa sa gfortranom (provereno i za negativan korak i praznu petlju).
+   - **Do #51** CodeGen petlju čija promenljiva nije `INTEGER` prijavljuje kao F2C4002, umesto da tiho generiše pogrešan kod.
+   *Odbačeno:* odbijanje u analizatoru (legacy kod ne bi mogao da se prevede); `for` sa uslovom (pogrešan broj prolaza).
+
 Otvoreno:
 
-- **`mod` u `04_do` i `05_do_while`** (#15): intrinsici su planirani za nedelju 3, a `ExprEmitter` za `NameOrCall` (i `IntrinsicCall`) prijavljuje F2C4002. Treba odlučiti da li se `mod` uvodi ranije ili ta dva uzorka čekaju. Do odluke nemaju ni ručni AST u testovima.
+- **`mod` u `04_do` i `05_do_while`**: prelazi u #50. Treba dogovoriti da li se uvodi samo `mod` ili opšti mehanizam za intrinsike u `ExprEmitter`-u, i da analizator označava intrinsik kao `IntrinsicCall` (sada `FunctionCall`).
 - **Imenovane petlje** su van opsega #15. `AstBuilder` uvek postavlja `ConstructName = null`, pa CodeGen ime trenutno ne može da dobije. Ako se to promeni, `EXIT ime` ka spoljnoj petlji ne sme tiho da postane `break`.
-- **`DO` sa realnom promenljivom**: `SemanticAnalyzer` prihvata bilo koju numeričku promenljivu petlje, uključujući `REAL` (u Fortranu je to izbačena mogućnost, a gfortran je prihvata uz upozorenje). Treba odlučiti da li je CodeGen prevodi ili prijavljuje kao nepodržanu.
