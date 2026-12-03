@@ -321,3 +321,7 @@ Otvoreno:
 
 6. **Alati se proveravaju pre pokretanja `Verifier`-a**, preko PATH-a: `gfortran` i `g++` (i `cmake`, kad build pređe na CMake, #52). Ako neki fali, alat ispisuje koji i vraća 1, bez stack trace-a.
    *Zašto:* `CompilerRunner` danas pretvara `Win32Exception` u F2C5001/F2C5002 sa porukom sistema, što izgleda kao greška u kompajliranju, a ne kao alat koji nije instaliran.
+
+8. **`verify --timeout <ms>`** zadaje koliko najduže sme da radi jedno pokretanje programa (i Fortran i C++, za svaki ulaz). Podrazumevano je 10 000 ms (10 s), a najmanje 1 000 ms; manja vrednost je greška upotrebe (kod 1). Kompajliranje nema timeout (`Verifier` ga primenjuje samo na pokretanje).
+   *Zašto:* program sa beskonačnom petljom ili `READ`-om koji čeka ulaz bi inače zaustavio `verify` zauvek, a 10 s je dovoljno za sve uzorke (isto koriste `VerifierTests`). Donja granica sprečava timeout koji bi oborio i ispravan program samo zbog pokretanja procesa.
+   *Odbačeno:* fiksan timeout bez opcije (spori, ali ispravni programi ne bi mogli da se provere).

@@ -13,7 +13,30 @@ public class Verifier(
     private readonly CompilerRunner _compilerRunner = new CompilerRunner(diagnostics, runtimeLibraryPath);
     private readonly ProgramRunner _programRunner = new ProgramRunner(diagnostics);
     private readonly OutputComparer _comparer = new OutputComparer(diagnostics);
-    
+
+    /// <summary>
+    /// Kompajlira Fortran i C++ program jednom, pa ih pokreće i poredi za svaki ulaz (odluke, Verifikacija #7).
+    /// Izvršni fajlovi idu u <c>&lt;execDestinationDirectory&gt;/&lt;ime uzorka&gt;/</c>; konstruktorov
+    /// <c>runtimeLibraryPath</c> se prosleđuje g++-u kao <c>-I</c>, pa je to folder koji SADRŽI <c>f2c/</c>.
+    /// </summary>
+    /// <param name="sampleFilePath">Fortran fajl; za <c>main.f90</c> ime uzorka je ime njegovog foldera (Verifikacija #9).</param>
+    /// <param name="cppFilePath">Prevod koji se proverava; mora da postoji na disku.</param>
+    /// <param name="inputFiles">Fajlovi za stdin, po jedan rezultat za svaki. Prazna lista znači jedno pokretanje sa praznim stdin-om.</param>
+    /// <returns>Po jedan <see cref="VerifierOutput"/> za svaki ulaz (jedan bez ulaza), istim redom kao <paramref name="inputFiles"/>.</returns>
+    /// <remarks>
+    /// Očekivani neuspesi se NE bacaju kao izuzeci, nego postaju rezultat i dijagnostika u kesi iz konstruktora:
+    /// <list type="bullet">
+    /// <item>kompajler ne postoji ili ne može da se pokrene (<c>Win32Exception</c> se hvata) i greška kompajliranja → <c>BuildFailed</c>, F2C5001/F2C5002;</item>
+    /// <item>izlazni folder ne može da se napravi (<c>IOException</c>, <c>UnauthorizedAccessException</c>) → <c>BuildFailed</c>, F2C5006;</item>
+    /// <item>program ne može da se pokrene ili ulazni fajl ne može da se pročita → <c>RunFailed</c>, F2C5007/F2C5008;</item>
+    /// <item>program radi duže od timeout-a → <c>Timeout</c>, F2C5005;</item>
+    /// <item>razlika u izlazu → <c>Mismatch</c>, F2C5003/F2C5004.</item>
+    /// </list>
+    /// Izuzetak stiže do pozivaoca samo za neispravne argumente, što je greška u pozivaocu, a ne u ulazu:
+    /// <c>ArgumentNullException</c> za <c>null</c> putanju ili listu, i <c>ArgumentException</c> za putanju sa
+    /// nedozvoljenim znakovima (npr. iz <c>Path.GetFullPath</c> ili <c>Directory.CreateDirectory</c>).
+    /// Kompajliranje nema timeout; timeout važi samo za pokretanje programa.
+    /// </remarks>
     public async Task<List<VerifierOutput>> VerifyMigration(string sampleFilePath, string cppFilePath, List<string> inputFiles)
     {
         var ret = new List<VerifierOutput>();
