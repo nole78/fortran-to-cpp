@@ -217,11 +217,11 @@ U nedelji 3, lokalni model (Ollama, preko `Microsoft.Extensions.AI`) predlaže �
 ```bash
 dotnet build
 
-# prevođenje jednog fajla ili celog foldera
+# prevođenje fajla ili foldera uzorka u projekat (<ime>.cpp + f2c/); bez -o C++ ide na stdout
 dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/14_zbir -o out/14_zbir
 
-# prevođenje + verifikacija + izveštaj
-dotnet run --project src/Fortran2Cpp.Cli -- verify samples/free-form/14_zbir
+# verifikacija prevoda: Fortran i C++ na istim ulazima (inputs/ uzorka ili --inputs) + izveštaj
+dotnet run --project src/Fortran2Cpp.Cli -- verify samples/free-form/14_zbir out/14_zbir/14_zbir.cpp
 
 # testovi (bez E2E testova kojima trebaju kompajleri)
 dotnet test --filter "Category!=E2E"
