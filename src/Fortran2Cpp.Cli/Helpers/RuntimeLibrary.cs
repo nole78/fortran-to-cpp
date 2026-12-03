@@ -1,4 +1,4 @@
-namespace Fortran2Cpp.Cli;
+namespace Fortran2Cpp.Cli.Helpers;
 
 /// <summary>
 /// C++ runtime (<c>f2c/</c>) koji build kopira pored izvršnog fajla alata (odluke, CLI #4).

@@ -1,4 +1,4 @@
-namespace Fortran2Cpp.Cli;
+namespace Fortran2Cpp.Cli.Helpers;
 
 /// <summary>
 /// Fortran fajl koji se prevodi i ime uzorka po kom se zove generisani <c>.cpp</c> (odluke, CLI #3).
