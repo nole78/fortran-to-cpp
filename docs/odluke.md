@@ -186,7 +186,9 @@ Otvoreno:
 2. **Emitovanje se nastavlja.** Emiter na mestu nepodržanog čvora vraća placeholder `/* unsupported */`, pa jedan prolaz prijavi sve nepodržane čvorove.
    *Odbačeno:* prazan string (u `a + <prazno>` izgleda kao ispravan kod); prekid preko internog `CodeGenException`-a koji hvata `CodeGenerator` (prijavljuje samo prvu grešku); povratna vrednost `(string, bool)` (provlači se kroz svaku rekurziju, a bag već nosi tu informaciju).
 
-3. **Uspeh se proverava jednom, na kraju, u `CodeGenerator.Generate`.** Ako bag posle emitovanja ima `Error` ili `Unsupported`, `Generate` vraća `""`. Rezultat emitera sa placeholderom nikad ne sme da se koristi bez te provere.
+3. **Uspeh se proverava jednom, na kraju, u `CodeGenerator.Generate`.** Ako bag posle emitovanja ima `Error` ili `Unsupported`, `Generate` vraća `null` (povratni tip je `string?`). Isto važi i kad bag nije prazan već pre poziva, pa se CodeGen ni ne pokreće. Pozivalac (`Transpiler`, CLI) zato ne upisuje i ne prijavljuje kao uspeh ništa što je `null`. Rezultat emitera sa placeholderom nikad ne sme da se koristi bez te provere.
+   *Zašto `null`:* tip tera svakog pozivaoca da obradi slučaj „ništa nije generisano“, a `TranspileResult.Cpp` je već `string?`. Sa `""` je `convert` upisivao prazan `.cpp` i vraćao izlazni kod 0.
+   *Odbačeno:* `""` (ne razlikuje se od uspeha osim dodatnom proverom bag-a, koju je lako preskočiti).
 
 4. **`ExprEmitter` je instanca** (`new ExprEmitter(diagnostics)`), a ne statička klasa, jer mu treba `DiagnosticBag`. Kad se doda konverzija tipova (odluka 11), dobiće i `SemanticModel`.
 
@@ -247,6 +249,34 @@ Otvoreno:
 8. **Integer ↔ logical je dozvoljen (`Implicit`), bez cast-a i bez upozorenja.** `logical :: ok = 2` → `bool ok = 2;`, `integer :: i = .true.` → `int i = true;`.
    *Zašto:* to nije standardni Fortran, ali ga gfortran prihvata (uz "Extension: Conversion from INTEGER(4) to LOGICAL(4)"), a cilj je isti izlaz kao gfortran. Broj ≠ 0 je `.true.`, a `.true.` je 1, i C++ konvertuje `int` ↔ `bool` isto, pa cast ništa ne dodaje.
    *Odbačeno:* `static_cast<bool>`/`static_cast<int>` (ispravno, ali višak koda u izlazu); odbijanje kao greška (gfortran ga prihvata, pa bi kod koji radi bio odbijen).
+
+## 2026-12-03: Kontrola toka u CodeGen-u (`StmtEmitter`, #15)
+
+Ovo su pravila koja prevod mora da poštuje, a ne izbor oblika C++ koda. Oblik bira onaj ko implementira, a testovi proveravaju ponašanje kroz E2E (`EndToEnd/Phase1SamplesTests`, `Phase1Samples.DoLoopCases`). Svaki slučaj je proveren sa gfortranom 14.2.
+
+1. **`DO var = start, kraj[, korak]`**:
+   - Broj prolaza se računa jednom, pre prvog prolaza: `max((kraj - start + korak) / korak, 0)`. Izmena promenljive iz granice u telu (`do i = 1, n` pa `n = 0`) ne menja broj prolaza.
+   - Smer se zna tek u toku rada: korak može biti promenljiva (`k = -2`, `do i = 6, 1, k` ide `6 4 2`), pa prevod ne sme da bira `<=` ili `>=` po obliku literala.
+   - Posle petlje promenljiva ima vrednost `start + broj_prolaza * korak`: `do i = 10, 1, -3` ostavlja `-2`, `do i = 1, 10, 4` ostavlja `13` (ne `kraj + korak`), a prazna petlja (`do i = 5, 1`, `do i = 1, 5, -1`) ostavlja `start`.
+   - `EXIT` ostavlja promenljivu na vrednosti prolaza u kom je izašao. `CYCLE` preskače ostatak tela, ali petlja i dalje napreduje: prevod koji pomera promenljivu na kraju tela ne sme da dozvoli da ga `continue` preskoči.
+   - Prekoračenje (`do i = 2147483646, 2147483647`) se ne testira: poslednje povećanje `i` je prekoračenje i u Fortranu, a binarni fajl iz gfortrana 14.2 (`-g`) se tu vrti beskonačno.
+
+2. **`EXIT` je `break`, `CYCLE` je `continue`** (bez imena, deluju na najbližu petlju). **`CONTINUE` ne radi ništa** i ne sme da postane C++ `continue`, koji bi preskočio ostatak tela.
+
+3. **Stavka `PRINT`-a koja je logički izraz ili poređenje mora da ostane jedna vrednost.** U C++-u su `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=` slabiji od `<<`, pa `Print() << p && q` znači `(Print() << p) && q` i ne kompajlira se. Zato `StmtEmitter` takvu stavku stavlja u zagrade: `Print() << (p && q);`. Zagrade se ne dodaju u `ExprEmitter`-u, jer bi se tada pojavile i gde ne trebaju (`if ((x > 10))`, `((x > 3)) && ...`). Aritmetika, `.not.` i pozivi (`ipow`, `concat`) su jači od `<<`, pa im zagrade ne trebaju.
+
+4. **Oblik koji unit testovi očekuju** (`StmtEmitterTests`): blok otvara `CppWriter.OpenBlock`, pa je `{` u novom redu; `IF / ELSE IF / ELSE` je jedan lanac `if (...)`, `else if (...)`, `else`; jednolinijski IF je isti `if` sa blokom; `DO WHILE (c)` je `while (c)`; `DO` bez kontrole (ugovor #13) je `while (true)`; prazno telo daje prazan blok. Oblik `DO` petlje unit testovi ne propisuju.
+
+5. **`REAL` u `DO` petlji se podržava, ne odbija.** U Fortranu je izbačeno iz standarda, ali ga gfortran prihvata (uz "Deleted feature"), ima ga u legacy kodu, a `SemanticAnalyzer` ga već propušta.
+   - **`REAL` granice i korak uz `INTEGER` promenljivu** se pre petlje pretvaraju u tip promenljive odsecanjem, kao vrednost u dodeli (`EmitConverted`, uz F2C4001): korak `2.7` je `2`, a `do i = 1.9, 4.9` je `do i = 1, 4`.
+   - **`REAL` ili `DOUBLE PRECISION` promenljiva petlje** se prevodi preko broja prolaza, računatog u tipu promenljive, sa celobrojnim brojačem; promenljiva se samo povećava za korak (#51). Oblik sa uslovom `x <= kraj` gomila grešku zaokruživanja: `do x = 0.0, 1.0, 0.1` u gfortranu ima 11 prolaza (`x = 1.10000014`), a takav `for` 10 (`x = 1.00000012`). Oblik sa brojem prolaza se poklapa sa gfortranom (provereno i za negativan korak i praznu petlju).
+   - **Do #51** CodeGen petlju čija promenljiva nije `INTEGER` prijavljuje kao F2C4002, umesto da tiho generiše pogrešan kod.
+   *Odbačeno:* odbijanje u analizatoru (legacy kod ne bi mogao da se prevede); `for` sa uslovom (pogrešan broj prolaza).
+
+Otvoreno:
+
+- **`mod` u `04_do` i `05_do_while`**: prelazi u #50. Treba dogovoriti da li se uvodi samo `mod` ili opšti mehanizam za intrinsike u `ExprEmitter`-u, i da analizator označava intrinsik kao `IntrinsicCall` (sada `FunctionCall`).
+- **Imenovane petlje** su van opsega #15. `AstBuilder` uvek postavlja `ConstructName = null`, pa CodeGen ime trenutno ne može da dobije. Ako se to promeni, `EXIT ime` ka spoljnoj petlji ne sme tiho da postane `break`.
 
 ## 2026-12-03: CLI (`Fortran2Cpp.Cli`, #39)
 

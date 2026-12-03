@@ -9,9 +9,11 @@ using Verifier = Fortran2Cpp.Verification.Verifying.Verifier;
 namespace Fortran2Cpp.Tests.EndToEnd;
 
 /// <summary>
-/// Kriterijum prihvatanja issue-a #14: uzorci <c>01_hello</c>, <c>02_aritmetika</c>, <c>07_tipovi</c> i
-/// <c>15_pravougaonik</c> (oba ulaza), prevedeni iz ručno napravljenog AST-a (<see cref="Phase1Samples"/>),
-/// prolaze kroz Verifier sa rezultatom <c>Match</c>: isti izlaz i isti izlazni kod kao gfortran.
+/// Kriterijumi prihvatanja issue-a #14 (<c>01_hello</c>, <c>02_aritmetika</c>, <c>07_tipovi</c>,
+/// <c>15_pravougaonik</c>) i #15 (<c>03_if</c>, <c>06_logika</c>, <c>13_veliko_malo</c>, <c>14_zbir</c>):
+/// uzorci prevedeni iz ručno napravljenog AST-a (<see cref="Phase1Samples"/>) prolaze kroz Verifier sa
+/// rezultatom <c>Match</c> za svaki ulaz: isti izlaz i isti izlazni kod kao gfortran.
+/// Uz to, granični slučajevi DO petlje iz #15 (<see cref="Phase1Samples.DoLoopCases"/>).
 /// Traže gfortran i g++.
 /// </summary>
 [Trait("Category", "E2E")]
@@ -41,7 +43,7 @@ public sealed class Phase1SamplesTests : IDisposable
         var sample = Phase1Samples.All().Single(s => s.Name == sampleName);
         var cpp = new CodeGenerator(_diagnostics, sample.Model, sample.Unit).Generate();
         _diagnostics.ShouldBeEmpty();
-        cpp.ShouldNotBeEmpty();
+        cpp.ShouldNotBeNull();
 
         var cppPath = Path.Combine(_workDir, sampleName + ".cpp");
         await File.WriteAllTextAsync(cppPath, cpp);
@@ -73,6 +75,87 @@ public sealed class Phase1SamplesTests : IDisposable
     }
 
     /// <summary>
+    /// Čuva test iznad od toga da 14_zbir prođe naprazno: kriterijum iz #15 traži oba ulaza.
+    /// </summary>
+    [Fact]
+    public void SampleFiles_Zbir_ShouldHaveBothInputs()
+    {
+        // Arrange
+        const string sampleName = "14_zbir";
+
+        // Act
+        var (_, inputs) = SampleFiles(sampleName);
+
+        // Assert
+        inputs.Select(Path.GetFileName).ShouldBe(["01_tipican.txt", "02_los_unos.txt"]);
+    }
+
+    public static TheoryData<string> DoLoopCaseNames() =>
+        new(Phase1Samples.DoLoopCases().Select(c => c.Name));
+
+    /// <summary>
+    /// Issue #15: Fortran računa broj prolaza DO petlje unapred (<c>max((kraj - start + korak) / korak, 0)</c>),
+    /// a promenljiva posle petlje ima vrednost "jedan korak dalje". Svaki slučaj je mali program
+    /// (negativan korak, prazna petlja, donja granica različita od 1, granice koje telo menja, korak
+    /// koji ne pogađa kraj, korak iz promenljive, EXIT, CYCLE, ugnježdene petlje, DO bez kontrole), a
+    /// prevod mora da ispiše isto što i gfortran.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(DoLoopCaseNames))]
+    public async Task VerifyMigration_DoLoopCase_ShouldMatchGfortran(string caseName)
+    {
+        // Arrange
+        var doLoopCase = Phase1Samples.DoLoopCases().Single(c => c.Name == caseName);
+        var cpp = new CodeGenerator(_diagnostics, doLoopCase.Ast.Model, doLoopCase.Ast.Unit).Generate();
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
+
+        var fortranPath = Path.Combine(_workDir, caseName + ".f90");
+        var cppPath = Path.Combine(_workDir, caseName + ".cpp");
+        await File.WriteAllTextAsync(fortranPath, doLoopCase.Source);
+        await File.WriteAllTextAsync(cppPath, cpp);
+
+        // Act
+        var results = await CreateVerifier().VerifyMigration(fortranPath, cppPath, []);
+
+        // Assert
+        results.ShouldHaveSingleItem().Result.ShouldBe(VerificationResult.Match);
+        _diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <see cref="Phase1Samples.RealBounds"/>: REAL granice i korak uz INTEGER promenljivu petlje se pretvaraju
+    /// u tip promenljive odsecanjem, kao u gfortranu. Svako od tri odsecanja (korak <c>r</c>, start 1.9,
+    /// kraj 4.9) daje F2C4001 Warning, kao i odsecanje u dodeli.
+    /// </summary>
+    [Fact]
+    public async Task VerifyMigration_DoLoopRealBounds_ShouldTruncateLikeGfortran()
+    {
+        // Arrange
+        var doLoopCase = Phase1Samples.RealBounds();
+        var cpp = new CodeGenerator(_diagnostics, doLoopCase.Ast.Model, doLoopCase.Ast.Unit).Generate();
+        _diagnostics.Select(d => (d.Code, d.Severity)).ShouldBe(
+        [
+            (DiagnosticCodes.LossyConversion, Severity.Warning),
+            (DiagnosticCodes.LossyConversion, Severity.Warning),
+            (DiagnosticCodes.LossyConversion, Severity.Warning),
+        ], ignoreOrder: true);
+        cpp.ShouldNotBeNull();
+
+        var fortranPath = Path.Combine(_workDir, doLoopCase.Name + ".f90");
+        var cppPath = Path.Combine(_workDir, doLoopCase.Name + ".cpp");
+        await File.WriteAllTextAsync(fortranPath, doLoopCase.Source);
+        await File.WriteAllTextAsync(cppPath, cpp);
+
+        // Act
+        var results = await CreateVerifier().VerifyMigration(fortranPath, cppPath, []);
+
+        // Assert
+        results.ShouldHaveSingleItem().Result.ShouldBe(VerificationResult.Match);
+        _diagnostics.Count.ShouldBe(3);
+    }
+
+    /// <summary>
     /// <see cref="Phase1Samples.KonverzijeSource"/>: dodele sa konverzijom tipa (ugovor #11, odluka od
     /// 2026-12-02 #6–#8). Proverava da <c>static_cast</c> (odsecanje ka nuli, skraćivanje double → real,
     /// proširivanje REAL(4) literala) i int ↔ logical bez cast-a daju isti izlaz kao gfortran.
@@ -89,7 +172,7 @@ public sealed class Phase1SamplesTests : IDisposable
             (DiagnosticCodes.LossyConversion, Severity.Warning),
             (DiagnosticCodes.LossyConversion, Severity.Warning),
         ]);
-        cpp.ShouldNotBeEmpty();
+        cpp.ShouldNotBeNull();
 
         var fortranPath = Path.Combine(_workDir, "konverzije.f90");
         var cppPath = Path.Combine(_workDir, "konverzije.cpp");

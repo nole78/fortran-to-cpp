@@ -1,0 +1,23 @@
+﻿#include "f2c/runtime.hpp"
+
+using namespace f2c;
+
+namespace
+{
+	bool p = false;
+	bool q = false;
+	int x = 0;
+}
+int main()
+{
+	x = 4;
+	p = true;
+	q = false;
+	Print() << (p && q);
+	Print() << (p || q);
+	Print() << ((!p) && q);
+	Print() << (p == q);
+	Print() << (p != q);
+	Print() << ((x > 3) && (x < 10));
+	Print() << (x >= 4) << (x <= 3) << (x == 4) << (x != 4);
+}

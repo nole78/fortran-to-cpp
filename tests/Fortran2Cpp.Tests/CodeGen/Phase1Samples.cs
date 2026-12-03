@@ -9,14 +9,16 @@ internal sealed record SampleAst(string Name, CompilationUnit Unit, SemanticMode
 
 /// <summary>
 /// Uzorci iz kriterijuma prihvatanja issue-a #14 (<c>01_hello</c>, <c>02_aritmetika</c>, <c>07_tipovi</c>,
-/// <c>15_pravougaonik</c>), bez parsera. Svaki izraz ima tip u modelu (ugovor #6), a tip međurezultata je
+/// <c>15_pravougaonik</c>) i #15 (<c>03_if</c>, <c>06_logika</c>, <c>13_veliko_malo</c>, <c>14_zbir</c>, u
+/// <c>Phase1Samples.ControlFlow.cs</c>), bez parsera. Svaki izraz ima tip u modelu (ugovor #6), a tip međurezultata je
 /// onaj koji bi dao SemanticAnalyzer (promocija u širi tip, ugovor #11). Brojevi linija prate
 /// <c>samples/free-form/</c>.
 /// Koriste ih snapshot testovi u <see cref="CodeGeneratorTests"/> i E2E testovi u <c>EndToEnd/</c>.
 /// </summary>
-internal static class Phase1Samples
+internal static partial class Phase1Samples
 {
-    public static IEnumerable<SampleAst> All() => [Hello(), Aritmetika(), Tipovi(), Pravougaonik()];
+    public static IEnumerable<SampleAst> All() =>
+        [Hello(), Aritmetika(), Tipovi(), Pravougaonik(), If(), Logika(), VelikoMalo(), Zbir()];
 
     /// <summary>
     /// <code>
@@ -226,7 +228,7 @@ internal static class Phase1Samples
     /// Pravi čvorove i odmah upisuje njihov tip (i vezu imena sa simbolom) u model.
     /// Linija izraza je linija naredbe koja se trenutno pravi.
     /// </summary>
-    private sealed class SampleBuilder
+    private sealed partial class SampleBuilder
     {
         private readonly string _file;
         private readonly SemanticModelBuilder _model = new();

@@ -1,0 +1,21 @@
+﻿#include "f2c/runtime.hpp"
+
+using namespace f2c;
+
+namespace
+{
+	int counter = 0;
+}
+int main()
+{
+	counter = 0;
+	while (counter < 3)
+	{
+		counter = counter + 1;
+		Print() << counter;
+	}
+	if (counter == 3)
+	{
+		Print() << "ok";
+	}
+}
