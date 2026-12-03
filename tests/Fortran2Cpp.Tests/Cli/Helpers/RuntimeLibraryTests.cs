@@ -1,8 +1,7 @@
-using Fortran2Cpp.Cli;
 using Fortran2Cpp.Cli.Helpers;
 using Shouldly;
 
-namespace Fortran2Cpp.Tests.Cli;
+namespace Fortran2Cpp.Tests.Cli.Helpers;
 
 /// <summary>
 /// Runtime pored izvršnog fajla alata (<c>docs/odluke.md</c>, CLI #4): build kopira <c>runtime/f2c</c> u

@@ -1,8 +1,7 @@
-using Fortran2Cpp.Cli;
 using Fortran2Cpp.Cli.Helpers;
 using Shouldly;
 
-namespace Fortran2Cpp.Tests.Cli;
+namespace Fortran2Cpp.Tests.Cli.Helpers;
 
 /// <summary>
 /// Ulaz alata (<c>docs/odluke.md</c>, CLI #3 i #5): putanja do <c>.f90</c> fajla ili do foldera uzorka sa
