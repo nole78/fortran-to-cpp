@@ -285,7 +285,7 @@ Otvoreno:
    | kod | značenje |
    |---|---|
    | `0` | uspeh: prevod je upisan, a kod `verify` su svi ulazi `Match` |
-   | `1` | loša upotreba (nepoznata komanda ili opcija, argument fali), ulaz ne postoji ili fali alat (`gfortran`, `g++`) |
+   | `1` | loša upotreba (nepoznata komanda ili opcija, argument fali), ulaz ne postoji ili ne može da se pročita, izlazni folder ne može da se upiše, fali alat (`gfortran`, `g++`) ili runtime (`f2c/`) pored alata |
    | `2` | greška prevoda: `CanGenerate` je `false` (`Error` ili `Unsupported`, uključujući internu grešku F2C9001) |
    | `3` | `Mismatch` ili `RunFailed` |
    | `4` | `BuildFailed` |
