@@ -147,7 +147,6 @@ public class StmtEmitter(
             Emit(stmt);
         }
         writer.CloseBlock();
-        // TODO: implement
     }
 
     private void Emit(ExitStmt stmt)
