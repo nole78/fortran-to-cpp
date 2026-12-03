@@ -24,9 +24,10 @@ public class CppWriter
         _cppCode.Append('\n');
     }
 
-    public void OpenBlock(string line)
+    public void OpenBlock(string? line)
     {
-        WriteLine(line);
+        if(line is not null)
+            WriteLine(line);
         WriteLine("{");
         _tabCount++;
     }
