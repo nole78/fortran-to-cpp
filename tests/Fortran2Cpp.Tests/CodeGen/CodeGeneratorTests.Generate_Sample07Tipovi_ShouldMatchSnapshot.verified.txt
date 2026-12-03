@@ -1,0 +1,28 @@
+﻿#include "f2c/runtime.hpp"
+
+using namespace f2c;
+
+namespace
+{
+	constexpr int n = 3;
+	double x = 0;
+	double y = 0;
+	float r = 0;
+	double d = 0;
+	FixedString ime(20);
+	bool ok = false;
+}
+int main()
+{
+	x = 1.5e0;
+	y = (x * 2.0e0) + 1.0e-1;
+	r = 2.5f;
+	d = 1.0e0 / 3.0e0;
+	ime = "Anja";
+	ok = true;
+	Print() << n << x << y;
+	Print() << r;
+	Print() << d;
+	Print() << ime;
+	Print() << ok;
+}

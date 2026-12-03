@@ -1,0 +1,8 @@
+﻿#include "f2c/runtime.hpp"
+
+using namespace f2c;
+
+int main()
+{
+	Print() << "Zdravo, svete";
+}

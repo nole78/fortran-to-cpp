@@ -1,0 +1,23 @@
+﻿#include "f2c/runtime.hpp"
+
+using namespace f2c;
+
+namespace
+{
+	int a = 0;
+	int b = 0;
+	int c = 0;
+}
+int main()
+{
+	a = 7;
+	b = 2;
+	c = a / b;
+	Print() << c;
+	Print() << (a - b) - 3;
+	Print() << ipow(2, ipow(3, 2));
+	Print() << -ipow(a, 2);
+	Print() << -(a * b);
+	Print() << a + (b * 3);
+	Print() << (a + b) * 3;
+}
