@@ -105,6 +105,14 @@ public class StmtEmitter(
         // Start, kraj i korak se pretvaraju u tip promenljive petlje, kao vrednost u dodeli
         // (gfortran: do i = 1.9, 4.9 je do i = 1, 4).
         var variableType = ((VariableSymbol)model.GetSymbol(doLoop)!).Type;
+        // Promenljiva petlje koja nije INTEGER se prijavljuje dok se ne uradi #51 (odluka od 2026-12-03 #5):
+        // oblik sa uslovom x <= kraj daje drugačiji broj prolaza od gfortrana.
+        if (variableType.Base != BaseType.Integer)
+        {
+            diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
+                $"DO petlja sa promenljivom tipa {variableType} nije podržana u CodeGen-u (#51)", doLoop.Span);
+            return;
+        }
         var cppType = TypeMapper.ToCppType(variableType);
         var step = doLoop.Step is null? "1" : EmitConverted(doLoop.Step, variableType, doLoop.Span);
         var stop = EmitConverted(doLoop.End, variableType, doLoop.Span);
