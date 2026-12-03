@@ -1,0 +1,26 @@
+﻿#include "f2c/runtime.hpp"
+
+using namespace f2c;
+
+namespace
+{
+	int n = 0;
+	int i = 0;
+	int x = 0;
+	int s = 0;
+}
+int main()
+{
+	Read() >> n;
+	s = 0;
+	{
+		int _step = 1;
+		int _stop = n;
+		for (i = 1; i <= _stop; i += _step)
+		{
+			Read() >> x;
+			s = s + x;
+		}
+	}
+	Print() << "zbir =" << s;
+}

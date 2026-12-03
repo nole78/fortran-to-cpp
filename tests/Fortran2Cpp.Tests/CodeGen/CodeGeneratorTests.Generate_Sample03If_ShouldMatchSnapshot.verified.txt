@@ -1,0 +1,32 @@
+﻿#include "f2c/runtime.hpp"
+
+using namespace f2c;
+
+namespace
+{
+	int x = 0;
+}
+int main()
+{
+	x = 5;
+	if (x > 10)
+	{
+		Print() << "veliko";
+	}
+	else if (x > 3)
+	{
+		Print() << "srednje";
+	}
+	else
+	{
+		Print() << "malo";
+	}
+	if (x == 5)
+	{
+		Print() << "jednako pet";
+	}
+	if (x != 5)
+	{
+		Print() << "ovo se ne ispisuje";
+	}
+}

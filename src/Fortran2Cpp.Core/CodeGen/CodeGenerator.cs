@@ -14,10 +14,10 @@ public class CodeGenerator(
     private StmtEmitter _stmtEmitter;
     private DeclEmitter _declEmitter;
     
-    public string Generate()
+    public string? Generate()
     {
         if (!diagnostics.CanGenerate)
-            return "";
+            return null;
         
         _cppWriter = new CppWriter();
         _exprEmitter = new ExprEmitter(diagnostics);
@@ -30,7 +30,7 @@ public class CodeGenerator(
             GenerateUnit(unit);
         }
 
-        return diagnostics.CanGenerate ? _cppWriter.GetCode() : "";
+        return diagnostics.CanGenerate ? _cppWriter.GetCode() : null;
     }
 
     private void GenerateUnit(ProgramUnit unit)
