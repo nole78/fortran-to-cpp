@@ -9,11 +9,24 @@ public static class RuntimeLibrary
     /// <summary>Ime foldera i u izlazu build-a i u generisanom projektu; generisani kod ima <c>#include "f2c/runtime.hpp"</c>.</summary>
     public const string FolderName = "f2c";
 
+    private const string MainHeader = "runtime.hpp";
+
     /// <summary>Putanja do <c>f2c/</c> pored alata, ili <c>null</c> ako je nema.</summary>
     public static string? Locate()
     {
         var path = Path.Combine(AppContext.BaseDirectory, FolderName);
         return Directory.Exists(path) ? path : null;
+    }
+
+    /// <summary>
+    /// Folder koji SADRŽI <c>f2c/</c> (folder alata), za g++ <c>-I</c>: generisani kod ima
+    /// <c>#include "f2c/runtime.hpp"</c>, pa <c>-I</c> ne sme da pokazuje na sam <c>f2c/</c>.
+    /// <c>null</c> ako pored alata nema <c>f2c/runtime.hpp</c>.
+    /// </summary>
+    public static string? LocateIncludeDirectory()
+    {
+        var includeDirectory = AppContext.BaseDirectory;
+        return File.Exists(Path.Combine(includeDirectory, FolderName, MainHeader)) ? includeDirectory : null;
     }
 
     /// <summary>Kopira ceo <c>f2c/</c> u <c>&lt;destinationDirectory&gt;/f2c/</c>, preko postojećih fajlova.</summary>
