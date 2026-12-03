@@ -27,9 +27,22 @@ public sealed partial class SemanticAnalyzer
             {
                 AnalyzeDims(entity.Dims, unit);
                 if (entity.Length?.Value is { } len) AnalyzeExpr(len, unit);
-                if (entity.Init is { } init) AnalyzeExpr(init, unit);
+                if (entity.Init is { } init) CheckInitializer(entity, init, unit);
             }
         }
+    }
+
+    private void CheckInitializer(EntityDecl entity, Expr init, UnitSymbol unit)
+    {
+        var initType = AnalyzeExpr(init, unit);
+
+        if (unit.Lookup(entity.Name) is not { } variable)
+            return;
+
+        if (!AssignCompatible(variable.Type, initType))
+            _diagnostic.Error(DiagnosticCodes.TypeMismatch,
+                $"Can't initialize '{entity.Name}' ({Describe(variable.Type)}) with {Describe(initType)}.",
+                init.Span);
     }
 
     private void AnalyzeDims(System.Collections.Immutable.ImmutableArray<DimSpec> dims, UnitSymbol unit)
