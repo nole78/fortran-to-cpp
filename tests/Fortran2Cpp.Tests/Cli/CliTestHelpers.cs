@@ -43,9 +43,14 @@ internal static class CliTestHelpers
     public static string Negative(string fileName) =>
         Path.Combine(RepoRoot, "samples", "negative", fileName);
 
+    // type_mismatch.f90 više nije negativan uzorak: integer → logical je dozvoljen
+    // (PR #54), pa se prevodi bez greške. Izuzet je kao u NegativeSamplesTests.
+    private const string AllowedLegacySample = "type_mismatch.f90";
+
     public static TheoryData<string> NegativeSamples() =>
         new(Directory.GetFiles(Path.Combine(RepoRoot, "samples", "negative"), "*.f90")
             .Select(Path.GetFileName)
+            .Where(name => name != AllowedLegacySample)
             .Order(StringComparer.Ordinal)
             .Cast<string>());
 
