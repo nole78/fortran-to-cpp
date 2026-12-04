@@ -199,6 +199,7 @@ samples/free-form/
   - nasumični ulazi sa fiksnim seed-om.
 - `samples/negative/` (od nedelje 2) proverava da alat za nepodržan kod prijavi tačnu dijagnostiku, a ne da pukne.
 - Unit i snapshot testovi (xUnit + Verify) čuvaju odobreni AST i generisani C++ za svaki uzorak.
+- Mogući jači pristupi (verifikacija po funkcijama, fuzzing, sanitizeri, mutaciono testiranje) i predlog redosleda su u [docs/verifikacija-predlozi.md](docs/verifikacija-predlozi.md).
 
 ## Opcioni AI
 
