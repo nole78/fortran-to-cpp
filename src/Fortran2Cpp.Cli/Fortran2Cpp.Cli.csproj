@@ -27,6 +27,8 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>fortran2cpp</ToolCommandName>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- Diže se pri izmenama, inače dotnet tool update ne vidi novu verziju (README, „Instalacija kao alat”) -->
+    <Version>0.1.0</Version>
   </PropertyGroup>
 
   <!-- README iz korena repoa ide u paket kao opis paketa -->
