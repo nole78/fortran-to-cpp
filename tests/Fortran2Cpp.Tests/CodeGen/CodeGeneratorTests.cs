@@ -400,6 +400,27 @@ public class CodeGeneratorTests
     }
 
     /// <summary>
+    /// <c>samples/free-form/02_aritmetika.f90</c> (AST u <see cref="Phase1Samples.Aritmetika"/>), preveden
+    /// dvaput istom instancom. Svaki <c>Generate</c> počinje od praznog izlaza, pa drugi poziv ne sme da
+    /// dopiše kod na prvi (uzastopni pozivi za više fajlova).
+    /// </summary>
+    [Fact]
+    public void Generate_CalledTwiceOnSameInstance_ShouldReturnSameCode()
+    {
+        // Arrange
+        var sample = Phase1Samples.Aritmetika();
+        var generator = new CodeGenerator(_diagnostics, sample.Model, sample.Unit);
+
+        // Act
+        var first = generator.Generate();
+        var second = generator.Generate();
+
+        // Assert
+        first.ShouldNotBeNull();
+        second.ShouldBe(first);
+    }
+
+    /// <summary>
     /// <c>samples/free-form/02_aritmetika.f90</c> (AST u <see cref="Phase1Samples.Aritmetika"/>).
     /// Celobrojni <c>**</c> ide kroz <c>ipow</c> (odluke o runtime-u #10), a redosled iz stabla ostaje.
     /// </summary>

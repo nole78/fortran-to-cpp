@@ -71,7 +71,7 @@ public sealed partial class SemanticAnalyzer
 
     private static bool AssignCompatible(FortranType target, FortranType value)
     {
-        var baseOk = (target.IsNumeric && value.IsNumeric) || target.Base == value.Base;
+        var baseOk = TypeConversions.IsAllowed(target.Base, value.Base);
         var shapeOk = value.IsArray ? target.Rank == value.Rank : true;
         return baseOk && shapeOk;
     }
@@ -101,6 +101,6 @@ public sealed partial class SemanticAnalyzer
             BaseType.Logical => "logical",
             _ => "character",
         };
-        return t.IsArray ? $"{name} (array, rang {t.Rank})" : name;
+        return t.IsArray ? $"{name} (array, rank {t.Rank})" : name;
     }
 }
