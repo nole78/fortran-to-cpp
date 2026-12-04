@@ -199,6 +199,7 @@ samples/free-form/
   - nasumični ulazi sa fiksnim seed-om.
 - `samples/negative/` (od nedelje 2) proverava da alat za nepodržan kod prijavi tačnu dijagnostiku, a ne da pukne.
 - Unit i snapshot testovi (xUnit + Verify) čuvaju odobreni AST i generisani C++ za svaki uzorak.
+- Mogući jači pristupi (verifikacija po funkcijama, fuzzing, sanitizeri, mutaciono testiranje) i predlog redosleda su u [docs/verifikacija-predlozi.md](docs/verifikacija-predlozi.md).
 
 ## Opcioni AI
 
@@ -229,6 +230,60 @@ dotnet test --filter "Category!=E2E"
 # svi testovi (trebaju gfortran i g++ na PATH-u)
 dotnet test
 ```
+
+### Instalacija kao alat (`fortran2cpp`)
+
+CLI se pakuje kao .NET alat, pa posle instalacije radi kao komanda `fortran2cpp` iz bilo kog foldera. Paket se pravi lokalno i ne objavljuje se nigde. Komande se pokreću iz korena repoa.
+
+Pakovanje u `nupkg/`:
+
+```bash
+dotnet pack src/Fortran2Cpp.Cli -o nupkg
+```
+
+Instalacija iz tog foldera:
+
+```bash
+dotnet tool install --global Fortran2Cpp.Cli --add-source nupkg
+```
+
+Posle izmena u kodu podigni verziju (vidi „Verzija” ispod), ponovo `dotnet pack`, pa ažuriranje:
+
+```bash
+dotnet tool update --global Fortran2Cpp.Cli --add-source nupkg
+```
+
+Korišćenje:
+
+```bash
+fortran2cpp convert samples/free-form/14_zbir -o out/14_zbir
+```
+
+```bash
+fortran2cpp verify samples/free-form/14_zbir out/14_zbir/14_zbir.cpp
+```
+
+Uklanjanje:
+
+```bash
+dotnet tool uninstall --global Fortran2Cpp.Cli
+```
+
+#### Verzija
+
+Verzija alata je `<Version>` u `src/Fortran2Cpp.Cli/Fortran2Cpp.Cli.csproj` (sada `0.1.0`). `update` uzima novi paket samo ako je njegova verzija veća od instalirane, pa se pre `dotnet pack` verzija diže:
+
+- `PATCH` (`0.1.0` → `0.1.1`): ispravka greške, komande se ponašaju isto;
+- `MINOR` (`0.1.1` → `0.2.0`): nova mogućnost, npr. nova opcija ili novi podržan konstrukt;
+- `MAJOR` (`0.x` → `1.0.0`): izmena koja kvari postojeću upotrebu (argumenti, izlazni kodovi). Dok je alat u razvoju, ostaje `0.x`.
+
+Za lokalnu probu verzija može da se zada samo za jedno pakovanje, bez izmene csproj-a:
+
+```bash
+dotnet pack src/Fortran2Cpp.Cli -o nupkg -p:Version=0.1.1
+```
+
+Ako verzija nije podignuta, `update` ne menja instalirani alat. Tada uradi `uninstall` pa `install`.
 
 ## Struktura repoa
 

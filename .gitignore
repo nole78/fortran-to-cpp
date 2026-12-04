@@ -27,3 +27,6 @@ a.out
 
 .DS_Store
 Thumbs.db
+
+# lokalni paket CLI alata (dotnet pack -o nupkg)
+nupkg/
