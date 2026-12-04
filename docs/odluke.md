@@ -277,3 +277,57 @@ Otvoreno:
 
 - **`mod` u `04_do` i `05_do_while`**: prelazi u #50. Treba dogovoriti da li se uvodi samo `mod` ili opšti mehanizam za intrinsike u `ExprEmitter`-u, i da analizator označava intrinsik kao `IntrinsicCall` (sada `FunctionCall`).
 - **Imenovane petlje** su van opsega #15. `AstBuilder` uvek postavlja `ConstructName = null`, pa CodeGen ime trenutno ne može da dobije. Ako se to promeni, `EXIT ime` ka spoljnoj petlji ne sme tiho da postane `break`.
+
+## 2026-12-03: CLI (`Fortran2Cpp.Cli`, #39)
+
+1. **Izlazni kodovi alata:**
+
+   | kod | značenje |
+   |---|---|
+   | `0` | uspeh: kod `convert` prevod je upisan, a kod `verify` su svi ulazi `Match` |
+   | `1` | loša upotreba (nepoznata komanda ili opcija, argument fali), ulaz (Fortran ili C++ fajl, folder ulaza) ne postoji ili ne može da se pročita, izlazni folder ne može da se upiše, fali alat (`gfortran`, `g++`) ili runtime (`f2c/`) pored alata |
+   | `2` | greška prevoda: `CanGenerate` je `false` (`Error` ili `Unsupported`, uključujući internu grešku F2C9001). Samo `convert`; `verify` ne prevodi (#9), pa ne vraća 2 |
+   | `3` | `Mismatch` ili `RunFailed` |
+   | `4` | `BuildFailed` |
+   | `5` | `Timeout` |
+
+   Kad `verify` ima više ulaza, alat vraća najveći kod među njima.
+   *Zašto:* System.CommandLine za neispravne argumente sam vraća 1, pa je 1 rezervisan za upotrebu, a greška prevoda dobija svoj kod. Poseban kod za svaku vrstu neuspeha omogućava skripti da razlikuje "prevod ne valja" od "build ne prolazi" bez čitanja izlaza.
+   *Odbačeno:* 1 za grešku prevoda (sukob sa kodom System.CommandLine-a); jedan kod za sve neuspehe verifikacije.
+
+2. **`-o <folder>` je folder generisanog projekta.** `convert` u njega upisuje `<ime uzorka>.cpp` i kopiju runtime-a (`f2c/`), a kasnije i `CMakeLists.txt` (#52). Bez `-o` samo C++ ide na stdout, a runtime se ne kopira. Dijagnostike i poruke alata uvek idu na stderr.
+   *Zašto:* bez `-o` stdout ostaje čist C++, pa radi brz pregled i preusmeravanje (`convert x.f90 > x.cpp`); kad je potreban projekat koji se build-uje, zadaje se folder.
+   *Odbačeno:* podrazumevani folder (`out/<ime uzorka>/`) bez `-o` (nema brzog pregleda); `-o` kao putanja do jednog `.cpp` fajla (runtime nema gde da se kopira).
+
+3. **Generisani fajl je `<ime uzorka>.cpp`.** Ime uzorka se određuje kao u Verifier-u (Verifikacija #9): ime `.f90` fajla bez ekstenzije, a za `main.f90` ime njegovog foldera (`14_zbir/main.f90` → `14_zbir.cpp`).
+   *Odbačeno:* uvek `main.cpp` (svi prevodi bi imali isto ime, pa se lako pomešaju).
+
+4. **Runtime se kopira pored izvršnog fajla alata** pri build-u CLI projekta (`f2c/` u izlaznom folderu build-a), a alat ga traži u odnosu na svoju lokaciju, ne u odnosu na trenutni folder.
+   *Zašto:* alat mora da radi i kad se pokrene van korena repoa, a lokacija izvršnog fajla je poznata uvek; trenutni folder nije.
+   *Odbačeno:* traženje `runtime/f2c` naviše od trenutnog foldera (radi samo unutar repoa).
+
+5. **Fortran ulaz je putanja do `.f90` fajla ili do foldera uzorka (`main.f90` + `inputs/`),** i za `convert` i za prvi argument `verify`-a. `verify` bira ulaze (stdin) ovim redom:
+   1. `--inputs <folder>`, ako je zadat: svaki `.txt` u njemu je jedan stdin. Ima prednost nad `inputs/` uzorka.
+   2. Ako je ulaz folder uzorka: njegov `inputs/` (Samples #2, #6).
+   3. Inače: jedno pokretanje sa praznim stdin-om.
+
+   Prazan folder ulaza znači jedno pokretanje sa praznim stdin-om (Samples #6). `--inputs` koji ne postoji je greška upotrebe (kod 1).
+   *Zašto:* folder sa `inputs/` je konvencija naših uzoraka; u praksi korisnik daje putanju do `.f90` fajla iz postojećeg koda, a ulaze (ako ih ima) zadaje sam preko `--inputs`.
+   *Odbačeno:* samo `--inputs`, bez traženja `inputs/` u folderu uzorka (za svaki naš uzorak bi trebalo pisati putanju dvaput).
+
+6. **Alati se proveravaju pre pokretanja `Verifier`-a**, preko PATH-a: `gfortran` i `g++` (i `cmake`, kad build pređe na CMake, #52). Ako neki fali, alat ispisuje koji i vraća 1, bez stack trace-a.
+   *Zašto:* `CompilerRunner` danas pretvara `Win32Exception` u F2C5001/F2C5002 sa porukom sistema, što izgleda kao greška u kompajliranju, a ne kao alat koji nije instaliran.
+
+7. **`verify` piše izvršne fajlove u privremeni folder i nema `-o`.** Fortran i C++ program se kompajliraju u novi folder pod sistemskim privremenim folderom (`Path.GetTempPath()`), poseban za svako pokretanje. Zadati `.cpp` ostaje gde jeste i ne kopira se. Kao runtime (`-I` za g++) se prosleđuje folder pored alata koji sadrži `f2c/` (#4), pa se kompajlira i `.cpp` pored kog nema `f2c/`. Kad su svi ulazi `Match`, privremeni folder se briše na kraju. Kad nešto ne prođe, folder ostaje, a njegova putanja se ispisuje na stderr.
+   *Zašto:* `verify` proverava, a ne pravi fajlove za korisnika, pa ne treba da ostavlja ništa u radnom folderu ni pored ulaza. Izvršni fajlovi koji ostanu posle neuspeha mogu da se pokrenu i pogledaju, kao što Verifikacija #9 i predviđa.
+   *Odbačeno:* `-o` za `verify` (nema šta da se upiše osim izvršnih fajlova); brisanje uvek (posle neuspeha nema šta da se pogleda); nikad brisanje (privremeni folder raste sa svakim pokretanjem).
+
+8. **`verify --timeout <ms>`** zadaje koliko najduže sme da radi jedno pokretanje programa (i Fortran i C++, za svaki ulaz). Podrazumevano je 10 000 ms (10 s), a najmanje 1 000 ms; manja vrednost je greška upotrebe (kod 1). Kompajliranje nema timeout (`Verifier` ga primenjuje samo na pokretanje).
+   *Zašto:* program sa beskonačnom petljom ili `READ`-om koji čeka ulaz bi inače zaustavio `verify` zauvek, a 10 s je dovoljno za sve uzorke (isto koriste `VerifierTests`). Donja granica sprečava timeout koji bi oborio i ispravan program samo zbog pokretanja procesa.
+   *Odbačeno:* fiksan timeout bez opcije (spori, ali ispravni programi ne bi mogli da se provere).
+
+9. **`verify <fortran> <cpp>` samo proverava, ne prevodi.** Oba argumenta su obavezna: Fortran ulaz (#5) i C++ fajl koji se proverava. C++ fajl mora da postoji i da ima ekstenziju `.cpp`, `.cc` ili `.cxx` (velika i mala slova se razlikuju); inače je to greška upotrebe (kod 1). Komanda pokreće `Verifier` nad tim parom i ispisuje izveštaj; prevod pravi samo `convert`.
+   *Zašto:* proverava se prevod koji korisnik ima (iz `convert -o` ili ručno popravljen), a ne nov prevod koji bi se posle bacio. Kad dođe prevod celog codebase-a, ništa se ne prevodi dvaput. Komande imaju po jedan posao (`convert` pravi prevod, `verify` ga proverava), a `verify` može da se testira i namerno pokvarenim `.cpp`-om (kodovi 3, 4 i 5).
+   *Zašto ekstenzija:* zamenjen redosled argumenata (`verify x.cpp x.f90`) ili pogrešan fajl daje jasnu poruku odmah, umesto greške kompajliranja (`BuildFailed`).
+   *Odbačeno:* `verify <fortran>` koji sam prevodi u privremeni folder pa proverava (prethodna verzija ovog odeljka): proverava svoj prevod umesto korisnikovog i baca ga posle provere.
+   *Otvoreno:* `convert --verify` (prevod i provera u jednom koraku) može da se doda kasnije, kao poziv istog toka provere.

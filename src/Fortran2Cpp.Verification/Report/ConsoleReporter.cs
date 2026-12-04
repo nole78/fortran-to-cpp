@@ -10,6 +10,17 @@ public class ConsoleReporter(
     private const ConsoleColor TimeoutColor = ConsoleColor.Yellow;
     private const ConsoleColor ErrorColor = ConsoleColor.Red;
 
+    /// <summary>
+    /// Ispisuje jedan red <c>[Rezultat] ime uzorka | input: ulaz.txt</c>, a za razliku i redove sa prvom
+    /// razlikom u stdout-u, izlaznom kodu i <c>STOP</c> poruci.
+    /// </summary>
+    /// <remarks>
+    /// Sam ne baca izuzetke za ispravan <paramref name="verifierOutput"/>; <c>null</c> daje <c>NullReferenceException</c>.
+    /// Izuzetak može da dođe samo iz writer-a iz konstruktora (<c>IOException</c> ako izlaz ne može da se upiše,
+    /// <c>ObjectDisposedException</c> ako je writer zatvoren).
+    /// Boja se postavlja preko <c>Console.ForegroundColor</c>, tj. na pravoj konzoli, a ne na writer-u iz
+    /// konstruktora: u <c>StringWriter</c>-u (testovi) nema boja.
+    /// </remarks>
     public void Report(VerifierOutput verifierOutput)
     {
         var message = $"{verifierOutput.SampleName} ";

@@ -536,7 +536,7 @@ public sealed class CompilerRunnerTests : IDisposable
         // Timeout: pogrešno preveden program ne sme da zaglavi testove
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
-        return await Cli.Wrap(executable)
+        return await CliWrap.Cli.Wrap(executable)
             .WithValidation(CommandResultValidation.None)
             .ExecuteBufferedAsync(timeout.Token);
     }

@@ -10,6 +10,11 @@
     <PackageReference Include="System.CommandLine" Version="3.0.0" />
   </ItemGroup>
 
+  <!-- Runtime se kopira pored izvršnog fajla, u f2c/ (odluke, CLI #4) -->
+  <ItemGroup>
+    <None Include="..\..\runtime\f2c\**\*" LinkBase="f2c" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
