@@ -231,6 +231,46 @@ dotnet test --filter "Category!=E2E"
 dotnet test
 ```
 
+### Instalacija kao alat (`fortran2cpp`)
+
+CLI se pakuje kao .NET alat, pa posle instalacije radi kao komanda `fortran2cpp` iz bilo kog foldera. Paket se pravi lokalno i ne objavljuje se nigde. Komande se pokreću iz korena repoa.
+
+Pakovanje u `nupkg/`:
+
+```bash
+dotnet pack src/Fortran2Cpp.Cli -o nupkg
+```
+
+Instalacija iz tog foldera:
+
+```bash
+dotnet tool install --global Fortran2Cpp.Cli --add-source nupkg
+```
+
+Posle izmena u kodu, ponovo `dotnet pack`, pa ažuriranje:
+
+```bash
+dotnet tool update --global Fortran2Cpp.Cli --add-source nupkg
+```
+
+Korišćenje:
+
+```bash
+fortran2cpp convert samples/free-form/14_zbir -o out/14_zbir
+```
+
+```bash
+fortran2cpp verify samples/free-form/14_zbir out/14_zbir/14_zbir.cpp
+```
+
+Uklanjanje:
+
+```bash
+dotnet tool uninstall --global Fortran2Cpp.Cli
+```
+
+`update` uzima novu verziju samo ako se broj verzije (`<Version>` u csproj-u) promenio. Ako nije, uradi `uninstall` pa `install`.
+
 ## Struktura repoa
 
 Oznake: `[1]` nedelja 1 (jedan fajl), `[2]` nedelja 2 (više fajlova), `[3]` nedelja 3 (intrinsici i AI), `[kasnije]` van plana.
