@@ -35,6 +35,7 @@ Fajlovi: `src/Fortran2Cpp.Core/Ast/`, `Diagnostics/`, `Semantics/SemanticModel.c
 
 12. **Host association:** Faza 1 podržava samo domaćina `PROGRAM`. Promenljive glavnog programa su na nivou fajla (anonimni `namespace`), interne procedure su obične funkcije iznad `main`. `CONTAINS` u podprogramu ili funkciji prijavljuje se kao `Unsupported` (F2C3xxx). Model dobija `UnitSymbol.IsInternal => Host is not null`. Pravilo traženja imena u analizatoru: lokalno → host → implicitna tipizacija.
 *Zašto:* program nije rekurzivan i njegove promenljive imaju implicitni `SAVE`, pa globalne promenljive daju istu semantiku. Izbegavaju se lambde i redosled definicija.
+*Zamenjeno (2026-12-04, Čitljiviji generisani kod #1):* promenljive programa su lokalne u `main()`, a interne procedure dobijaju host promenljive kao reference. Pravilo traženja imena u analizatoru ostaje isto.
 
 13. **`DO` bez kontrole:** Poseban čvor `DoInfinite`, a ne `DoWhile` sa `Condition = null`.
 
@@ -223,9 +224,12 @@ Otvoreno:
 
    *Otvoreno:* promenljiva programa sa istim imenom kao eksterna procedura (`integer :: foo` i `subroutine foo`) u C++-u daje sukob imena. Rešava se preimenovanjem kad procedure dođu na red, bez promene ove strukture.
 
+   *Zamenjeno (2026-12-04, Čitljiviji generisani kod #1):* odbačena alternativa sa prosleđivanjem host promenljivih je sada usvojena, jer je čitljivost generisanog koda postala prioritet.
+
 5. **Program bez promenljivih ne dobija `namespace` blok.** Ako je `UnitSymbol.Variables` prazan, `CodeGenerator` ne otvara anonimni `namespace`, pa izlaz ide direktno od `using namespace f2c;` na `int main()`.
    *Zašto:* prazan `namespace { }` je ispravan C++, ali je šum u generisanom kodu (npr. `01_hello`) i u snapshot-ovima.
    *Odbačeno:* uvek otvoren blok (jednostavnije, ali ostavlja prazan blok).
+   *Zastarelo (2026-12-04):* `namespace` blok više ne postoji (Čitljiviji generisani kod #1).
 
 6. **Konverzije osnovnih tipova su jedna tabela, `Semantics/TypeConversions`.** Za par (tip promenljive, tip vrednosti) `TypeConversions.Get` vraća jedan od pet ishoda (`ConversionKind`). Tabela prati gfortran 14.2 (svaki par proveren):
 
@@ -331,3 +335,73 @@ Otvoreno:
    *Zašto ekstenzija:* zamenjen redosled argumenata (`verify x.cpp x.f90`) ili pogrešan fajl daje jasnu poruku odmah, umesto greške kompajliranja (`BuildFailed`).
    *Odbačeno:* `verify <fortran>` koji sam prevodi u privremeni folder pa proverava (prethodna verzija ovog odeljka): proverava svoj prevod umesto korisnikovog i baca ga posle provere.
    *Otvoreno:* `convert --verify` (prevod i provera u jednom koraku) može da se doda kasnije, kao poziv istog toka provere.
+
+## 2026-12-04: Obim za poslednju nedelju
+
+Dogovoreno sa mentorima posle prezentacije.
+
+1. **Prevodi se jedan fajl, u planiranom podskupu Fortrana 90.** Taj podskup se završava (popravke u front-end-u i preostale naredbe u CodeGen-u).
+2. **Ispada iz plana:**
+   - više fajlova: `MODULE`, `USE`, `INCLUDE`, eksterne procedure u drugim fajlovima, generisanje `.hpp` fajlova;
+   - pretprocesiranje (`IncludeResolver`, fixed-form);
+   - novine iz verzija posle Fortrana 90/95 (2003 i kasnije) i stari format Fortrana 77.
+3. **Prioritet posle završenog podskupa:** čitljiviji generisani kod, prvo deterministički u CodeGen-u („Čitljiviji generisani kod”), pa AI model koji predlaže imena.
+
+*Zašto:* ne stiže se i više fajlova i čitljiv kod, a mentorima je izgled generisanog koda važniji. Manji podskup koji radi i daje čitljiv kod vredi više od šireg koji je polovičan.
+*Odbačeno:* više fajlova preko AI modela (i dalje trebaju `.hpp` fajlovi i build koji radi, a model ne bi ubrzao razvoj, samo bi dodao nesigurnost u prevod).
+*Posledica:* planovi za nedelju 2 u README-u i CONTRIBUTING-u (`ModuleGraph`, `IncludeResolver`, oznaka `[2]`) više ne važe.
+
+## 2026-12-04: Čitljiviji generisani kod (CodeGen)
+
+Posle prezentacije mentorima: generisani C++ je tačan, ali ne liči na kod koji bi čovek napisao. Najviše smetaju anonimni `namespace` sa promenljivama programa i blok `{ }` sa `_step` i `_stop` oko svake `DO` petlje. Ovo se rešava deterministički, u CodeGen-u. Pravila iz „Kontrola toka u CodeGen-u” (broj prolaza, vrednost promenljive posle petlje, `EXIT`, `CYCLE`) i dalje važe; menja se samo oblik koda.
+
+1. **Promenljive programa su lokalne u `int main()`, bez anonimnog `namespace`-a. Interne procedure dobijaju host promenljive koje koriste kao parametre po referenci.** Zamenjuje ugovor #12 i „Deklaracije u CodeGen-u” #4 i #5.
+   - Parametri za host promenljive idu posle parametara iz Fortran potpisa, istim redom kao u `UnitSymbol.Variables` programa.
+   - Procedura dobija i host promenljive koje koriste procedure koje ona poziva (tranzitivno), jer im ih ona prosleđuje. Skup se računa iz `SemanticModel`-a.
+   - Inicijalizacija na nulu ostaje eksplicitna (`int i = 0;`), jer C++ ne nulira lokalne promenljive sam.
+
+   *Zašto:* tok podataka se vidi iz potpisa funkcije, a promenljive su tamo gde ih čitalac očekuje. `main` se izvršava jednom, pa lokalne promenljive daju istu semantiku kao implicitni `SAVE`. Nizovi su u `Array`-u, čiji su elementi na heap-u (`std::vector`), pa veliki niz kao lokalna promenljiva ne puni stek.
+   *Odbačeno:* anonimni `namespace` (ranija odluka: ispravno, ali ne liči na C++ i krije odakle procedura dobija vrednosti); interne procedure kao lambde u `main`-u (rekurzija i međusobni pozivi traže pravi redosled definicija).
+
+2. **`DO` petlja dobija privremene promenljive za kraj i korak samo kad su potrebne.** U ostalim slučajevima izraz ide direktno u `for`, bez bloka `{ }` oko petlje.
+   - **Korak** koji je literal ili imenovana konstanta (`PARAMETER`) ima poznat znak, pa se uslov piše sa `<=` (pozitivan) ili `>=` (negativan), bez ternarnog izraza. Promenljiv korak i dalje traži proveru znaka u toku rada (Kontrola toka #1).
+   - **Kraj** ide direktno u uslov ako je literal, konstanta ili izraz čije vrednosti telo ne može da promeni:
+     - ne sadrži promenljivu petlje;
+     - ne sadrži poziv funkcije;
+     - nijedna njegova promenljiva se u telu ne menja: dodelom, `READ`-om, kao argument poziva ili kao host promenljiva procedure koja se poziva (#1).
+
+     Ako ijedan uslov ne važi, kraj se računa jednom, u privremenu promenljivu.
+   - **Privremene promenljive** imena bira CodeGen. Kad postoje, ostaje blok oko petlje.
+
+   *Zašto:* većina petlji ima literal ili promenljivu koja se u telu ne menja, pa privremena promenljiva samo ponavlja vrednost. Broj prolaza je isti, jer se kraj ne može promeniti dok petlja radi.
+   *Odbačeno:* privremene promenljive uvek (sadašnji oblik, tačan ali težak za čitanje).
+   *Otvoreno:* kako da se zovu privremene promenljive i da li blok može da se ukloni i kad one postoje (npr. jedinstvenim imenom po petlji). Imena može kasnije da predloži i AI.
+
+3. **Nizovi ostaju `f2c::Array`.** Ne prevode se u `int[]` ni `std::array`, a indeksi se ne pomeraju na 0.
+   *Zašto:* `Array` pokriva donje granice različite od 1, ispis celog niza i preseke (`v(2:4)`), raspored po kolonama i nizove kao argumente. Pomeranje indeksa daje `v[i - 1]` na svakom pristupu, a pomeranje cele petlje na 0 traži analizu svih upotreba promenljive petlje i njene vrednosti posle petlje. To je skupo i rizično za kraj prakse.
+   *Odbačeno:* nativni nizovi sa indeksom od 0.
+
+4. **Intrinsike čije je ponašanje isto kao u C++-u prevode se direktno u C++, bez runtime funkcije:** `mod` za `INTEGER` je `%`, a za realne `std::fmod` (oba imaju znak deljenika, kao Fortran); `abs`, `sqrt` i slične idu u `std::` funkcije. Runtime funkcija se koristi samo kad C++ nema isto ponašanje (npr. `ipow`, jer `std::pow` računa u `double`). Rešava otvoreno pitanje o `mod`-u iz „Kontrola toka u CodeGen-u”.
+   - `%` je iste jačine kao `*` i `/`, pa `x * mod(a, b)` mora da postane `x * (a % b)`, a ne `x * a % b`, što bi bilo `(x * a) % b`.
+
+   *Zašto:* `a % b` se čita kao C++, a gfortran daje isti rezultat, pa verifikacija prolazi bez posebnog koda u runtime-u.
+
+## 2026-12-05: Ispis dijagnostika i izveštaja
+
+Status: **otvoreno**, dogovoren pravac, a ne implementacija. Mentori su predložili da korisnik dobije čitljiviji ispis, a ne samo spisak dijagnostika i izveštaj verifikacije, npr. tekst koji sredi AI.
+
+1. **Prvo deterministički ispis**, bez modela:
+   - isečak Fortran koda iz `SourceSpan`-a, sa `^` ispod mesta greške;
+   - objašnjenje po šifri dijagnostike, iz ručno napisane tabele (npr. za `GOTO`: kako se prepiše kao `DO` sa `EXIT`);
+   - sažetak na kraju (broj grešaka i upozorenja; za `verify` koliko ulaza je prošlo i gde je prva razlika);
+   - boje i grupisanje (Spectre.Console je već u CLI projektu).
+2. **AI objašnjenje samo uz opciju** (npr. `--explain`), u istom opcionom AI projektu kao predlozi imena. Model dobija strukturirane dijagnostike ili izveštaj i isečak koda, a vraća objašnjenje u kontekstu korisnikovog koda: zašto nešto nije podržano, kako da se Fortran prepiše u podržani skup, šta je zajedničko ulazima koji padaju.
+3. **AI tekst samo dopunjuje ispis:**
+   - originalne dijagnostike i izlazni kod alata se ne menjaju, jer od njih zavise skripte i CI;
+   - AI tekst ide na stderr, posle originalnog ispisa, i jasno je označen;
+   - kad model nije dostupan, alat radi kao bez opcije i to kaže u jednoj poruci.
+4. **Testovi** proveravaju ono oko modela (šta model dobija, da se izlazni kod ne menja, rad bez modela), uz lažni `IChatClient`. Sam AI tekst se ne proverava snapshot-om, jer nije isti pri svakom pokretanju.
+
+*Zašto:* deterministički deo daje najveći deo vrednosti i uvek je tačan. Model dodaje ono što tabela ne može (objašnjenje za konkretan kod), ali može da pogreši liniju ili uzrok, pa ne sme da zameni originalni ispis.
+*Odbačeno:* AI tekst umesto originalnih dijagnostika (izmišljen uzrok ili pogrešna linija ne bi mogli da se prepoznaju, a ispis više ne bi bio stabilan za skripte).
+*Otvoreno:* ime opcije; da li deterministički ispis ide pre AI preimenovanja ili posle.
