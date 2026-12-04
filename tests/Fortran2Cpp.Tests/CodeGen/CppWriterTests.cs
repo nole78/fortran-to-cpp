@@ -232,7 +232,7 @@ public class CppWriterTests
         var act = () => writer.CloseBlock();
 
         // Assert
-        Should.Throw<Exception>(act);
+        Should.Throw<InvalidOperationException>(act);
     }
 
     [Fact]
@@ -243,7 +243,7 @@ public class CppWriterTests
         writer.WriteLine("int a = 0;");
 
         // Act
-        Should.Throw<Exception>(() => writer.CloseBlock());
+        Should.Throw<InvalidOperationException>(() => writer.CloseBlock());
 
         // Assert
         writer.GetCode().ShouldBe("int a = 0;\n");

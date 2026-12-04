@@ -197,6 +197,9 @@ public class StmtEmitter(
     /// <exception cref="NotSupportedException">
     /// Za <c>Invalid</c>: takav par mora da odbije SemanticAnalyzer (F2C2006), pa je ovo greška u alatu.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Za vrednost <see cref="ConversionKind"/> koja nije imenovana u enumu. Greška u kodu alata.
+    /// </exception>
     private string EmitConverted(Expr value, FortranType targetType, SourceSpan span)
     {
         var valueType = model.GetType(value);
@@ -219,7 +222,7 @@ public class StmtEmitter(
             case ConversionKind.Invalid:
                 throw new NotSupportedException("Conversion not supported");
             default:
-                throw new ArgumentOutOfRangeException($"Nepoznat ConversionKind: {conversion}");
+                throw new ArgumentOutOfRangeException(nameof(conversion), conversion, "Unknown ConversionKind");
         }
     }
     #endregion
