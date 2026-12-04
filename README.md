@@ -247,7 +247,7 @@ Instalacija iz tog foldera:
 dotnet tool install --global Fortran2Cpp.Cli --add-source nupkg
 ```
 
-Posle izmena u kodu, ponovo `dotnet pack`, pa ažuriranje:
+Posle izmena u kodu podigni verziju (vidi „Verzija” ispod), ponovo `dotnet pack`, pa ažuriranje:
 
 ```bash
 dotnet tool update --global Fortran2Cpp.Cli --add-source nupkg
@@ -269,7 +269,21 @@ Uklanjanje:
 dotnet tool uninstall --global Fortran2Cpp.Cli
 ```
 
-`update` uzima novu verziju samo ako se broj verzije (`<Version>` u csproj-u) promenio. Ako nije, uradi `uninstall` pa `install`.
+#### Verzija
+
+Verzija alata je `<Version>` u `src/Fortran2Cpp.Cli/Fortran2Cpp.Cli.csproj` (sada `0.1.0`). `update` uzima novi paket samo ako je njegova verzija veća od instalirane, pa se pre `dotnet pack` verzija diže:
+
+- `PATCH` (`0.1.0` → `0.1.1`): ispravka greške, komande se ponašaju isto;
+- `MINOR` (`0.1.1` → `0.2.0`): nova mogućnost, npr. nova opcija ili novi podržan konstrukt;
+- `MAJOR` (`0.x` → `1.0.0`): izmena koja kvari postojeću upotrebu (argumenti, izlazni kodovi). Dok je alat u razvoju, ostaje `0.x`.
+
+Za lokalnu probu verzija može da se zada samo za jedno pakovanje, bez izmene csproj-a:
+
+```bash
+dotnet pack src/Fortran2Cpp.Cli -o nupkg -p:Version=0.1.1
+```
+
+Ako verzija nije podignuta, `update` ne menja instalirani alat. Tada uradi `uninstall` pa `install`.
 
 ## Struktura repoa
 
