@@ -1,10 +1,12 @@
 using Fortran2Cpp.Core.Ast;
 using Fortran2Cpp.Core.Diagnostics;
+using Fortran2Cpp.Core.Semantics;
 
 namespace Fortran2Cpp.Core.CodeGen;
 
 public class ExprEmitter(
-    DiagnosticBag diagnostics)
+    DiagnosticBag diagnostics,
+    SemanticModel? model = null)
 {
     private const string Unsupported = "/* unsupported */";
 
@@ -26,7 +28,8 @@ public class ExprEmitter(
             ParenExpr parenExpr => Emit(parenExpr),
             BinaryExpr binaryExpr => Emit(binaryExpr),
             UnaryExpr unaryExpr => Emit(unaryExpr),
-            NameExpr nameExpr =>  Emit(nameExpr),
+            NameExpr nameExpr => Emit(nameExpr),
+            NameOrCall nameOrCall => Emit(nameOrCall),
             // literals
             IntLiteral intLiteral => Emit(intLiteral),
             RealLiteral realLiteral => Emit(realLiteral),
@@ -60,6 +63,19 @@ public class ExprEmitter(
     private string Emit(NameExpr expr)
     {
         return expr.Name;
+    }
+
+    private string Emit(NameOrCall expr)
+    {
+        if (model is not null
+            && model.GetNameOrCallKind(expr) == NameOrCallKind.IntrinsicCall
+            && expr.Name == "mod"
+            && expr.Args.Length == 2)
+        {
+            return $"mod({Emit(expr.Args[0])}, {Emit(expr.Args[1])})";
+        }
+
+        return UnsupportedExpr(expr);
     }
     #endregion
     

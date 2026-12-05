@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using Fortran2Cpp.Core.Ast;
 using Fortran2Cpp.Core.CodeGen;
 using Fortran2Cpp.Core.Diagnostics;
+using Fortran2Cpp.Core.Semantics;
 using Shouldly;
 
 namespace Fortran2Cpp.Tests.CodeGen;
@@ -512,6 +513,32 @@ public class ExprEmitterTests
 
         // Assert
         cpp.ShouldBe("((a + b) + c) + d");
+    }
+
+    /// <summary><code>mod(i, 2)</code>, semanticki prepoznat kao intrinsic.</summary>
+    [Fact]
+    public void Emit_IntrinsicMod_ShouldEmitRuntimeMod()
+    {
+        // Arrange
+        var i = new NameExpr("i", L(1));
+        var two = new IntLiteral(2, "2", L(1));
+        var expr = new NameOrCall("mod", [i, two], L(1));
+        var unit = new MainProgram("test", [], [], [], L(1));
+        var builder = new SemanticModelBuilder();
+        var unitSymbol = builder.DeclareUnit(unit);
+        builder.DeclareVariable(unitSymbol, "i", FortranType.Integer);
+        builder.SetType(i, FortranType.Integer)
+            .SetType(two, FortranType.Integer)
+            .SetType(expr, FortranType.Integer)
+            .SetKind(expr, NameOrCallKind.IntrinsicCall);
+        var emitter = new ExprEmitter(_diagnostics, builder.Build());
+
+        // Act
+        var cpp = emitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("mod(i, 2)");
+        _diagnostics.Count.ShouldBe(0);
     }
 
     // ---------------------------------------------------------------------

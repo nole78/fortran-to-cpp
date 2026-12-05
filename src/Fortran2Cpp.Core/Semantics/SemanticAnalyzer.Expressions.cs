@@ -147,7 +147,7 @@ public sealed partial class SemanticAnalyzer
         // 3. Intrinsic
         if (Intrinsics.Exists(nc.Name))
         {
-            _model.SetKind(nc, NameOrCallKind.FunctionCall);   // without a symbol: not in the file
+            _model.SetKind(nc, NameOrCallKind.IntrinsicCall);   // without a symbol: not in the file
             var resolved = Intrinsics.Resolve(nc.Name, argTypes);
             if (resolved.Error is { } error)
             {
