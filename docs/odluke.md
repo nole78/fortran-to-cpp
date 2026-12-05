@@ -331,3 +331,24 @@ Otvoreno:
    *Zašto ekstenzija:* zamenjen redosled argumenata (`verify x.cpp x.f90`) ili pogrešan fajl daje jasnu poruku odmah, umesto greške kompajliranja (`BuildFailed`).
    *Odbačeno:* `verify <fortran>` koji sam prevodi u privremeni folder pa proverava (prethodna verzija ovog odeljka): proverava svoj prevod umesto korisnikovog i baca ga posle provere.
    *Otvoreno:* `convert --verify` (prevod i provera u jednom koraku) može da se doda kasnije, kao poziv istog toka provere.
+
+## 2026-12-05: `DO` petlja bez bloka i kad postoje privremene promenljive
+
+Dopuna odluke „Čitljiviji generisani kod” #2 (2026-12-04) i odgovor na njeno otvoreno pitanje o bloku oko petlje. Kad su privremene promenljive potrebne (telo menja kraj ili korak), blok `{ }` oko petlje se uklanja:
+
+1. **Promenljiva petlje se postavlja pre `for`-a, a `_step` i `_stop` se deklarišu u for-init:**
+   ```cpp
+   i = 1;
+   for (int _stop = n; i <= _stop; i++)
+   ```
+   Kad trebaju obe, idu u istu deklaraciju, korak pa kraj: `for (int _step = k, _stop = n; ...)`. Oblici bez privremenih promenljivih se ne menjaju.
+2. **Izuzetak: kraj ili korak čita promenljivu petlje** (`do i = 1, i + 5`). Fortran ih računa sa starom vrednošću, pre nego što postavi `i = start`, pa se privremene promenljive računaju u bloku pre `for`-a, kao ranije:
+   ```cpp
+   {
+       int _stop = i + 5;
+       for (i = 1; i <= _stop; i++)
+   ```
+
+*Zašto:* privremene promenljive i dalje žive samo u petlji (for-init ih ograničava kao i blok), broj prolaza i vrednost posle petlje su isti, a kod nema dodatni nivo uvlačenja. U izuzetku bi `i = 1` pre `for`-a promenio vrednost od koje se računa kraj (gfortran za `i = 3` i `do i = 1, i + 5` ima 8 prolaza, a takav prevod 6).
+*Odbačeno:* blok uvek kad postoje privremene promenljive (prethodni oblik); for-init i za izuzetak (pogrešan broj prolaza).
+*Otvoreno:* imena `_step` i `_stop` (i dalje, kao u #2).
