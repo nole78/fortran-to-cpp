@@ -183,7 +183,7 @@ internal static partial class Phase1Samples
     [
         NegativeStep(), EmptyRange(), EmptyRangeNegativeStep(), LowerBoundNotOne(), BoundsEvaluatedOnce(),
         StepNotDividingRange(), VariableNegativeStep(), ExitKeepsValue(), CycleAdvancesLoop(),
-        ExitLeavesInnerLoopOnly(), InfiniteLoopWithExit(),
+        ExitLeavesInnerLoopOnly(), InfiniteLoopWithExit(), EndReadsLoopVariable(),
     ];
 
     /// <summary>
@@ -310,6 +310,35 @@ internal static partial class Phase1Samples
                 s.Assign(6, s.Ref(n), s.Int(0)),
                 s.Print(7, s.Ref(i))),
             s.Print(9, s.Ref(n), s.Ref(i)),
+        ]));
+    }
+
+    /// <summary>
+    /// Kraj čita promenljivu petlje: Fortran ga računa sa starom vrednošću (<c>3 + 5</c>), pre nego što
+    /// postavi <c>i = 1</c>. Ispisuje <c>1 2 3 4 5 6 7 8</c>, pa <c>9</c>. Prevod zato računa <c>_stop</c>
+    /// pre <c>i = 1</c> (dopuna odluke Čitljiviji generisani kod #2).
+    /// </summary>
+    private static ProgramCase EndReadsLoopVariable()
+    {
+        const string source = """
+            program kraj_cita_i
+                implicit none
+                integer :: i
+                i = 3
+                do i = 1, i + 5
+                    print *, i
+                end do
+                print *, i
+            end program kraj_cita_i
+
+            """;
+        var s = new SampleBuilder("kraj_cita_i.f90", "kraj_cita_i");
+        var i = s.Local("i", Int, 3);
+        return new ProgramCase("kraj_cita_i", source, s.Build("kraj_cita_i",
+        [
+            s.Assign(4, s.Ref(i), s.Int(3)),
+            s.Do(5, i, s.Int(1), s.Bin(BinaryOp.Add, s.Ref(i), s.Int(5), Int), null, s.Print(6, s.Ref(i))),
+            s.Print(8, s.Ref(i)),
         ]));
     }
 
