@@ -358,7 +358,7 @@ public class StmtEmitter(
     /// <c>DO</c> petlje, i u ugnežđenim blokovima. <c>null</c> kad telo ima naredbu za koju se to ne zna
     /// (npr. <c>CALL</c>, koji može da promeni argumente i host promenljive), pa se ne sme računati ni na šta.
     /// </summary>
-    private static HashSet<string>? ModifiedNames(IEnumerable<Stmt> body)
+    private static IReadOnlySet<string>? ModifiedNames(IEnumerable<Stmt> body)
     {
         var names = new HashSet<string>();
         return Collect(body, names) ? names : null;
