@@ -2,25 +2,19 @@
 
 using namespace f2c;
 
-namespace
+int main()
 {
 	int n = 0;
 	int i = 0;
 	int x = 0;
 	int s = 0;
-}
-int main()
-{
+
 	Read() >> n;
 	s = 0;
+	for (i = 1; i <= n; i++)
 	{
-		int _step = 1;
-		int _stop = n;
-		for (i = 1; i <= _stop; i += _step)
-		{
-			Read() >> x;
-			s = s + x;
-		}
+		Read() >> x;
+		s = s + x;
 	}
 	Print() << "zbir =" << s;
 }

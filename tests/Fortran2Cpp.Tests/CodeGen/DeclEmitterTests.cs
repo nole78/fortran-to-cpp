@@ -682,7 +682,7 @@ public class DeclEmitterTests
     /// <code>
     /// integer :: a
     /// </code>
-    /// unutar anonimnog namespace-a. Uvlačenje je posao CppWriter-a (jedan tab po nivou,
+    /// unutar <c>int main()</c>. Uvlačenje je posao CppWriter-a (jedan tab po nivou,
     /// odluka od 2026-12-01), pa emiter ne dodaje svoje razmake ni prazne linije.
     /// </summary>
     [Fact]

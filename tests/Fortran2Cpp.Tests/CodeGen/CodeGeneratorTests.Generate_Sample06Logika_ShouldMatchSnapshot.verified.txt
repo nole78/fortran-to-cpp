@@ -2,14 +2,12 @@
 
 using namespace f2c;
 
-namespace
+int main()
 {
 	bool p = false;
 	bool q = false;
 	int x = 0;
-}
-int main()
-{
+
 	x = 4;
 	p = true;
 	q = false;

@@ -2,13 +2,11 @@
 
 using namespace f2c;
 
-namespace
+int main()
 {
 	float a = 0;
 	float b = 0;
-}
-int main()
-{
+
 	Read() >> a >> b;
 	Print() << "povrsina =" << a * b;
 	Print() << "obim =" << 2.0f * (a + b);

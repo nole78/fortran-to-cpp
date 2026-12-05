@@ -1057,7 +1057,8 @@ public class StmtEmitterTests
 
     // ---------------------------------------------------------------------
     // DO (#15). Ponašanje (broj prolaza, negativan korak, prazna petlja, vrednost posle petlje)
-    // proveravaju E2E testovi; ovde samo ono što ne zavisi od izabranog oblika prevoda.
+    // proveravaju E2E testovi. Oblik for-a propisuje odluka „Čitljiviji generisani kod” #2:
+    // privremene promenljive _stop i _step samo kad su potrebne.
     // ---------------------------------------------------------------------
 
     /// <summary>DO petlja vezana za promenljivu petlje, kao što radi SemanticAnalyzer.</summary>
@@ -1204,6 +1205,275 @@ public class StmtEmitterTests
 
         // Assert
         ShouldReportSingleCodeGenUnsupported(L(2));
+    }
+
+    /// <summary>
+    /// <code>
+    /// do i = 1, 10
+    ///     print *, i
+    /// end do
+    /// </code>
+    /// Literali za granice: običan for, bez bloka oko petlje i bez privremenih promenljivih
+    /// (odluke, Čitljiviji generisani kod #2).
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_LiteralBounds_ShouldEmitPlainForWithoutTemporaries()
+    {
+        // Arrange
+        var loop = Loop("i", Int(1), Int(10), null, new PrintStmt([Var("i", FortranType.Integer)], L(3)));
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldBe("for (i = 1; i <= 10; i++)\n{\n\tPrint() << i;\n}\n");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do i = 1, 10[, korak]
+    /// </code>
+    /// Korak koji je celobrojni literal ima poznat znak: uslov je <c>&lt;=</c> ili <c>&gt;=</c>, bez provere
+    /// u toku rada, a pomeraj je <c>i++</c>, <c>i--</c>, <c>i += k</c> ili <c>i -= k</c>.
+    /// </summary>
+    [Theory]
+    [InlineData(null, "for (i = 1; i <= 10; i++)")]
+    [InlineData(1L, "for (i = 1; i <= 10; i++)")]
+    [InlineData(2L, "for (i = 1; i <= 10; i += 2)")]
+    [InlineData(-1L, "for (i = 1; i >= 10; i--)")]
+    [InlineData(-3L, "for (i = 1; i >= 10; i -= 3)")]
+    public void EmitDoLoop_LiteralStep_ShouldUseKnownSignWithoutTemporaries(long? step, string expectedHeader)
+    {
+        // Arrange
+        Expr? stepExpr = step switch
+        {
+            null => null,
+            < 0 => Neg(-step.Value),
+            _ => Int(step.Value),
+        };
+        var loop = Loop("i", Int(1), Int(10), stepExpr);
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldStartWith(expectedHeader + "\n");
+        cpp.ShouldNotContain("_step");
+        cpp.ShouldNotContain("_stop");
+    }
+
+    /// <summary>
+    /// <code>
+    /// integer, parameter :: m = 3
+    /// do i = 1, 10, m
+    /// </code>
+    /// Imenovana konstanta kao korak ima poznat znak, a u pomeraju ostaje njeno ime.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_ParameterStep_ShouldUseKnownSignAndKeepName()
+    {
+        // Arrange
+        var m = Var("m", FortranType.Integer);
+        _builder.SetConstant(m, 3L);
+        var loop = Loop("i", Int(1), Int(10), m);
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldStartWith("for (i = 1; i <= 10; i += m)\n");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do i = 1, n
+    ///     print *, i
+    /// end do
+    /// </code>
+    /// Kraj je promenljiva koju telo ne menja, pa ide direktno u uslov.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_EndVariableNotModified_ShouldGoDirectlyIntoCondition()
+    {
+        // Arrange
+        var loop = Loop("i", Int(1), Var("n", FortranType.Integer), null,
+            new PrintStmt([Var("i", FortranType.Integer)], L(3)));
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldStartWith("for (i = 1; i <= n; i++)\n");
+        cpp.ShouldNotContain("_stop");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do i = 1, n
+    ///     n = 0                 ! ili: read *, n / if (...) n = 0 / a(1) kao kraj / do n = 1, 2
+    /// end do
+    /// </code>
+    /// Kad telo može da promeni kraj, on se računa jednom, u <c>_stop</c>, pa broj prolaza ostaje isti
+    /// (Kontrola toka #1). Promenljiva petlje se postavlja pre for-a, a <c>_stop</c> se deklariše u
+    /// for-init, pa blok oko petlje nije potreban.
+    /// </summary>
+    [Theory]
+    [InlineData("assignment")]
+    [InlineData("read")]
+    [InlineData("nested-if")]
+    [InlineData("nested-loop-variable")]
+    public void EmitDoLoop_EndModifiedInBody_ShouldUseStopTemporary(string modification)
+    {
+        // Arrange
+        Stmt body = modification switch
+        {
+            "assignment" => new Assignment(Var("n", FortranType.Integer), Int(0), L(3)),
+            "read" => new ReadStmt([Var("n", FortranType.Integer)], L(3)),
+            "nested-if" => new IfStmt(
+                [new IfBranch(Bool(true), [new Assignment(Var("n", FortranType.Integer), Int(0), L(4))], L(3))],
+                null, L(3)),
+            "nested-loop-variable" => Loop("n", Int(1), Int(2), null),
+            _ => throw new ArgumentOutOfRangeException(nameof(modification)),
+        };
+        var loop = Loop("i", Int(1), Var("n", FortranType.Integer), null, body);
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldStartWith("i = 1;\nfor (int _stop = n; i <= _stop; i++)\n{\n");
+        cpp.ShouldEndWith("\n}\n");
+        cpp.ShouldNotStartWith("{");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do i = 1, a(1)
+    /// </code>
+    /// Element niza (i poziv funkcije) u kraju se uvek računa u <c>_stop</c>. Sam element niza
+    /// <c>ExprEmitter</c> još prijavljuje kao F2C4002 (#16), pa test proverava samo oblik petlje.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_EndWithArrayElement_ShouldUseStopTemporary()
+    {
+        // Arrange
+        var loop = Loop("i", Int(1), Element("a", FortranType.Integer), null);
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        cpp.ShouldStartWith("i = 1;\nfor (int _stop = ");
+        cpp.ShouldContain("; i <= _stop; i++)");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do i = 6, 1, k
+    ///     print *, i
+    /// end do
+    /// </code>
+    /// Znak promenljivog koraka se zna tek u toku rada, pa uslov ima proveru (Kontrola toka #1). Telo ne
+    /// menja <c>k</c>, pa privremena promenljiva nije potrebna.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_VariableStepNotModified_ShouldCheckSignWithoutTemporary()
+    {
+        // Arrange
+        var loop = Loop("i", Int(6), Int(1), Var("k", FortranType.Integer),
+            new PrintStmt([Var("i", FortranType.Integer)], L(3)));
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldStartWith("for (i = 6; k > 0 ? i <= 1 : i >= 1; i += k)\n");
+        cpp.ShouldNotContain("_step");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do i = 1, 10, k
+    ///     k = 1
+    /// end do
+    /// </code>
+    /// Telo menja korak, pa se on računa jednom, u <c>_step</c> u for-init; kraj je literal i ide direktno.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_VariableStepModifiedInBody_ShouldUseStepTemporary()
+    {
+        // Arrange
+        var loop = Loop("i", Int(1), Int(10), Var("k", FortranType.Integer),
+            new Assignment(Var("k", FortranType.Integer), Int(1), L(3)));
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldStartWith("i = 1;\nfor (int _step = k; _step > 0 ? i <= 10 : i >= 10; i += _step)\n");
+        cpp.ShouldNotContain("_stop");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do i = 1, n, k
+    ///     n = 0
+    ///     k = 1
+    /// end do
+    /// </code>
+    /// Obe privremene promenljive su u istoj deklaraciji u for-init, korak pa kraj.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_EndAndStepModifiedInBody_ShouldDeclareBothInForInit()
+    {
+        // Arrange
+        var loop = Loop("i", Int(1), Var("n", FortranType.Integer), Var("k", FortranType.Integer),
+            new Assignment(Var("n", FortranType.Integer), Int(0), L(3)),
+            new Assignment(Var("k", FortranType.Integer), Int(1), L(4)));
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldStartWith("i = 1;\nfor (int _step = k, _stop = n; _step > 0 ? i <= _stop : i >= _stop; i += _step)\n");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do i = 1, i + 5       ! ili korak koji čita i: do i = 1, 10, i
+    /// end do
+    /// </code>
+    /// Fortran računa kraj i korak sa starom vrednošću promenljive petlje, pre nego što postavi
+    /// <c>i = 1</c>. Zato se privremena promenljiva računa u bloku pre for-a, a ne posle <c>i = 1</c>
+    /// (dopuna odluke Čitljiviji generisani kod #2).
+    /// </summary>
+    [Theory]
+    [InlineData("end")]
+    [InlineData("step")]
+    public void EmitDoLoop_BoundReadsLoopVariable_ShouldComputeTemporaryBeforeSettingVariable(string bound)
+    {
+        // Arrange
+        var readsI = Bin(BinaryOp.Add, Var("i", FortranType.Integer), Int(5), FortranType.Integer);
+        var loop = bound == "end"
+            ? Loop("i", Int(1), readsI, null)
+            : Loop("i", Int(1), Int(10), Bin(BinaryOp.Add, Var("i", FortranType.Integer), Int(1), FortranType.Integer));
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        var temporary = bound == "end" ? "_stop = i + 5;" : "_step = i + 1;";
+        cpp.ShouldStartWith("{\n\tint " + temporary + "\n\tfor (i = 1; ");
+        cpp.ShouldEndWith("\t}\n}\n");
     }
 
     // ---------------------------------------------------------------------
