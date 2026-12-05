@@ -32,7 +32,7 @@ public class CodeGenerator
     private void CreateWriterAndEmitters()
     {
         _cppWriter = new CppWriter();
-        _exprEmitter = new ExprEmitter(_diagnostics);
+        _exprEmitter = new ExprEmitter(_diagnostics, _model);
         _stmtEmitter = new StmtEmitter(_cppWriter, _exprEmitter, _diagnostics, _model);
         _declEmitter = new DeclEmitter(_cppWriter, _exprEmitter, _diagnostics, _model);
     }

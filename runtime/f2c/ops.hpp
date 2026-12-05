@@ -18,6 +18,18 @@
 
 namespace f2c
 {
+    // MOD(a, p): ostatak pri deljenju sa znakom dividend-a.
+    inline int mod(int dividend, int divisor)
+    {
+        return dividend % divisor;
+    }
+
+    template <std::floating_point Real>
+    Real mod(Real dividend, Real divisor)
+    {
+        return std::fmod(dividend, divisor);
+    }
+
     // INTEGER ** INTEGER
     inline int ipow(int base, int exponent)
     {
