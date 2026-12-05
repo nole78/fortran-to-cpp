@@ -275,7 +275,7 @@ Ovo su pravila koja prevod mora da poštuje, a ne izbor oblika C++ koda. Oblik b
 
 Otvoreno:
 
-- **`mod` u `04_do` i `05_do_while`**: prelazi u #50. Treba dogovoriti da li se uvodi samo `mod` ili opšti mehanizam za intrinsike u `ExprEmitter`-u, i da analizator označava intrinsik kao `IntrinsicCall` (sada `FunctionCall`).
+- **`mod` u `04_do` i `05_do_while`**: rešeno u odeljku „2026-12-05: Intrinsici“ (opšti mehanizam, `IntrinsicCall`, u fazi 1 samo `mod`). Implementacija je u #50.
 - **Imenovane petlje** su van opsega #15. `AstBuilder` uvek postavlja `ConstructName = null`, pa CodeGen ime trenutno ne može da dobije. Ako se to promeni, `EXIT ime` ka spoljnoj petlji ne sme tiho da postane `break`.
 
 ## 2026-12-03: CLI (`Fortran2Cpp.Cli`, #39)
@@ -352,3 +352,20 @@ Dopuna odluke „Čitljiviji generisani kod” #2 (2026-12-04) i odgovor na njen
 *Zašto:* privremene promenljive i dalje žive samo u petlji (for-init ih ograničava kao i blok), broj prolaza i vrednost posle petlje su isti, a kod nema dodatni nivo uvlačenja. U izuzetku bi `i = 1` pre `for`-a promenio vrednost od koje se računa kraj (gfortran za `i = 3` i `do i = 1, i + 5` ima 8 prolaza, a takav prevod 6).
 *Odbačeno:* blok uvek kad postoje privremene promenljive (prethodni oblik); for-init i za izuzetak (pogrešan broj prolaza).
 *Otvoreno:* imena `_step` i `_stop` (i dalje, kao u #2).
+
+## 2026-12-05: Intrinsici (`Semantics/Intrinsics`, `ExprEmitter`, #50)
+
+1. **Analizator označava intrinsik kao `IntrinsicCall`**, a ne kao `FunctionCall` bez simbola. Ime se razrešava ovim redom: promenljiva, funkcija iz fajla (`FunctionCall`), intrinsik, nepoznato ime. Za `IntrinsicCall` nema simbola (`GetSymbol` vraća `null`), a tip rezultata je u `GetType` kao i za svaki izraz.
+   *Zašto:* CodeGen ne treba da pogađa da je poziv bez simbola intrinsik. Jedna vrednost u enumu to kaže jasno.
+   *Odbačeno:* `FunctionCall` bez simbola (tiha konvencija koja se lako pokvari).
+
+2. **Mehanizam je opšti, a faza 1 podržava samo `mod`.** Spisak intrinsika je tabela u `Semantics/Intrinsics.cs` (ime, broj argumenata, pravilo za tip rezultata). Intrinsik koji je u tabeli, a faza 1 ga ne podržava (`sqrt`, `abs`, `max`...), prijavljuje se kao `F2C3001` (Unsupported), pa nikad ne stiže do CodeGen-a. Tipovi argumenata se promovišu jednom funkcijom `SemanticAnalyzer.Promote` (odluka 11 iz 2026-11-25).
+   *Zašto:* runtime ih još nema, a plan ih predviđa za nedelju 3. Dodavanje novog intrinsika je jedan red u tabeli i jedan emiter, bez izmene toka.
+   *Odbačeno:* ugrađen `mod` u `ExprEmitter` (svaki novi intrinsik traži izmenu analizatora i switch-a u emiteru).
+
+3. **CodeGen ima tabelu emitera po imenu intrinsika.** `mod` je `(a % b)` za cele brojeve i `std::fmod(a, b)` za realne. Fortran `MOD` ima znak deljenika, isto kao C++ `%` i `fmod`, pa se rezultat poklapa. Argumenti se pretvaraju u promovisani tip istim mehanizmom kao pri dodeli (odluka 11, `static_cast` samo kad se tipovi razlikuju). Ime koje analizator označi kao `IntrinsicCall`, a emiter ga nema u tabeli, ide u `DiagnosticBag` kao `F2C4002`, bez izuzetka.
+
+Otvoreno:
+
+- Deljenje nulom (`mod(i, 0)`): gfortran prekida program, a u C++-u je ponašanje nedefinisano. Ne testira se u fazi 1.
+- Mešani tipovi argumenata (`mod(5, 2.0)`, `max(1, 2.0d0)`): gfortran ih odbija, a analizator ih sada promoviše. Provera argumenata ide u nedelju 3.

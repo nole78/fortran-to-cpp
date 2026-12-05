@@ -167,7 +167,7 @@ public class SemanticAnalyzerExpressionTests
         diag.HasErrors.ShouldBeFalse();
         diag.HasUnsupported.ShouldBeFalse();
         var call = (NameOrCall)FirstValue(ast);
-        model.GetNameOrCallKind(call).ShouldBe(NameOrCallKind.FunctionCall);
+        model.GetNameOrCallKind(call).ShouldBe(NameOrCallKind.IntrinsicCall);
         model.GetSymbol(call).ShouldBeNull();
         model.GetType(call).Base.ShouldBe(BaseType.Integer);
     }
