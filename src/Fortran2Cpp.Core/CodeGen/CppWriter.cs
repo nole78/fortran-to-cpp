@@ -32,11 +32,14 @@ public class CppWriter
         _tabCount++;
     }
 
+    /// <exception cref="InvalidOperationException">
+    /// Kad nema otvorenog bloka: emiteri su pozvali <c>CloseBlock</c> više puta nego <c>OpenBlock</c>, pa je ovo greška u alatu.
+    /// </exception>
     public void CloseBlock()
     {
+        if (_tabCount == 0)
+            throw new InvalidOperationException("CloseBlock called without a matching OpenBlock");
         _tabCount--;
-        if (_tabCount < 0)
-            throw new Exception("Unexpected block close");
         WriteLine("}");
     }
 }

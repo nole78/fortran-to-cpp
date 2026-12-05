@@ -118,7 +118,7 @@ public class DeclEmitter(
             ConversionKind.Cast => $"static_cast<{type}>({exprEmitter.Emit(decl.Initializer)})",
             ConversionKind.LossyCast => WarnLossy(type, initType, decl),
             ConversionKind.Invalid => throw new NotSupportedException("Conversion not supported"),
-            _ => throw new ArgumentOutOfRangeException($"Nepoznat ConversionKind: {conversion}")
+            _ => throw new ArgumentOutOfRangeException(nameof(conversion), conversion, "Unknown ConversionKind")
         };
     }
 

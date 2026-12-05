@@ -66,14 +66,12 @@ public class CodeGenerator
             _diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode, $"Interna {internalUnit.Name} nije podržana u CodeGen", internalUnit.Node.Span);
         }
         
-        GenerateDeclarations(unitSymbol.Variables);
-            
-        // Generate statements
+        // Generates main block with variables at the beggining of it
         _cppWriter.OpenBlock("int main()");
-        foreach (var stmt in unit.Body )
-        {
-            _stmtEmitter.Emit(stmt);
-        }
+        GenerateDeclarations(unitSymbol.Variables);
+        if (unitSymbol.Variables.Count > 0 && unit.Body.Length > 0)
+            _cppWriter.WriteEmptyLine();
+        GenerateStatements(unit.Body);
         _cppWriter.CloseBlock();
     }
     
@@ -87,14 +85,17 @@ public class CodeGenerator
 
     private void GenerateDeclarations(IReadOnlyList<VariableSymbol> variables)
     {
-        if (variables.Count == 0)
-            return;
-        
-        _cppWriter.OpenBlock("namespace");
         foreach (var decl in variables)
         {
             _declEmitter.Emit(decl);
         }
-        _cppWriter.CloseBlock();
+    }
+
+    private void GenerateStatements(IReadOnlyList<Stmt> stmts)
+    {
+        foreach (var stmt in stmts)
+        {
+            _stmtEmitter.Emit(stmt);
+        }
     }
 }

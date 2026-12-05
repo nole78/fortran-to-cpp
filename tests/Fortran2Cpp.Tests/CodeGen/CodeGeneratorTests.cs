@@ -8,7 +8,7 @@ namespace Fortran2Cpp.Tests.CodeGen;
 
 /// <summary>
 /// Testovi za CodeGenerator: kada se CodeGen pokreće (ugovor #8), kostur izlaza
-/// (#include, using, anonimni namespace, main; ugovor #12 i odluka od 2026-12-01)
+/// (#include, using, main sa lokalnim promenljivama; odluka od 2026-12-01 i Čitljiviji generisani kod #1)
 /// i prijava jedinica koje CodeGen još ne podržava (F2C4002, odluka od 2026-12-02).
 /// Sadržaj deklaracija i naredbi testiraju DeclEmitterTests i StmtEmitterTests.
 /// </summary>
@@ -147,7 +147,7 @@ public class CodeGeneratorTests
     /// program p
     /// end program p
     /// </code>
-    /// Program bez promenljivih ne dobija prazan namespace blok.
+    /// Program bez promenljivih: nema namespace bloka ni deklaracija, odmah int main().
     /// </summary>
     [Fact]
     public void Generate_ProgramWithoutVariables_ShouldNotEmitNamespace()
@@ -170,11 +170,11 @@ public class CodeGeneratorTests
     ///   integer :: i
     /// end program p
     /// </code>
-    /// Promenljive programa idu u anonimni namespace na nivou fajla, ispred main-a.
-    /// Šta je unutar bloka proverava DeclEmitterTests.
+    /// Promenljive programa su lokalne u main(), bez anonimnog namespace-a
+    /// (odluke, Čitljiviji generisani kod #1). Šta je u deklaraciji proverava DeclEmitterTests.
     /// </summary>
     [Fact]
-    public void Generate_ProgramWithVariable_ShouldEmitAnonymousNamespaceBeforeMain()
+    public void Generate_ProgramWithVariable_ShouldDeclareItInsideMainWithoutNamespace()
     {
         // Arrange
         var program = Program();
@@ -185,9 +185,36 @@ public class CodeGeneratorTests
         var cpp = Generate(program);
 
         // Assert
-        cpp.ShouldStartWith(Header + "namespace\n{\n");
-        cpp.IndexOf("namespace\n", StringComparison.Ordinal)
-            .ShouldBeLessThan(cpp.IndexOf("int main()", StringComparison.Ordinal));
+        cpp.ShouldNotBeNull();
+        cpp.ShouldStartWith(Header + "int main()\n{\n\tint i = 0;\n");
+        cpp.ShouldNotContain("namespace\n");
+    }
+
+    /// <summary>
+    /// <code>
+    /// program p
+    ///   integer :: i
+    ///   i = 1
+    /// end program p
+    /// </code>
+    /// Deklaracije su na početku main-a, a od naredbi ih deli prazan red.
+    /// </summary>
+    [Fact]
+    public void Generate_ProgramWithVariableAndStatement_ShouldSeparateDeclarationsWithEmptyLine()
+    {
+        // Arrange
+        var target = new NameExpr("i", L(3));
+        var one = new IntLiteral(1, "1", L(3));
+        var program = new MainProgram("p", [], [new Assignment(target, one, L(3))], [], L(1));
+        var unit = _builder.DeclareUnit(program);
+        var i = _builder.DeclareVariable(unit, "i", FortranType.Integer, declaredAt: L(2));
+        _builder.Bind(target, i).SetType(target, FortranType.Integer).SetType(one, FortranType.Integer);
+
+        // Act
+        var cpp = Generate(program);
+
+        // Assert
+        cpp.ShouldBe(Header + "int main()\n{\n\tint i = 0;\n\n\ti = 1;\n}\n");
     }
 
     /// <summary>
@@ -196,11 +223,11 @@ public class CodeGeneratorTests
     ///   ! i se koristi bez deklaracije, pa dobija implicitni tip INTEGER
     /// end program p
     /// </code>
-    /// Implicitno tipizovana promenljiva nema TypeDecl u AST-u, a ipak mora da dobije
-    /// namespace blok, jer se deklaracije prave iz UnitSymbol.Variables (ugovor #5).
+    /// Implicitno tipizovana promenljiva nema TypeDecl u AST-u, a ipak mora da bude deklarisana
+    /// u main-u, jer se deklaracije prave iz UnitSymbol.Variables (ugovor #5).
     /// </summary>
     [Fact]
-    public void Generate_ProgramWithOnlyImplicitVariable_ShouldEmitNamespace()
+    public void Generate_ProgramWithOnlyImplicitVariable_ShouldDeclareItInsideMain()
     {
         // Arrange: Decls je prazan, i postoji samo u modelu
         var program = Program();
@@ -212,7 +239,7 @@ public class CodeGeneratorTests
 
         // Assert
         cpp.ShouldNotBeNull();
-        cpp.ShouldContain("namespace\n{\n");
+        cpp.ShouldContain("int main()\n{\n\tint i = 0;\n");
     }
 
     // ---------------------------------------------------------------------

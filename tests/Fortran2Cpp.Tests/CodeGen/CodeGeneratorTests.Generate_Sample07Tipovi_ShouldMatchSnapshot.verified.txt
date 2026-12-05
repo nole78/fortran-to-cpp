@@ -2,7 +2,7 @@
 
 using namespace f2c;
 
-namespace
+int main()
 {
 	constexpr int n = 3;
 	double x = 0;
@@ -11,9 +11,7 @@ namespace
 	double d = 0;
 	FixedString ime(20);
 	bool ok = false;
-}
-int main()
-{
+
 	x = 1.5e0;
 	y = (x * 2.0e0) + 1.0e-1;
 	r = 2.5f;

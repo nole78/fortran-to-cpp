@@ -118,26 +118,64 @@ public class StmtEmitter(
         var stop = EmitConverted(doLoop.End, variableType, doLoop.Span);
         var start = EmitConverted(doLoop.Start, variableType, doLoop.Span);
         var variable = doLoop.Var;
-        var condition = "";
-        if (doLoop.Step is null)
-            condition = $"{variable} <= _stop";
-        else
-            condition = $"_step > 0? {variable} <= _stop : {variable} >= _stop";
-        // Open block around for loop so that variables are exclusive to it
-        writer.OpenBlock(null);
-        writer.WriteLine($"{cppType} _step = {step};");
-        writer.WriteLine($"{cppType} _stop = {stop};");
 
-        // For loop
-        writer.OpenBlock($"for ({variable} = {start}; {condition}; {variable} += _step)");
-        foreach (var stmt in doLoop.Body)
+        // Privremene promenljive samo kad su potrebne. Broj prolaza je isti kao kad se kraj
+        //  i korak računaju jednom, jer izraz koji ide direktno u for ne može da se
+        // promeni dok petlja radi.
+        var modified = ModifiedNames(doLoop.Body);
+        var stopIsStable = IsStable(doLoop.End, variable, modified);
+        var stepIsStable = doLoop.Step is null || IsStable(doLoop.Step, variable, modified);
+        var stopExpr = stopIsStable ? stop : "_stop";
+        var stepExpr = stepIsStable ? step : "_step";
+        var stepSign = doLoop.Step is null ? 1 : KnownSign(doLoop.Step);
+
+        string condition, increment;
+        if (stepSign != 0)
         {
-            Emit(stmt);
+            // Znak koraka se zna pri prevođenju, pa uslov nema proveru u toku rada
+            condition = stepSign > 0 ? $"{variable} <= {stopExpr}" : $"{variable} >= {stopExpr}";
+            increment = Increment(variable, doLoop.Step, stepExpr);
         }
-        writer.CloseBlock();
-        
+        else
+        {
+            // Znak se zna tek u toku rada (npr. korak je promenljiva), Kontrola toka #1
+            condition = $"{stepExpr} > 0 ? {variable} <= {stopExpr} : {variable} >= {stopExpr}";
+            increment = $"{variable} += {stepExpr}";
+        }
+
+        // Privremene promenljive za kraj i korak koji telo može da promeni
+        var temporaries = new List<string>();
+        if (!stepIsStable)
+            temporaries.Add($"_step = {step}");
+        if (!stopIsStable)
+            temporaries.Add($"_stop = {stop}");
+
+        if (temporaries.Count == 0)
+        {
+            WriteFor($"{variable} = {start}", condition, increment, doLoop.Body);
+            return;
+        }
+
+        var readsLoopVariable = (!stopIsStable && ReadsVariable(doLoop.End, variable))
+                                || (!stepIsStable && doLoop.Step is not null && ReadsVariable(doLoop.Step, variable));
+        if (!readsLoopVariable)
+        {
+            // Promenljiva petlje se postavlja pre for-a, a privremene promenljive se deklarišu u for-init,
+            // pa blok oko petlje nije potreban (odluke, Čitljiviji generisani kod #2 i dopuna od 2026-12-05)
+            writer.WriteLine($"{variable} = {start};");
+            WriteFor($"{cppType} {string.Join(", ", temporaries)}", condition, increment, doLoop.Body);
+            return;
+        }
+
+        // Kraj ili korak čita promenljivu petlje (do i = 1, i + 5): Fortran ih računa sa starom vrednošću,
+        // pre nego što postavi i = start, pa se računaju u bloku pre for-a
+        writer.OpenBlock(null);
+        foreach (var temporary in temporaries)
+            writer.WriteLine($"{cppType} {temporary};");
+        WriteFor($"{variable} = {start}", condition, increment, doLoop.Body);
         writer.CloseBlock();
     }
+
     private void Emit(DoWhile doWhile)
     {
         writer.OpenBlock($"while ({exprEmitter.Emit(doWhile.Condition)})");
@@ -197,6 +235,9 @@ public class StmtEmitter(
     /// <exception cref="NotSupportedException">
     /// Za <c>Invalid</c>: takav par mora da odbije SemanticAnalyzer (F2C2006), pa je ovo greška u alatu.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Za vrednost <see cref="ConversionKind"/> koja nije imenovana u enumu. Greška u kodu alata.
+    /// </exception>
     private string EmitConverted(Expr value, FortranType targetType, SourceSpan span)
     {
         var valueType = model.GetType(value);
@@ -219,7 +260,145 @@ public class StmtEmitter(
             case ConversionKind.Invalid:
                 throw new NotSupportedException("Conversion not supported");
             default:
-                throw new ArgumentOutOfRangeException($"Nepoznat ConversionKind: {conversion}");
+                throw new ArgumentOutOfRangeException(nameof(conversion), conversion, "Unknown ConversionKind");
+        }
+    }
+    #endregion
+    
+    #region DoLoop Helpers
+    private void WriteFor(string init, string condition, string increment, IEnumerable<Stmt> body)
+    {
+        writer.OpenBlock($"for ({init}; {condition}; {increment})");
+        foreach (var stmt in body)
+        {
+            Emit(stmt);
+        }
+        writer.CloseBlock();
+    }
+    // i++ / i-- / i += k / i -= k za korak čiji se znak zna; za imenovanu konstantu ostaje njeno ime (i += k)
+    private static string Increment(string variable, Expr? step, string stepExpr)
+    {
+        var literal = step is null ? 1 : IntegerLiteralValue(step);
+        return literal switch
+        {
+            1 => $"{variable}++",
+            -1 => $"{variable}--",
+            > 0 => $"{variable} += {literal}",
+            < 0 => $"{variable} -= {-literal}",
+            _ => $"{variable} += {stepExpr}",
+        };
+    }
+    // Da li izraz čita promenljivu sa datim imenom (i kao indeks ili argument)
+    private static bool ReadsVariable(Expr expr, string name) => expr switch
+    {
+        NameExpr n => n.Name == name,
+        NameOrCall call => call.Name == name || call.Args.Any(arg => ReadsVariable(arg, name)),
+        ParenExpr paren => ReadsVariable(paren.Inner, name),
+        UnaryExpr unary => ReadsVariable(unary.Operand, name),
+        BinaryExpr binary => ReadsVariable(binary.Left, name) || ReadsVariable(binary.Right, name),
+        _ => false,
+    };
+    /// <summary>
+    /// Znak koraka koji je celobrojna konstanta (literal, <c>-literal</c> ili <c>PARAMETER</c>): 1 ili -1.
+    /// 0 kad se znak ne zna pri prevođenju, uključujući korak 0 (gfortran tada prijavljuje grešku u toku rada).
+    /// </summary>
+    private int KnownSign(Expr step)
+    {
+        if (model.GetType(step).Base != BaseType.Integer)
+            return 0;
+        var value = IntegerLiteralValue(step) ?? model.GetConstantValue(step) switch
+        {
+            long l => l,
+            int i => i,
+            _ => (long?)null,
+        };
+        return value is { } v ? Math.Sign(v) : 0;
+    }
+    // Vrednost celobrojnog literala, i sa unarnim + ili - (npr. -2); null za sve ostalo
+    private static long? IntegerLiteralValue(Expr expr) => expr switch
+    {
+        IntLiteral literal => literal.Value,
+        UnaryExpr { Op: UnaryOp.Minus, Operand: IntLiteral literal } => -literal.Value,
+        UnaryExpr { Op: UnaryOp.Plus, Operand: IntLiteral literal } => literal.Value,
+        ParenExpr paren => IntegerLiteralValue(paren.Inner),
+        _ => null,
+    };
+    /// <summary>
+    /// Da li izraz granice može da ide direktno u <c>for</c>: telo petlje ne može da promeni njegovu vrednost.
+    /// Ne sme da sadrži promenljivu petlje ni poziv funkcije ili element niza (<c>NameOrCall</c>), a nijedna
+    /// njegova promenljiva ne sme da se menja u telu.
+    /// </summary>
+    private bool IsStable(Expr expr, string loopVariable, IReadOnlySet<string>? modified)
+    {
+        // Konstanta (literal, PARAMETER, izraz od njih) se ne menja, šta god telo radilo
+        if (model.GetConstantValue(expr) is not null)
+            return true;
+        if (modified is null)
+            return IsConstantShape(expr);
+
+        return expr switch
+        {
+            IntLiteral or RealLiteral or LogicalLiteral or StringLiteral => true,
+            NameExpr name => name.Name != loopVariable && !modified.Contains(name.Name),
+            ParenExpr paren => IsStable(paren.Inner, loopVariable, modified),
+            UnaryExpr unary => IsStable(unary.Operand, loopVariable, modified),
+            BinaryExpr binary => IsStable(binary.Left, loopVariable, modified)
+                                 && IsStable(binary.Right, loopVariable, modified),
+            _ => false,
+        };
+    }
+    // Kad se ne zna šta telo menja, direktno idu samo literali
+    private static bool IsConstantShape(Expr expr) => expr switch
+    {
+        IntLiteral or RealLiteral or LogicalLiteral or StringLiteral => true,
+        ParenExpr paren => IsConstantShape(paren.Inner),
+        UnaryExpr unary => IsConstantShape(unary.Operand),
+        BinaryExpr binary => IsConstantShape(binary.Left) && IsConstantShape(binary.Right),
+        _ => false,
+    };
+    /// <summary>
+    /// Imena promenljivih koje telo petlje menja: cilj dodele, cilj <c>READ</c>-a i promenljiva ugnežđene
+    /// <c>DO</c> petlje, i u ugnežđenim blokovima. <c>null</c> kad telo ima naredbu za koju se to ne zna
+    /// (npr. <c>CALL</c>, koji može da promeni argumente i host promenljive), pa se ne sme računati ni na šta.
+    /// </summary>
+    private static IReadOnlySet<string>? ModifiedNames(IEnumerable<Stmt> body)
+    {
+        var names = new HashSet<string>();
+        return Collect(body, names) ? names : null;
+
+        static bool Collect(IEnumerable<Stmt> statements, HashSet<string> names)
+        {
+            foreach (var stmt in statements)
+            {
+                var known = stmt switch
+                {
+                    Assignment assignment => AddTarget(assignment.Target, names),
+                    ReadStmt read => read.Targets.All(target => AddTarget(target, names)),
+                    DoLoop loop => AddName(loop.Var, names) && Collect(loop.Body, names),
+                    DoWhile loop => Collect(loop.Body, names),
+                    DoInfinite loop => Collect(loop.Body, names),
+                    IfStmt ifStmt => ifStmt.Branches.All(branch => Collect(branch.Body, names))
+                                     && (ifStmt.Else is not { } elseBody || Collect(elseBody, names)),
+                    PrintStmt or ExitStmt or CycleStmt or ContinueStmt => true,
+                    _ => false,
+                };
+                if (!known)
+                    return false;
+            }
+            return true;
+        }
+
+        static bool AddTarget(Expr target, HashSet<string> names) => target switch
+        {
+            NameExpr name => AddName(name.Name, names),
+            NameOrCall element => AddName(element.Name, names),
+            _ => false,
+        };
+
+        static bool AddName(string name, HashSet<string> names)
+        {
+            names.Add(name);
+            return true;
         }
     }
     #endregion
