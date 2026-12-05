@@ -4,13 +4,55 @@ Fortran2Cpp prevodi podržani skup Fortrana u C++. Arhitektura je u [README.md](
 
 ## Uloga AI-ja u ovom projektu
 
-AI u ovom repou piše **testove**, **dokumentaciju** i **komentare u kodu** (i pomaže oko issue-a i PR-ova). Implementaciju pišu ljudi, jer je cilj prakse da je razumeju.
+AI u ovom repou piše testove, dokumentaciju i komentare, a kad zadatak to traži i implementaciju u `src/` i `runtime/`. Pomaže i oko issue-a i PR-ova.
 
-- Smeš da menjaš fajlove u `tests/` i dokumentaciju: `docs/` (uključujući `docs/odluke.md`), `README.md` i `CONTRIBUTING.md`.
-- Smeš da pišeš i menjaš komentare u kodu (`//`, `///`) u `src/` i `runtime/`, ali samo komentare: ne diraj kod, čak ni formatiranje oko njih.
-- Ne menjaj kod u `src/` i `runtime/`, ne menjaj `samples/`, i ne predlaži kod implementacije.
-- Ako test ne može da prođe zato što implementacija još ne postoji ili je pogrešna, ostavi test da pada i reci zašto. Ne prilagođavaj test kodu da bi prošao.
-- Ako za test fali nešto u implementaciji (npr. klasa ili metoda koja ne postoji), napiši šta fali i stani, umesto da je napraviš.
+- Smeš da menjaš `src/`, `runtime/`, `tests/` i dokumentaciju (`docs/`, `README.md`, `CONTRIBUTING.md`).
+- Radi ono što zadatak traži. Ako zadatak traži samo testove, ne piši implementaciju; ako traži implementaciju, uz nju idu i testovi.
+- U `samples/` smeš da dodaš nov uzorak za nov konstrukt (CONTRIBUTING, „Novi podržani konstrukt”). Postojeće uzorke ne menjaj bez pitanja, jer na njima stoje E2E testovi i očekivane dijagnostike.
+- Ne prilagođavaj test kodu da bi prošao. Ako test pada jer je implementacija pogrešna, popravlja se implementacija; ako je pogrešan test (ne prati specifikaciju), reci zašto pre nego što ga menjaš.
+- Ako ti je zadatak samo test, a u implementaciji fali nešto (npr. klasa ili metoda), napiši šta fali i stani, umesto da je napraviš.
+
+## Pisanje koda
+
+### Pre nego što počneš
+
+- Pročitaj odeljke u [docs/odluke.md](docs/odluke.md) koji se tiču dela koda koji menjaš. Odluke su obavezujuće: ako zadatak traži nešto što im protivreči, stani i pitaj, ne biraj sam.
+- Ako najnovija odluka zamenjuje stariju (oznaka *Zamenjeno* ili *Zastarelo*), važi novija.
+- Obim je jedan fajl, u podskupu Fortrana 90 (`odluke.md`, „Obim za poslednju nedelju”). Ne dodaji podršku za više fajlova, `MODULE`/`USE`, pretprocesiranje ni Fortran 2003+, osim ako to zadatak izričito traži.
+
+### Struktura i zavisnosti
+
+- Projekti: `Fortran2Cpp.Core` (parsiranje, semantika, CodeGen), `Fortran2Cpp.Verification` (kompajleri, poređenje, izveštaj), `Fortran2Cpp.Cli` (komande), `Fortran2Cpp.Ai` (opcioni model).
+- `Core` ne zavisi ni od čega. `Verification` i `Ai` zavise samo od `Core`. Samo `Cli` spaja sve.
+- `CodeGen` koristi samo `Ast`, `Diagnostics` i `SemanticModel`, nikad `Parsing` ni ANTLR tipove.
+- Alat mora da radi bez `Fortran2Cpp.Ai` i bez pokrenutog modela. AI se uključuje opcijom i nikad ne menja izlazne kodove ni dijagnostike.
+- Namespace prati folder: `src/Fortran2Cpp.Core/CodeGen/` → `Fortran2Cpp.Core.CodeGen`.
+
+### Ugovor (AST, `SemanticModel`, dijagnostike)
+
+- `Ast/`, `Diagnostics/` i `Semantics/SemanticModel.cs` su ugovor između front-end-a i back-end-a. Izmena ugovora ide kroz PR koji pregledaju oboje, i upisuje se u `odluke.md`.
+- AST čvorovi su nepromenljivi `record`-i sa `SourceSpan`-om i verna slika sintakse: bez tipova i razrešenih simbola (ugovor #1).
+- CodeGen ne zaključuje tipove sam: svaki tip čita iz `SemanticModel`-a (ugovor #6).
+
+### Pravila u kodu
+
+- **Dijagnostika ili izuzetak.** Pitanje je: može li korisnikov Fortran kod da stigne do te grane? (`odluke.md`, „Greške u CodeGen-u” #1, #2 i #5)
+  - **Može** (pogrešan ili nepodržan Fortran): upisuje se u `DiagnosticBag`, sa šifrom iz odgovarajućeg opsega (ugovor #10), i rad se nastavlja da bi se prijavile sve greške. U CodeGen-u čvor koji parser podržava, a CodeGen još ne, dobija `F2C4002` (`CodeGenUnsupportedNode`) i placeholder `/* unsupported */`. Nova šifra se dodaje u `DiagnosticCodes`.
+  - **Ne može**, jer bi to bila nesaglasnost u samom alatu: baca se izuzetak, da bug ne prođe tiho iza placeholdera ili pogrešnog koda. Primeri iz CodeGen-a:
+    - vrednost enuma koju `switch` ne poznaje (`MapBinaryOp`, `TypeMapper`; `ArgumentOutOfRangeException` za `default` grane);
+    - `ConversionKind.Invalid` koji je stigao do CodeGen-a, a morao je da ga odbije analizator (F2C2006);
+    - `CHARACTER` bez dužine, podrazumevana vrednost za niz, izraz bez tipa u `SemanticModel`-u;
+    - `CppWriter` zatvara blok koji nije otvoren.
+  - Izuzetak ima poruku koja kaže šta je nesaglasno, a metoda ima `/// <exception>` u komentaru. Koristi `NotSupportedException`, `InvalidOperationException` ili `ArgumentOutOfRangeException` kao postojeći kod, ne goli `Exception`.
+  - Izuzetke hvata samo `Transpiler` i pretvara ih u `F2C9001` (`InternalError`, severity `Error`), pa korisnik dobija grešku prevoda (izlazni kod 2), a ne stack trace. Ne hvataj ih usput da bi alat nastavio.
+- Generisani C++ mora da da isti izlaz i izlazni kod kao gfortran. Ako ne možeš da prevedeš tačno, prijavi `Unsupported`; nikad ne generiši kod koji tiho radi drugačije.
+- Spoljni programi se pokreću preko CliWrap-a, a argumenti se zadaju kao lista, ne kao jedan string.
+- `runtime/f2c/` je C++20, samo headeri, bez zavisnosti, u `namespace f2c`. Runtime funkcija se dodaje samo kad C++ nema isto ponašanje kao gfortran (`odluke.md`, „Čitljiviji generisani kod” #4).
+- Prati stil fajla koji menjaš. Komentari su na srpskom, imena u kodu na engleskom.
+
+### Odluke
+
+Kad u kodu doneseš tehničku odluku koju `odluke.md` ne pokriva (oblik generisanog koda, nova dijagnostika, izmena ugovora, novi izlazni kod), upiši je u `odluke.md` u formatu tog fajla: datum, šta je odlučeno, *Zašto*, *Odbačeno*. Sitne implementacione detalje ne upisuj. Ako nisi siguran da li je nešto odluka, pitaj.
 
 ## Testovi se pišu iz specifikacije, ne iz koda
 
@@ -76,7 +118,7 @@ dotnet test --filter "Category!=E2E"
 dotnet test --filter "FullyQualifiedName~CodeGen"
 ```
 
-Pre kraja pokreni testove i u izveštaju navedi: koje testove si dodao, koji prolaze, koji padaju i zašto (npr. "pada jer `ExprEmitter` još ne postoji").
+Pre kraja pokreni testove i u izveštaju navedi: koje testove si dodao, koji prolaze, koji padaju i zašto (npr. "pada jer `ExprEmitter` još ne postoji"). Kad menjaš CodeGen, runtime ili verifikaciju, pokreni i E2E testove (`dotnet test` bez filtera); ako ne mogu da se pokrenu (fale `gfortran` ili `g++`), reci to. Navedi i koje odluke si dodao ili izmenio u `odluke.md`.
 
 ## PR-ovi
 
