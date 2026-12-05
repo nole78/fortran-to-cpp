@@ -26,7 +26,9 @@ Ugovor čine `Ast/`, `Diagnostics/` i `Semantics/SemanticModel.cs`. To je jedina
 
 ## Plan po nedeljama
 
-Oznake fajlova (`[1]`, `[2]`, `[3]`) u README-u odgovaraju fazama i prvobitnom planu. Kad se deo posla pomeri, važi raspored odavde.
+Oznake fajlova (`[1]`, `[3]`, `[kasnije]`) u README-u odgovaraju fazama. Kad se deo posla pomeri, važi raspored odavde.
+
+> **2026-12-04:** posle prezentacije mentorima obim je smanjen na jedan fajl u podskupu Fortrana 90. Više fajlova, pretprocesiranje i novine iz Fortrana 2003+ su izbačeni, a prioritet je čitljiv generisani kod. Detalji su u [docs/odluke.md](docs/odluke.md) („Obim za poslednju nedelju” i „Čitljiviji generisani kod”).
 
 ### Nedelja 1: jedan fajl (faza 1)
 
@@ -50,17 +52,21 @@ Cilj: korpus `samples/free-form/` prolazi end-to-end (Fortran → C++ → g++ �
 | Zajedno | Dogovor o ugovoru za `MODULE` i `USE`. `Transpiler.cs` i `Cli` komanda `convert`. |
 | Zajedno | Korpus `samples/multi-file/`: 3–4 projekta sa modulima i jedan sa namernim ciklusom. Komanda `verify`. |
 
-Najveći rizik su moduli i `USE`. Ugovor za njih treba da bude dogovoren do sredine nedelje, da CodeGen može da krene čim završi fazu 1.
+Zadaci za više fajlova (Anjin red, dogovor o ugovoru za `MODULE` i `USE`, korpus `samples/multi-file/`) su izbačeni iz obima 2026-12-04.
 
-### Nedelja 3: intrinsici, AI, završetak
+### Nedelja 3: završetak podskupa, čitljiv kod, AI
 
-| Dani | Anja | David |
+Redosled je po prioritetu. Sledeći korak počinje kad je prethodni gotov.
+
+| Korak | Ko | Zadaci |
 |---|---|---|
-| 1–2 | `Intrinsics.cs`: potpisi, tipovi rezultata, generičko razrešavanje (npr. `ABS` za integer i real) | `intrinsics.hpp`, mapiranje u emiteru, testovi |
-| 3–4 | `Fortran2Cpp.Ai`: Ollama klijent, promptovi, JSON predlozi (imena, komentari, objašnjenja nepodržanog) | Bezbedna primena predloga kroz tabelu simbola, ponovna verifikacija, povratak na deterministički izlaz, AI deo izveštaja |
-| 5 | `docs/analiza.md`: podržani skup, ograničenja, arhitektura | README, demo skripta |
-
-Prezentaciju spremate zajedno.
+| 1 | Anja | Popravke u front-end-u. Preostali delovi podskupa Fortrana 90 u parseru i analizatoru, uključujući intrinsike (`Intrinsics.cs`: potpisi, tipovi rezultata). |
+| 1 | David | Preostale naredbe u CodeGen-u. Intrinsici koji se ponašaju isto kao u C++-u prevode se direktno (`mod` → `%`). |
+| 2 | David | Čitljiviji CodeGen: promenljive programa lokalne u `main()`, host promenljive kao reference za interne procedure, `DO` petlje bez `_step`/`_stop` kad nisu potrebni. |
+| 3 | Zajedno | `Fortran2Cpp.Ai` (opcioni projekat): Ollama klijent, JSON predlozi imena, primena kroz tabelu simbola, ponovna verifikacija i povratak na deterministički izlaz. |
+| 4 | Zajedno | Čitljiviji ispis dijagnostika i izveštaja, prvo bez modela (pravac u `odluke.md`, „Ispis dijagnostika i izveštaja”). |
+| 5 | Zajedno | Ako ostane vremena: verifikacija po funkcijama ([docs/verifikacija-predlozi.md](docs/verifikacija-predlozi.md)). |
+| kraj | Zajedno | README, demo skripta, prezentacija. |
 
 ## Inicijalno postavljanje
 
