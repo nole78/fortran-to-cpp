@@ -34,8 +34,11 @@ public class StmtEmitterTests
     /// Emiter se pravi tek posle Arrange-a: <c>SemanticModelBuilder.Build()</c> kopira rečnike,
     /// pa model napravljen ranije ne bi video tipove koje test kasnije doda.
     /// </summary>
-    private StmtEmitter CreateEmitter() =>
-        new(_writer, new ExprEmitter(_diagnostics), _diagnostics, _builder.Build());
+    private StmtEmitter CreateEmitter()
+    {
+        var model = _builder.Build();
+        return new StmtEmitter(_writer, new ExprEmitter(_diagnostics, model), _diagnostics, model);
+    }
 
     /// <summary>Emituje naredbe redom, jednim emiterom, i vraća sve što je napisano.</summary>
     private string Emit(params Stmt[] statements)
@@ -229,20 +232,40 @@ public class StmtEmitterTests
     /// <code>
     /// print *, a(1)
     /// </code>
-    /// Nizovi su van opsega #14: ExprEmitter prijavljuje NameOrCall kao F2C4002.
     /// </summary>
     [Fact]
-    public void EmitPrint_ArrayElementItem_ShouldReportCodeGenUnsupported()
+    public void EmitPrint_ArrayElementItem_ShouldStreamElement()
     {
         // Arrange
-        var element = Element("a", FortranType.Integer);
-        var stmt = new PrintStmt([element], L(2));
+        var stmt = new PrintStmt([Element("a", FortranType.Integer)], L(2));
 
         // Act
-        Emit(stmt);
+        var cpp = Emit(stmt);
 
         // Assert
-        ShouldReportSingleCodeGenUnsupported(element.Span);
+        cpp.ShouldBe("Print() << a(1);\n");
+        _diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <code>
+    /// integer :: v(10)
+    /// print *, v
+    /// </code>
+    /// Ceo niz ispisuje runtime (<c>Print::operator&lt;&lt;</c> za <c>Array</c>).
+    /// </summary>
+    [Fact]
+    public void EmitPrint_WholeArray_ShouldStreamArray()
+    {
+        // Arrange
+        var stmt = new PrintStmt([ArrayVar("v")], L(2));
+
+        // Act
+        var cpp = Emit(stmt);
+
+        // Assert
+        cpp.ShouldBe("Print() << v;\n");
+        _diagnostics.ShouldBeEmpty();
     }
 
     // ---------------------------------------------------------------------
@@ -293,17 +316,37 @@ public class StmtEmitterTests
     /// </code>
     /// </summary>
     [Fact]
-    public void EmitRead_ArrayElementTarget_ShouldReportCodeGenUnsupported()
+    public void EmitRead_ArrayElementTarget_ShouldReadIntoElement()
     {
         // Arrange
-        var element = Element("a", FortranType.Integer);
-        var stmt = new ReadStmt([element], L(2));
+        var stmt = new ReadStmt([Element("a", FortranType.Integer)], L(2));
 
         // Act
-        Emit(stmt);
+        var cpp = Emit(stmt);
 
         // Assert
-        ShouldReportSingleCodeGenUnsupported(element.Span);
+        cpp.ShouldBe("Read() >> a(1);\n");
+        _diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <code>
+    /// integer :: v(10)
+    /// read *, v
+    /// </code>
+    /// </summary>
+    [Fact]
+    public void EmitRead_WholeArray_ShouldReadIntoArray()
+    {
+        // Arrange
+        var stmt = new ReadStmt([ArrayVar("v")], L(2));
+
+        // Act
+        var cpp = Emit(stmt);
+
+        // Assert
+        cpp.ShouldBe("Read() >> v;\n");
+        _diagnostics.ShouldBeEmpty();
     }
 
     // ---------------------------------------------------------------------
@@ -532,20 +575,108 @@ public class StmtEmitterTests
     /// integer :: a(10)
     /// a(1) = 2
     /// </code>
-    /// Nizovi su van opsega #14: F2C4002 za element niza na levoj strani.
     /// </summary>
     [Fact]
-    public void EmitAssignment_ArrayElementTarget_ShouldReportCodeGenUnsupported()
+    public void EmitAssignment_ArrayElementTarget_ShouldAssignElement()
     {
         // Arrange
-        var element = Element("a", FortranType.Integer);
-        var stmt = new Assignment(element, Int(2), L(2));
+        var stmt = new Assignment(Element("a", FortranType.Integer), Int(2), L(2));
 
         // Act
-        Emit(stmt);
+        var cpp = Emit(stmt);
 
         // Assert
-        ShouldReportSingleCodeGenUnsupported(element.Span);
+        cpp.ShouldBe("a(1) = 2;\n");
+        _diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <code>
+    /// real :: a(10)
+    /// a(1) = 2
+    /// </code>
+    /// Konverzija ide u tip elementa (ugovor #11).
+    /// </summary>
+    [Fact]
+    public void EmitAssignment_ArrayElementOfDifferentType_ShouldCastToElementType()
+    {
+        // Arrange
+        var stmt = new Assignment(Element("a", FortranType.Real), Int(2), L(2));
+
+        // Act
+        var cpp = Emit(stmt);
+
+        // Assert
+        cpp.ShouldBe("a(1) = static_cast<float>(2);\n");
+    }
+
+    // ---------------------------------------------------------------------
+    // Operacije nad celim nizom (odluka „Nizovi u CodeGen-u” #3)
+    // ---------------------------------------------------------------------
+
+    private static FortranType IntegerArray => FortranType.Integer.WithDims(
+        new ArrayDim(new IntLiteral(1, "1", L(1)), new IntLiteral(10, "10", L(1))));
+
+    /// <summary>Ime celog niza <c>integer :: v(10)</c>.</summary>
+    private NameExpr ArrayVar(string name) => Var(name, IntegerArray);
+
+    /// <summary>
+    /// <code>
+    /// integer :: v(10), w(10)
+    /// v = 0
+    /// v = w
+    /// </code>
+    /// <c>v = w</c> bi u C++-u kopirao i granice od <c>w</c>, pa se ne piše ništa.
+    /// </summary>
+    [Theory]
+    [InlineData("scalar")]
+    [InlineData("array")]
+    public void EmitAssignment_WholeArrayTarget_ShouldReportCodeGenUnsupported(string value)
+    {
+        // Arrange
+        var stmt = new Assignment(ArrayVar("v"), value == "scalar" ? Int(0) : ArrayVar("w"), L(2));
+
+        // Act
+        var cpp = Emit(stmt);
+
+        // Assert
+        ShouldReportSingleCodeGenUnsupported(stmt.Span);
+        cpp.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <code>
+    /// integer :: v(10)
+    /// print *, v + 1
+    /// print *, -v
+    /// print *, mod(v, 2)
+    /// </code>
+    /// </summary>
+    [Theory]
+    [InlineData("binary")]
+    [InlineData("unary")]
+    [InlineData("intrinsic")]
+    public void EmitPrint_ArrayAsOperand_ShouldReportCodeGenUnsupported(string kind)
+    {
+        // Arrange
+        var v = ArrayVar("v");
+        Expr item = kind switch
+        {
+            "binary" => Bin(BinaryOp.Add, v, Int(1), IntegerArray),
+            "unary" => new UnaryExpr(UnaryOp.Minus, v, L(2)),
+            "intrinsic" => new NameOrCall("mod", [v, Int(2)], L(2)),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+        _builder.SetType(item, IntegerArray);
+        if (item is NameOrCall call)
+            _builder.SetKind(call, NameOrCallKind.IntrinsicCall);
+
+        // Act
+        var cpp = Emit(new PrintStmt([item], L(2)));
+
+        // Assert
+        ShouldReportSingleCodeGenUnsupported(v.Span);
+        cpp.ShouldContain("/* unsupported */");
     }
 
     // ---------------------------------------------------------------------
@@ -1355,8 +1486,7 @@ public class StmtEmitterTests
     /// <code>
     /// do i = 1, a(1)
     /// </code>
-    /// Element niza (i poziv funkcije) u kraju se uvek računa u <c>_stop</c>. Sam element niza
-    /// <c>ExprEmitter</c> još prijavljuje kao F2C4002 (#16), pa test proverava samo oblik petlje.
+    /// Element niza (i poziv funkcije) u kraju se uvek računa u <c>_stop</c>.
     /// </summary>
     [Fact]
     public void EmitDoLoop_EndWithArrayElement_ShouldUseStopTemporary()
@@ -1368,8 +1498,8 @@ public class StmtEmitterTests
         var cpp = Emit(loop);
 
         // Assert
-        cpp.ShouldStartWith("i = 1;\nfor (int _stop = ");
-        cpp.ShouldContain("; i <= _stop; i++)");
+        cpp.ShouldStartWith("i = 1;\nfor (int _stop = a(1); i <= _stop; i++)");
+        _diagnostics.ShouldBeEmpty();
     }
 
     /// <summary>

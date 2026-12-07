@@ -542,6 +542,83 @@ public class ExprEmitterTests
     }
 
     // ---------------------------------------------------------------------
+    // Element niza (#16)
+    // ---------------------------------------------------------------------
+
+    /// <summary>Element niza kako ga predaje SemanticAnalyzer: vrsta ArrayElement i tipovi indeksa.</summary>
+    private static NameOrCall Element(SemanticModelBuilder builder, string name, params Expr[] indices)
+    {
+        var element = new NameOrCall(name, [.. indices], L(1));
+        builder.SetKind(element, NameOrCallKind.ArrayElement).SetType(element, FortranType.Integer);
+        foreach (var index in indices)
+            builder.SetType(index, FortranType.Integer);
+        return element;
+    }
+
+    /// <summary>
+    /// <code>
+    /// v(1)
+    /// m(2, 3)
+    /// </code>
+    /// </summary>
+    [Theory]
+    [InlineData("v(1)", "v", 1L)]
+    [InlineData("m(2, 3)", "m", 2L, 3L)]
+    public void Emit_ArrayElement_ShouldIndexWithEveryDimension(string expected, string name, params long[] indices)
+    {
+        // Arrange
+        var builder = new SemanticModelBuilder();
+        var expr = Element(builder, name, [.. indices.Select(Int)]);
+        var emitter = new ExprEmitter(_diagnostics, builder.Build());
+
+        // Act
+        var cpp = emitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe(expected);
+        _diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary><code>v(i + 1)</code></summary>
+    [Fact]
+    public void Emit_ArrayElementWithExpressionIndex_ShouldTranslateIndex()
+    {
+        // Arrange
+        var builder = new SemanticModelBuilder();
+        var i = Name("i");
+        var one = Int(1);
+        builder.SetType(i, FortranType.Integer).SetType(one, FortranType.Integer);
+        var expr = Element(builder, "v", Bin(BinaryOp.Add, i, one));
+        var emitter = new ExprEmitter(_diagnostics, builder.Build());
+
+        // Act
+        var cpp = emitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("v(i + 1)");
+    }
+
+    /// <summary><code>v(1) * 2</code></summary>
+    [Fact]
+    public void Emit_ArrayElementAsOperand_ShouldNotParenthesize()
+    {
+        // Arrange
+        var builder = new SemanticModelBuilder();
+        var element = Element(builder, "v", Int(1));
+        var two = Int(2);
+        var expr = Bin(BinaryOp.Mul, element, two);
+        builder.SetType(two, FortranType.Integer).SetType(expr, FortranType.Integer);
+        var emitter = new ExprEmitter(_diagnostics, builder.Build());
+
+        // Act
+        var cpp = emitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("v(1) * 2");
+        _diagnostics.ShouldBeEmpty();
+    }
+
+    // ---------------------------------------------------------------------
     // Nepodržani čvorovi (dijagnostike)
     // ---------------------------------------------------------------------
 

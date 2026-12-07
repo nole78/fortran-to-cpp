@@ -10,7 +10,8 @@ namespace Fortran2Cpp.Tests.EndToEnd;
 
 /// <summary>
 /// Kriterijumi prihvatanja issue-a #14 (<c>01_hello</c>, <c>02_aritmetika</c>, <c>07_tipovi</c>,
-/// <c>15_pravougaonik</c>) i #15 (<c>03_if</c>, <c>06_logika</c>, <c>13_veliko_malo</c>, <c>14_zbir</c>):
+/// <c>15_pravougaonik</c>), #15 (<c>03_if</c>, <c>06_logika</c>, <c>13_veliko_malo</c>, <c>14_zbir</c>) i #16
+/// (<c>08_nizovi</c>):
 /// uzorci prevedeni iz ručno napravljenog AST-a (<see cref="Phase1Samples"/>) prolaze kroz Verifier sa
 /// rezultatom <c>Match</c> za svaki ulaz: isti izlaz i isti izlazni kod kao gfortran.
 /// Uz to, granični slučajevi DO petlje iz #15 (<see cref="Phase1Samples.DoLoopCases"/>).
@@ -185,6 +186,65 @@ public sealed class Phase1SamplesTests : IDisposable
         // Assert
         results.ShouldHaveSingleItem().Result.ShouldBe(VerificationResult.Match);
         _diagnostics.Count.ShouldBe(2);
+    }
+
+    public static TheoryData<string> ArrayCaseNames() =>
+        new(Phase1Samples.ArrayCases().Select(c => c.Name));
+
+    /// <summary>
+    /// Issue #16: mali programi sa nizovima (<see cref="Phase1Samples.ArrayCases"/>): ispis 2D niza po kolonama,
+    /// donje granice 0 i -1, niz stringova i skalarni inicijalizator. Verifier build je Debug, pa pogrešna
+    /// donja granica pada na proveri granica u runtime-u.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ArrayCaseNames))]
+    public async Task VerifyMigration_ArrayCase_ShouldMatchGfortran(string caseName)
+    {
+        // Arrange
+        var arrayCase = Phase1Samples.ArrayCases().Single(c => c.Name == caseName);
+        var cpp = new CodeGenerator(_diagnostics, arrayCase.Ast.Model, arrayCase.Ast.Unit).Generate();
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
+
+        var fortranPath = Path.Combine(_workDir, caseName + ".f90");
+        var cppPath = Path.Combine(_workDir, caseName + ".cpp");
+        await File.WriteAllTextAsync(fortranPath, arrayCase.Source);
+        await File.WriteAllTextAsync(cppPath, cpp);
+
+        // Act
+        var results = await CreateVerifier().VerifyMigration(fortranPath, cppPath, []);
+
+        // Assert
+        results.ShouldHaveSingleItem().Result.ShouldBe(VerificationResult.Match);
+        _diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <see cref="Phase1Samples.ReadArrays"/>: <c>READ</c> celog 2D niza puni ga po kolonama, a <c>READ</c> u
+    /// element upisuje na mesto po donjoj granici.
+    /// </summary>
+    [Fact]
+    public async Task VerifyMigration_ReadIntoArrays_ShouldMatchGfortran()
+    {
+        // Arrange
+        var readCase = Phase1Samples.ReadArrays();
+        var cpp = new CodeGenerator(_diagnostics, readCase.Ast.Model, readCase.Ast.Unit).Generate();
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
+
+        var fortranPath = Path.Combine(_workDir, readCase.Name + ".f90");
+        var cppPath = Path.Combine(_workDir, readCase.Name + ".cpp");
+        var inputPath = Path.Combine(_workDir, readCase.Name + ".txt");
+        await File.WriteAllTextAsync(fortranPath, readCase.Source);
+        await File.WriteAllTextAsync(cppPath, cpp);
+        await File.WriteAllTextAsync(inputPath, "1 2 3\n4\n7 8\n1 9\n");
+
+        // Act
+        var results = await CreateVerifier().VerifyMigration(fortranPath, cppPath, [inputPath]);
+
+        // Assert
+        results.ShouldHaveSingleItem().Result.ShouldBe(VerificationResult.Match);
+        _diagnostics.ShouldBeEmpty();
     }
 
     private Verifier CreateVerifier() =>

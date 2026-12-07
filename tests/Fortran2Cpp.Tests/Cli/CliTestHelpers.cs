@@ -24,7 +24,7 @@ internal static class CliTestHelpers
 {
     public static readonly string RepoRoot = FindRepoRoot();
 
-    /// <summary>Uzorci koje CodeGen na <c>main</c> podržava (kriterijumi #14 i #15), kriterijum prihvatanja #39.</summary>
+    /// <summary>Uzorci koje CodeGen na <c>main</c> podržava (kriterijumi #14, #15 i #16), kriterijum prihvatanja #39.</summary>
     public static TheoryData<string> SupportedSamples() =>
     [
         "01_hello.f90",
@@ -32,6 +32,7 @@ internal static class CliTestHelpers
         "03_if.f90",
         "06_logika.f90",
         "07_tipovi.f90",
+        "08_nizovi.f90",
         "13_veliko_malo.f90",
         "14_zbir",
         "15_pravougaonik",
