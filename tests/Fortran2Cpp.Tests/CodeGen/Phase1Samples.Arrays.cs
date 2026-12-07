@@ -174,7 +174,10 @@ internal static partial class Phase1Samples
         ]));
     }
 
-    /// <summary>Skalar u deklaraciji puni sve elemente, uz konverziju u tip elementa.</summary>
+    /// <summary>
+    /// Skalar u deklaraciji puni sve elemente, uz konverziju u tip elementa. Nizovi bez vrednosti se ne
+    /// ispisuju: u Fortranu je čitanje nedodeljene promenljive nedefinisano.
+    /// </summary>
     private static ProgramCase ScalarInitializers()
     {
         const string source = """
@@ -184,13 +187,10 @@ internal static partial class Phase1Samples
                 real :: r(0:1) = 2
                 logical :: f(2) = .true.
                 character(len=2) :: c(2) = 'x'
-                integer :: z(2)
-                logical :: g(2)
                 print *, v
                 print *, r
                 print *, f
                 print *, c, '|'
-                print *, z, g
             end program pocetne_vrednosti
 
             """;
@@ -199,15 +199,12 @@ internal static partial class Phase1Samples
         var r = s.LocalArray("r", FortranType.Real, 4, s.Int(2), (0, 1));
         var f = s.LocalArray("f", Bool, 5, s.Bool(true), (1, 2));
         var c = s.LocalArray("c", FortranType.Character(2), 6, s.Str("x"), (1, 2));
-        var z = s.LocalArray("z", Int, 7, (1, 2));
-        var g = s.LocalArray("g", Bool, 8, (1, 2));
         return new ProgramCase("pocetne_vrednosti", source, s.Build("pocetne_vrednosti",
         [
-            s.Print(9, s.Ref(v)),
-            s.Print(10, s.Ref(r)),
-            s.Print(11, s.Ref(f)),
-            s.Print(12, s.Ref(c), s.Str("|")),
-            s.Print(13, s.Ref(z), s.Ref(g)),
+            s.Print(7, s.Ref(v)),
+            s.Print(8, s.Ref(r)),
+            s.Print(9, s.Ref(f)),
+            s.Print(10, s.Ref(c), s.Str("|")),
         ]));
     }
 
