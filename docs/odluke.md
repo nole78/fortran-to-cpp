@@ -442,6 +442,7 @@ Otvoreno:
 
 - Deljenje nulom (`mod(i, 0)`): gfortran prekida program, a u C++-u je ponašanje nedefinisano. Ne testira se u fazi 1.
 - Mešani tipovi argumenata (`mod(5, 2.0)`, `max(1, 2.0d0)`): gfortran ih odbija, a analizator ih sada promoviše. Provera argumenata ide u nedelju 3.
+
 ## 2026-12-07: Nizovi u CodeGen-u (#16)
 
 Dopuna odluka o runtime-u (2026-11-27, #2) i „Čitljiviji generisani kod” #3: nizovi su `Array<T, Rank>`, a ovde je oblik koji CodeGen piše.
