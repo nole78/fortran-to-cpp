@@ -24,8 +24,7 @@ public class DeclEmitter(
     /// <summary>
     /// Piše jednu liniju deklaracije. Promenljiva bez inicijalizatora kreće od nule, <c>PARAMETER</c> postaje
     /// <c>constexpr</c> (string <c>const</c>), a inicijalizator drugog tipa se konvertuje po
-    /// <see cref="TypeConversions"/> (odluke #6–#8). Niz je van opsega faze 1: umesto deklaracije u
-    /// <c>DiagnosticBag</c> ide <c>CodeGenUnsupportedNode</c> (F2C4002) i ništa se ne piše.
+    /// <see cref="TypeConversions"/> (odluke #6–#8). Niz piše <see cref="EmitArray"/>.
     /// </summary>
     /// <exception cref="NotSupportedException">
     /// Inicijalizator tipa koji se ne može upisati u promenljivu (<see cref="ConversionKind.Invalid"/>), ili
@@ -39,11 +38,10 @@ public class DeclEmitter(
     {   
         if (decl.Type.IsArray)
         {
-            diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode, $"{decl.Type} nije podržan",
-                decl.DeclaredAt);
+            EmitArray(decl);
             return;
         }
-            
+
         switch (decl.Type.Base)
         {
             case BaseType.Character : 
@@ -54,6 +52,64 @@ public class DeclEmitter(
                 break;
         }
     }
+
+    /// <summary>
+    /// Piše niz (odluke.md, „Nizovi u CodeGen-u” #1). Kad su sve donje granice 1, nema inicijalizatora i
+    /// elementi nisu stringovi, ide kratak oblik <c>Array&lt;int, 2&gt; m(2, 3);</c>. Inače idu <c>Bounds</c> za
+    /// sve dimenzije i, po potrebi, početna vrednost elemenata:
+    /// <c>Array&lt;int, 1&gt; v({Bounds(0, 2)}, 0);</c>. Niz kao <c>PARAMETER</c> i inicijalizator koji je i sam niz
+    /// prijavljuju <c>CodeGenUnsupportedNode</c> (F2C4002) i ništa se ne piše.
+    /// </summary>
+    /// <exception cref="NotSupportedException">
+    /// Isto kao <see cref="GetBasicInitializer"/> i <see cref="GetStringInitializer"/>.
+    /// </exception>
+    private void EmitArray(VariableSymbol decl)
+    {
+        if (decl.Kind == VariableKind.NamedConstant)
+        {
+            diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
+                $"Niz kao PARAMETER ('{decl.Name}') nije podržan u CodeGen-u", decl.DeclaredAt);
+            return;
+        }
+        if (decl.Initializer is not null && model.GetType(decl.Initializer).IsArray)
+        {
+            diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
+                $"Inicijalizator niza '{decl.Name}' nizom nije podržan u CodeGen-u", decl.Initializer.Span);
+            return;
+        }
+
+        var type = TypeMapper.ToCppType(decl.Type);
+        var isString = decl.Type.Base == BaseType.Character;
+
+        if (!isString && decl.Initializer is null && decl.Type.Dims.All(dim => IsOne(dim.Lower)))
+        {
+            var lengths = decl.Type.Dims.Select(dim => exprEmitter.Emit(dim.Upper));
+            writer.WriteLine($"{type} {decl.Name}({string.Join(", ", lengths)});");
+            return;
+        }
+
+        var bounds = decl.Type.Dims
+            .Select(dim => $"Bounds({exprEmitter.Emit(dim.Lower)}, {exprEmitter.Emit(dim.Upper)})");
+        var line = new StringBuilder($"{type} {decl.Name}({{{string.Join(", ", bounds)}}}");
+
+        // Svaki string element mora da zna svoju dužinu, pa niz stringova uvek dobija početnu vrednost.
+        // Brojeve i logičke elemente bez inicijalizatora Array sam postavlja na 0 i false.
+        var elementType = TypeMapper.ToCppType(decl.Type.ElementType);
+        if (isString)
+            line.Append($", {elementType}({GetStringInitializer(decl)})");
+        else if (decl.Initializer is not null)
+            line.Append($", {GetBasicInitializer(decl, elementType)}");
+
+        line.Append(");");
+        writer.WriteLine(line.ToString());
+    }
+
+    /// <summary>
+    /// Da li je donja granica 1. Podrazumevanu granicu analizator upisuje kao literal bez konstantne
+    /// vrednosti, a za <c>PARAMETER</c> i izraze se gleda vrednost iz modela.
+    /// </summary>
+    private bool IsOne(Expr lower) =>
+        lower is IntLiteral { Value: 1 } || model.GetConstantValue(lower) is 1L;
 
     /// <summary>
     /// Piše <c>CHARACTER</c> promenljivu kao <c>FixedString ime(dužina[, početna vrednost]);</c>.
@@ -92,7 +148,7 @@ public class DeclEmitter(
     }
 
     /// <summary>
-    /// Vraća desnu stranu deklaracije skalara. Bez inicijalizatora je to nula tog tipa
+    /// Vraća desnu stranu deklaracije skalara, ili početnu vrednost elemenata niza. Bez inicijalizatora je to nula tog tipa
     /// (<see cref="GetDefault"/>). Sa inicijalizatorom odlučuje <see cref="TypeConversions"/>:
     /// <c>Same</c> i <c>Implicit</c> (integer ↔ logical) pišu izraz bez izmene, <c>Cast</c> ga omota u
     /// <c>static_cast</c>, a <c>LossyCast</c> uz to prijavljuje F2C4001 (<see cref="WarnLossy"/>).
@@ -150,7 +206,7 @@ public class DeclEmitter(
     /// a lokalne promenljive u C++-u nisu inicijalizovane (odluke.md, napomene za CodeGen).
     /// </summary>
     /// <exception cref="NotSupportedException">
-    /// Za niz ili tip koji nije broj ni logical. Niz <see cref="Emit"/> zaustavlja ranije, a string ide kroz
+    /// Za niz ili tip koji nije broj ni logical. Niz ide kroz <see cref="EmitArray"/>, a string ide kroz
     /// <see cref="GetStringInitializer"/>, pa se ovo dešava samo pri grešci u kodu alata.
     /// </exception>
     private static string GetDefault(FortranType type)
