@@ -6,6 +6,7 @@
 // Runtime je pisan u standardnom C++20 (g++ 11 ili noviji, -std=c++20), bez spoljnih
 // zavisnosti, i samo od headera (nema .cpp fajlova), pa se samo kopira uz generisani projekat.
 
+#include "args.hpp"
 #include "array.hpp"
 #include "io.hpp"
 #include "ops.hpp"
