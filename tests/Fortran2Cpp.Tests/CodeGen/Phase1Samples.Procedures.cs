@@ -162,7 +162,7 @@ internal static partial class Phase1Samples
 
         public void Body(params Stmt[] body)
         {
-            Node = placeholder with { Body = [.. body] };
+            Node = Node with { Body = [.. body] };
             model.Bind(Node, symbol);
         }
     }

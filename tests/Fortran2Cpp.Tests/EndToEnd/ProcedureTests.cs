@@ -208,6 +208,121 @@ public sealed class ProcedureTests : IDisposable
                 end subroutine double_element
             end program p
             """,
+        ["dummy_array_bounds_from_declaration"] = """
+            program p
+                implicit none
+                integer :: v(0:4), w(10), i, k
+                do i = 0, 4
+                    v(i) = 100 + i
+                end do
+                do i = 1, 10
+                    w(i) = i
+                end do
+                call first(v)
+                call head_of(w)
+                call change(v)
+                print *, v
+                k = 4
+                call sized(w, k)
+                print *, k
+                call shifted(v, 5)
+                print *, w
+            contains
+                subroutine first(a)
+                    integer, intent(in) :: a(5)
+                    print *, a(1), a(5)
+                end subroutine first
+                subroutine head_of(a)
+                    integer, intent(in) :: a(3)
+                    print *, a
+                end subroutine head_of
+                subroutine change(a)
+                    integer :: a(5)
+                    a(1) = -1
+                    a(5) = -5
+                end subroutine change
+                subroutine sized(a, n)
+                    integer :: n
+                    integer, intent(inout) :: a(n)
+                    integer :: i
+                    do i = 1, n
+                        a(i) = a(i) * 10
+                    end do
+                    n = n + 1
+                    print *, a
+                end subroutine sized
+                subroutine shifted(a, n)
+                    integer, intent(in) :: n
+                    integer, intent(in) :: a(0:n - 1)
+                    integer :: copy(n), i
+                    do i = 0, n - 1
+                        copy(i + 1) = a(i)
+                    end do
+                    print *, copy
+                end subroutine shifted
+            end program p
+            """,
+        ["dummy_array_passed_on"] = """
+            program p
+                implicit none
+                integer :: m(2, 3), i, j
+                logical :: flags(2)
+                character(len=3) :: names(2)
+                do j = 1, 3
+                    do i = 1, 2
+                        m(i, j) = 10 * i + j
+                    end do
+                end do
+                flags(1) = .false.
+                flags(2) = .false.
+                names(1) = 'ana'
+                names(2) = 'iva'
+                call outer(m, 6)
+                call grid(m)
+                print *, m
+                call readonly(m, 6)
+                print *, m
+                call flip(flags)
+                print *, flags
+                call list(names)
+            contains
+                subroutine outer(a, n)
+                    integer, intent(in) :: n
+                    integer :: a(n)
+                    print *, a
+                    call inner(a, n - 1)
+                end subroutine outer
+                subroutine inner(b, n)
+                    integer, intent(in) :: n
+                    integer :: b(0:n - 1)
+                    b(0) = b(0) + 1000
+                    print *, b
+                end subroutine inner
+                subroutine grid(g)
+                    integer :: g(3, 2)
+                    print *, g(2, 1), g(3, 2)
+                    g(1, 2) = 0
+                end subroutine grid
+                subroutine readonly(a, n)
+                    integer, intent(in) :: n
+                    integer, intent(in) :: a(n)
+                    call peek(a, n)
+                end subroutine readonly
+                subroutine peek(b, n)
+                    integer, intent(in) :: n
+                    integer :: b(n)
+                    print *, b(1), b(n)
+                end subroutine peek
+                subroutine flip(f)
+                    logical :: f(2)
+                    f(2) = .not. f(2)
+                end subroutine flip
+                subroutine list(s)
+                    character(len=*), intent(in) :: s(2)
+                    print *, s(2), '|', s
+                end subroutine list
+            end program p
+            """,
         ["loop_bounds_changed_by_calls"] = """
             program p
                 implicit none
@@ -282,7 +397,8 @@ public sealed class ProcedureTests : IDisposable
     public static TheoryData<string> CaseNames() => new(
         "host_variables_transitive", "host_variable_shadowed_by_caller", "save_keeps_value",
         "arguments_that_are_not_variables", "strings", "intent_in_passed_on", "array_with_same_bounds",
-        "loop_bounds_changed_by_calls", "return_and_external_procedures");
+        "loop_bounds_changed_by_calls", "return_and_external_procedures", "dummy_array_bounds_from_declaration",
+        "dummy_array_passed_on");
 
     [Theory]
     [MemberData(nameof(CaseNames))]
@@ -352,6 +468,75 @@ public sealed class ProcedureTests : IDisposable
         // Assert
         results.ShouldHaveSingleItem().Result.ShouldBe(VerificationResult.Match,
             string.Join(Environment.NewLine, _diagnostics.Select(d => d.ToString())));
+    }
+
+    /// <summary><c>read *, a</c> u dummy niz puni elemente originala, onoliko koliko kaže deklaracija.</summary>
+    [Fact]
+    public async Task VerifyMigration_ReadIntoDummyArray_ShouldFillActualArgument()
+    {
+        // Arrange
+        const string source = """
+            program p
+                implicit none
+                integer :: v(0:4), i
+                do i = 0, 4
+                    v(i) = 0
+                end do
+                call fill(v)
+                print *, v
+            contains
+                subroutine fill(a)
+                    integer :: a(3)
+                    read *, a
+                end subroutine fill
+            end program p
+            """;
+        var (fortranPath, cppPath) = await Translate("read_dummy", source);
+        var input = Path.Combine(_workDir, "input.txt");
+        await File.WriteAllTextAsync(input, "7 8 9 10\n");
+
+        // Act
+        var results = await CreateVerifier().VerifyMigration(fortranPath, cppPath, [input]);
+
+        // Assert
+        results.ShouldHaveSingleItem().Result.ShouldBe(VerificationResult.Match);
+    }
+
+    /// <summary>
+    /// Dummy niz veći od stvarnog argumenta (<c>a(n)</c> sa <c>n</c> poznatim tek u toku rada) u Debug build-u
+    /// prekida program, kao indeks van granica (runtime #5).
+    /// </summary>
+    [Fact]
+    public async Task Run_DummyArrayLargerThanActual_ShouldAbortWithMessage()
+    {
+        // Arrange
+        const string source = """
+            program p
+                implicit none
+                integer :: v(3), n
+                v(1) = 1
+                n = 4
+                print *, 'pre'
+                call s(v, n)
+                print *, 'posle'
+            contains
+                subroutine s(a, n)
+                    integer, intent(in) :: n
+                    integer :: a(n)
+                    print *, a
+                end subroutine s
+            end program p
+            """;
+        var (_, cppPath) = await Translate("too_large", source);
+
+        // Act
+        var run = await BuildAndRun(cppPath);
+
+        // Assert
+        run.ExitCode.ShouldNotBe(0);
+        run.StandardError.ShouldContain("f2c:");
+        run.StandardOutput.ShouldNotContain("posle");
+        run.StandardOutput.ShouldContain("pre");
     }
 
     private async Task<(string Fortran, string Cpp)> Translate(string name, string source)

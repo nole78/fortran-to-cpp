@@ -197,16 +197,22 @@ public partial class ExprEmitterTests
         fixture.Diagnostics.ShouldHaveSingleItem().Code.ShouldBe(DiagnosticCodes.CodeGenUnsupportedNode);
     }
 
-    /// <summary><code>f(v)</code>, niz i parametar sa istim granicama <c>0:2</c>.</summary>
-    [Fact]
-    public void EmitCall_ArrayWithSameBounds_ShouldPassWholeArray()
+    /// <summary>
+    /// <code>f(v)</code> za <c>v(0:2)</c> i parametar sa istim ili drugim granicama: ide ceo niz, a granice mu
+    /// daje procedura.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(1, 3)]
+    [InlineData(1, 2)]
+    public void EmitCall_WholeArray_ShouldPassItRegardlessOfBounds(long lower, long upper)
     {
         // Arrange
         var fixture = new CallFixture();
         var v = fixture.Variable("v", fixture.Vector(0, 2));
 
         // Act
-        var cpp = fixture.Emit(fixture.Call(fixture.Vector(0, 2), null, v));
+        var cpp = fixture.Emit(fixture.Call(fixture.Vector(lower, upper), null, v));
 
         // Assert
         cpp.ShouldBe("f1(v)");
@@ -214,18 +220,34 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>f(v)</code> za <c>v(0:2)</c> i parametar <c>(1:3)</c>: <c>Array&amp;</c> bi nosio pogrešne granice, pa
-    /// se prijavljuje dok se ne odluči o dummy nizovima.
+    /// <code>f(v)</code> gde je <c>v</c> <c>intent(in)</c> niz pozivaoca (pogled na const elemente).
     /// </summary>
-    [Fact]
-    public void EmitCall_ArrayWithDifferentBounds_ShouldReportCodeGenUnsupported()
+    [Theory]
+    [InlineData(Intent.In, "f1(v)")]
+    [InlineData(null, "f1(v.asMutable())")]
+    public void EmitCall_IntentInArray_ShouldStayReadOnlyOnlyForIntentIn(Intent? parameter, string expected)
     {
         // Arrange
         var fixture = new CallFixture();
-        var v = fixture.Variable("v", fixture.Vector(0, 2));
+        var v = fixture.Variable("v", fixture.Vector(1, 3), Intent.In);
 
         // Act
-        fixture.Emit(fixture.Call(fixture.Vector(1, 3), null, v));
+        var cpp = fixture.Emit(fixture.Call(fixture.Vector(1, 3), parameter, v));
+
+        // Assert
+        cpp.ShouldBe(expected);
+    }
+
+    /// <summary><code>f(v)</code> za <c>intent(in)</c> niz i <c>intent(inout)</c> parametar.</summary>
+    [Fact]
+    public void EmitCall_IntentInArrayForOutputParameter_ShouldReportCodeGenUnsupported()
+    {
+        // Arrange
+        var fixture = new CallFixture();
+        var v = fixture.Variable("v", fixture.Vector(1, 3), Intent.In);
+
+        // Act
+        fixture.Emit(fixture.Call(fixture.Vector(1, 3), Intent.InOut, v));
 
         // Assert
         fixture.Diagnostics.ShouldHaveSingleItem().Code.ShouldBe(DiagnosticCodes.CodeGenUnsupportedNode);

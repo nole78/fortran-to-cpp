@@ -103,11 +103,15 @@ public partial class CodeGeneratorTests
         _ => ArrayOfThree(),
     };
 
-    private static string CppTypeOf(string kind) => kind switch
+    // Skalar i string idu po referenci, a niz kao pogled po vrednosti
+    private static string CppParameterOf(string kind, bool isConst) => (kind, isConst) switch
     {
-        "integer" => "int",
-        "character(len=*)" => "FixedString",
-        _ => "Array<int, 1>",
+        ("integer", false) => "int&",
+        ("integer", true) => "const int&",
+        ("character(len=*)", false) => "FixedString&",
+        ("character(len=*)", true) => "const FixedString&",
+        (_, false) => "ArrayView<int, 1>",
+        (_, true) => "ArrayView<const int, 1>",
     };
 
     private string? GenerateSubroutineWithDummy(string kind, Intent? intent)
@@ -123,7 +127,10 @@ public partial class CodeGeneratorTests
         return Generate(program, sub);
     }
 
-    /// <summary><code>subroutine s(x)  ! intent(in): integer, character(len=*) ili niz</code></summary>
+    /// <summary>
+    /// <code>subroutine s(x)  ! intent(in): integer, character(len=*) ili niz</code>
+    /// Niz je pogled na const elemente (odluka o dummy nizovima).
+    /// </summary>
     [Theory]
     [MemberData(nameof(DummyKinds))]
     public void Generate_IntentInDummy_ShouldBeConstReference(string kind)
@@ -134,8 +141,8 @@ public partial class CodeGeneratorTests
         // Assert
         _diagnostics.ShouldBeEmpty();
         cpp.ShouldNotBeNull();
-        cpp.ShouldContain($"void s(const {CppTypeOf(kind)}& x);");
-        cpp.ShouldContain($"void s(const {CppTypeOf(kind)}& x)\n{{");
+        cpp.ShouldContain($"void s({CppParameterOf(kind, true)} x);");
+        cpp.ShouldContain($"void s({CppParameterOf(kind, true)} x)\n{{");
     }
 
     /// <summary><code>subroutine s(x)  ! bez intent, intent(out) i intent(inout)</code></summary>
@@ -152,7 +159,7 @@ public partial class CodeGeneratorTests
 
         // Assert
         cpp.ShouldNotBeNull();
-        cpp.ShouldContain($"void s({CppTypeOf(kind)}& x);");
+        cpp.ShouldContain($"void s({CppParameterOf(kind, false)} x);");
         cpp.ShouldNotContain("const");
     }
 
@@ -181,6 +188,40 @@ public partial class CodeGeneratorTests
         // Assert
         cpp.ShouldBeNull();
         _diagnostics.ShouldHaveSingleItem().Code.ShouldBe(DiagnosticCodes.CodeGenUnsupportedNode);
+    }
+
+    /// <summary>
+    /// <code>
+    /// subroutine s(a, n)
+    ///   integer, parameter :: low = 0
+    ///   integer :: a(low:n)
+    ///   integer :: n, i
+    /// </code>
+    /// Dummy niz dobija granice iz deklaracije, posle konstante koju koriste, a pre kasnijih deklaracija.
+    /// </summary>
+    [Fact]
+    public void Generate_ArrayDummy_ShouldSetDeclaredBoundsInDeclarationOrder()
+    {
+        // Arrange
+        var sub = Sub("s", ["a", "n"]);
+        var unit = _builder.DeclareUnit(sub);
+        var low = _builder.DeclareVariable(unit, "low", FortranType.Integer, VariableKind.NamedConstant,
+            initializer: Int(0), constantValue: 0L);
+        var upper = new NameExpr("n", L(12));
+        _builder.DeclareVariable(unit, "a", FortranType.Integer.WithDims(new ArrayDim(Ref(low), upper)),
+            VariableKind.Dummy);
+        var n = _builder.DeclareVariable(unit, "n", FortranType.Integer, VariableKind.Dummy);
+        _builder.DeclareVariable(unit, "i", FortranType.Integer);
+        _builder.Bind(upper, n).SetType(upper, FortranType.Integer);
+
+        // Act
+        var cpp = Generate(sub);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
+        cpp.ShouldContain("void s(ArrayView<int, 1> a, int& n)\n{\n"
+                          + "\tconstexpr int low = 0;\n\ta.setBounds({Bounds(low, n)});\n\tint i = 0;\n}\n");
     }
 
     /// <summary>
