@@ -156,7 +156,13 @@ public sealed partial class SemanticAnalyzer
         if (Intrinsics.Exists(nc.Name))
         {
             _model.SetKind(nc, NameOrCallKind.IntrinsicCall);   // without a symbol: not in the file
-            var resolved = Intrinsics.Resolve(nc.Name, argTypes);
+            var constantDim = nc.Args.Length == 2 ? TryEvalConstant(unit, nc.Args[1]) as long? : null;
+            var resolved = Intrinsics.Resolve(nc.Name, argTypes, constantDim);
+            if (resolved.IsUnsupported)
+            {
+                _diagnostic.Unsupported(DiagnosticCodes.UnsupportedArgument, $"{nc.Name}: {resolved.Error}", nc.Span);
+                return resolved.Type!;
+            }
             if (resolved.Error is { } error)
             {
                 _diagnostic.Error(resolved.IsCountError ? DiagnosticCodes.ArgumentCountMismatch : DiagnosticCodes.TypeMismatch,
