@@ -91,7 +91,7 @@ public class DeclEmitter(
             return;
         }
 
-        var type = TypeMapper.ToCppType(decl.Type);
+        var type = Storage(decl) + TypeMapper.ToCppType(decl.Type);
         var isString = decl.Type.Base == BaseType.Character;
 
         if (!isString && decl.Initializer is null && decl.Type.Dims.All(dim => IsOne(dim.Lower)))
@@ -156,7 +156,7 @@ public class DeclEmitter(
     /// <exception cref="NotSupportedException">Isto kao <see cref="GetStringInitializer"/>.</exception>
     private void EmitString(VariableSymbol decl)
     {
-        var line = new StringBuilder();
+        var line = new StringBuilder(Storage(decl));
         if(decl.Kind == VariableKind.NamedConstant)
             line.Append("const ");
         
@@ -168,14 +168,15 @@ public class DeclEmitter(
 
     /// <summary>
     /// Piše skalar brojevnog ili logičkog tipa kao <c>T ime = vrednost;</c>, a konstantu kao
-    /// <c>constexpr T ime = vrednost;</c>.
+    /// <c>constexpr T ime = vrednost;</c>. Konstanta koja zavisi od host konstante je <c>const</c>, jer je
+    /// host konstanta u internoj proceduri parametar, a ne konstantan izraz.
     /// </summary>
     /// <exception cref="NotSupportedException">Isto kao <see cref="GetBasicInitializer"/>.</exception>
     private void EmitBasic(VariableSymbol decl)
     {
-        var line = new StringBuilder();
+        var line = new StringBuilder(Storage(decl));
         if (decl.Kind == VariableKind.NamedConstant)
-            line.Append("constexpr ");
+            line.Append(IsCompileTime(decl) ? "constexpr " : "const ");
         
         var type = TypeMapper.ToCppType(decl.Type);
         line.Append(
@@ -183,6 +184,15 @@ public class DeclEmitter(
         
         writer.WriteLine(line.ToString());
     }
+
+    // Lokalna promenljiva sa SAVE semantikom čuva vrednost između poziva
+    private static string Storage(VariableSymbol decl) => decl.IsSaved ? "static " : "";
+
+    // Da li se vrednost konstante zna pri prevođenju C++-a: koristi samo konstante iste jedinice
+    private bool IsCompileTime(VariableSymbol constant) =>
+        constant.Initializer is null || AstWalker.SubExpressions(constant.Initializer).All(expr =>
+            model.GetSymbol(expr) is not VariableSymbol used
+            || (used.Owner == constant.Owner && used.Kind == VariableKind.NamedConstant && IsCompileTime(used)));
 
     /// <summary>
     /// Vraća desnu stranu deklaracije skalara, ili početnu vrednost elemenata niza. Bez inicijalizatora je to nula tog tipa

@@ -9,7 +9,8 @@ public class StmtEmitter(
     CppWriter writer,
     ExprEmitter exprEmitter,
     DiagnosticBag diagnostics,
-    SemanticModel model)
+    SemanticModel model,
+    ProcedureScope? scope = null)
 {
     public void Emit(Stmt stmt)
     {
@@ -25,6 +26,9 @@ public class StmtEmitter(
             case ContinueStmt continueStmt: Emit(continueStmt); break;
             case ExitStmt exitStmt: Emit(exitStmt); break;
             case CycleStmt cycleStmt: Emit(cycleStmt); break;
+            case CallStmt callStmt: Emit(callStmt); break;
+            case ReturnStmt returnStmt: Emit(returnStmt); break;
+            case StopStmt stopStmt: Emit(stopStmt); break;
             default: UnsupportedStmt(stmt); break;
         }
         
@@ -75,6 +79,41 @@ public class StmtEmitter(
     }
     #endregion
     
+    #region Procedure Statements
+    /// <exception cref="InvalidOperationException">
+    /// <c>CALL</c> nije vezan za potprogram: analizator takav poziv prijavljuje kao nepodržan (ugovor #8).
+    /// </exception>
+    private void Emit(CallStmt stmt)
+    {
+        var callee = model.GetSymbol(stmt) as UnitSymbol
+                     ?? throw new InvalidOperationException($"CALL '{stmt.Name}' na {stmt.Span} nema simbol.");
+        writer.WriteLine($"{exprEmitter.EmitCall(callee, stmt.Args)};");
+    }
+
+    /// <summary><c>return;</c> u potprogramu, <c>return rezultat;</c> u funkciji (ugovor #14).</summary>
+    /// <exception cref="InvalidOperationException">
+    /// <c>RETURN</c> van procedure: u glavnom programu ga odbija analizator (F2C2010), a emiter bez
+    /// <see cref="ProcedureScope"/>-a ne zna u kojoj je jedinici.
+    /// </exception>
+    private void Emit(ReturnStmt stmt)
+    {
+        var line = scope?.Unit switch
+        {
+            { Kind: UnitKind.Subroutine } => "return;",
+            { Kind: UnitKind.Function, Result: { } result } => $"return {result.Name};",
+            _ => throw new InvalidOperationException($"RETURN na {stmt.Span} nije u proceduri."),
+        };
+        writer.WriteLine(line);
+    }
+
+    // Izlazni kod i poruku na stderr, kao gfortran, daje runtime (stop.hpp)
+    private void Emit(StopStmt stmt)
+    {
+        var code = stmt.Code is null ? "" : exprEmitter.Emit(stmt.Code);
+        writer.WriteLine($"stop({code});");
+    }
+    #endregion
+
     #region Flow Control Statements
     private void Emit(IfStmt stmt)
     {
@@ -295,11 +334,12 @@ public class StmtEmitter(
             _ => $"{variable} += {stepExpr}",
         };
     }
-    // Da li izraz čita promenljivu sa datim imenom (i kao indeks ili argument)
-    private static bool ReadsVariable(Expr expr, string name) => expr switch
+    // Da li izraz čita promenljivu sa datim imenom (i kao indeks, argument ili host promenljiva funkcije)
+    private bool ReadsVariable(Expr expr, string name) => expr switch
     {
         NameExpr n => n.Name == name,
-        NameOrCall call => call.Name == name || call.Args.Any(arg => ReadsVariable(arg, name)),
+        NameOrCall call => call.Name == name || call.Args.Any(arg => ReadsVariable(arg, name))
+                           || HostNamesOf(model.GetSymbol(call) as UnitSymbol).Contains(name),
         ParenExpr paren => ReadsVariable(paren.Inner, name),
         UnaryExpr unary => ReadsVariable(unary.Operand, name),
         BinaryExpr binary => ReadsVariable(binary.Left, name) || ReadsVariable(binary.Right, name),
@@ -364,49 +404,64 @@ public class StmtEmitter(
         _ => false,
     };
     /// <summary>
-    /// Imena promenljivih koje telo petlje menja: cilj dodele, cilj <c>READ</c>-a i promenljiva ugnežđene
-    /// <c>DO</c> petlje, i u ugnežđenim blokovima. <c>null</c> kad telo ima naredbu za koju se to ne zna
-    /// (npr. <c>CALL</c>, koji može da promeni argumente i host promenljive), pa se ne sme računati ni na šta.
+    /// Imena promenljivih koje telo petlje menja: cilj dodele, cilj <c>READ</c>-a, promenljiva ugnežđene
+    /// <c>DO</c> petlje, argument poziva i host promenljiva pozvane procedure (Čitljiviji generisani kod #2),
+    /// i u ugnežđenim blokovima. Pozivi funkcija se traže u svim izrazima tela. <c>null</c> kad telo ima
+    /// naredbu za koju se to ne zna, pa se ne sme računati ni na šta.
     /// </summary>
-    private static IReadOnlySet<string>? ModifiedNames(IEnumerable<Stmt> body)
+    private IReadOnlySet<string>? ModifiedNames(IEnumerable<Stmt> body)
     {
         var names = new HashSet<string>();
-        return Collect(body, names) ? names : null;
-
-        static bool Collect(IEnumerable<Stmt> statements, HashSet<string> names)
+        foreach (var stmt in AstWalker.Statements(body))
         {
-            foreach (var stmt in statements)
+            switch (stmt)
             {
-                var known = stmt switch
-                {
-                    Assignment assignment => AddTarget(assignment.Target, names),
-                    ReadStmt read => read.Targets.All(target => AddTarget(target, names)),
-                    DoLoop loop => AddName(loop.Var, names) && Collect(loop.Body, names),
-                    DoWhile loop => Collect(loop.Body, names),
-                    DoInfinite loop => Collect(loop.Body, names),
-                    IfStmt ifStmt => ifStmt.Branches.All(branch => Collect(branch.Body, names))
-                                     && (ifStmt.Else is not { } elseBody || Collect(elseBody, names)),
-                    PrintStmt or ExitStmt or CycleStmt or ContinueStmt => true,
-                    _ => false,
-                };
-                if (!known)
-                    return false;
+                case Assignment assignment:
+                    AddVariable(assignment.Target);
+                    break;
+                case ReadStmt read:
+                    foreach (var target in read.Targets)
+                        AddVariable(target);
+                    break;
+                case DoLoop loop:
+                    names.Add(loop.Var);
+                    break;
+                case CallStmt call:
+                    AddCall(call.Args, model.GetSymbol(call) as UnitSymbol);
+                    break;
+                case DoWhile or DoInfinite or IfStmt or PrintStmt or ExitStmt or CycleStmt or ContinueStmt
+                    or ReturnStmt or StopStmt:
+                    break;
+                default:
+                    return null;
             }
-            return true;
+
+            foreach (var expr in AstWalker.Expressions(stmt).SelectMany(AstWalker.SubExpressions))
+            {
+                if (expr is NameOrCall call && model.GetSymbol(call) is UnitSymbol function)
+                    AddCall(call.Args, function);
+            }
+        }
+        return names;
+
+        // Promenljiva ili element niza; ostali izrazi se prosleđuju kao kopija
+        void AddVariable(Expr expr)
+        {
+            if (expr is NameExpr name)
+                names.Add(name.Name);
+            else if (expr is NameOrCall element)
+                names.Add(element.Name);
         }
 
-        static bool AddTarget(Expr target, HashSet<string> names) => target switch
+        void AddCall(IEnumerable<Expr> args, UnitSymbol? callee)
         {
-            NameExpr name => AddName(name.Name, names),
-            NameOrCall element => AddName(element.Name, names),
-            _ => false,
-        };
-
-        static bool AddName(string name, HashSet<string> names)
-        {
-            names.Add(name);
-            return true;
+            foreach (var arg in args)
+                AddVariable(arg);
+            names.UnionWith(HostNamesOf(callee));
         }
     }
+
+    private IEnumerable<string> HostNamesOf(UnitSymbol? callee) =>
+        scope is null || callee is null ? [] : scope.Hosts.Of(callee).Select(variable => variable.Name);
     #endregion
 }
