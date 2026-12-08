@@ -164,7 +164,7 @@ Na šta treba paziti pri prevođenju:
 - Broj prolaza `DO` petlje se računa unapred, `max((kraj - start + korak) / korak, 0)`, pa izmena granica u telu ne menja petlju. Promenljiva posle petlje ima vrednost `start + broj_prolaza * korak`, što je `kraj + korak` samo kad korak tačno pogađa kraj (`do i = 1, 10, 4` ostavlja `i = 13`, a prazna petlja ostavlja `i = start`).
 - Svi argumenti procedura se prosleđuju po referenci.
 
-Detalji i obrazloženja su u [docs/analiza.md](docs/analiza.md) i [docs/odluke.md](docs/odluke.md).
+Detalji i obrazloženja su u [docs/analiza.md](docs/analiza.md) i [docs/odluke.md](docs/odluke.md), a poznata ograničenja potprograma i funkcija u [docs/ogranicenja.md](docs/ogranicenja.md).
 
 ## Verifikacija i testiranje
 
