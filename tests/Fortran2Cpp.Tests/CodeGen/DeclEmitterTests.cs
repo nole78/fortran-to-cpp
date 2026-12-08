@@ -877,28 +877,220 @@ public class DeclEmitterTests
         diagnostic.Severity.ShouldBe(Severity.Warning);
     }
 
+    // ---------------------------------------------------------------------
+    // Konstruktor niza kao inicijalizator (#16). [ ] i (/ /) daju isti AST čvor, pa oba zapisa
+    // proveravaju TranspilerTests i E2E.
+    // ---------------------------------------------------------------------
+
+    /// <summary>Konstruktor niza kako ga predaje SemanticAnalyzer: tip svake vrednosti i niz ranga 1.</summary>
+    private ArrayConstructor Constructor(FortranType elementType, params Expr[] items)
+    {
+        foreach (var item in items)
+            TypeLiteral(item);
+        var constructor = new ArrayConstructor([.. items], L(2));
+        _builder.SetType(constructor, elementType.WithDims(Range(1, items.Length)));
+        return constructor;
+    }
+
+    public static TheoryData<FortranType, FortranType, Expr[], string> ConstructorInitializers => new()
+    {
+        // integer :: a(3) = [1, 2, 3]
+        { FortranType.Integer, FortranType.Integer, [Int(1), Int(2), Int(3)], "Array<int, 1> a({Bounds(1, 3)}, {1, 2, 3});\n" },
+        // integer :: a(1) = [7]
+        { FortranType.Integer, FortranType.Integer, [Int(7)], "Array<int, 1> a({Bounds(1, 1)}, {7});\n" },
+        // real :: a(2) = [1, 2]
+        { FortranType.Real, FortranType.Integer, [Int(1), Int(2)], "Array<float, 1> a({Bounds(1, 2)}, {static_cast<float>(1), static_cast<float>(2)});\n" },
+        // double precision :: a(2) = [1.5d0, 2.5d0]
+        { FortranType.Double, FortranType.Double, [Dbl("1.5d0"), Dbl("2.5d0")], "Array<double, 1> a({Bounds(1, 2)}, {1.5e0, 2.5e0});\n" },
+        // logical :: a(2) = [.true., .false.]
+        { FortranType.Logical, FortranType.Logical, [Bool(true), Bool(false)], "Array<bool, 1> a({Bounds(1, 2)}, {true, false});\n" },
+        // integer :: a(1) = [.true.]
+        { FortranType.Integer, FortranType.Logical, [Bool(true)], "Array<int, 1> a({Bounds(1, 1)}, {true});\n" },
+        // logical :: a(2) = [2, 0]   (int → bool je u C++ listi "narrowing", pa mora cast)
+        { FortranType.Logical, FortranType.Integer, [Int(2), Int(0)], "Array<bool, 1> a({Bounds(1, 2)}, {static_cast<bool>(2), static_cast<bool>(0)});\n" },
+    };
+
     /// <summary>
     /// <code>
-    /// integer :: a(2) = [1, 2]
+    /// integer :: a(3) = [1, 2, 3]
+    /// real :: a(2) = [1, 2]
+    /// double precision :: a(2) = [1.5d0, 2.5d0]
+    /// logical :: a(2) = [.true., .false.]
+    /// logical :: a(2) = [2, 0]
+    /// </code>
+    /// Svaka vrednost se konvertuje u tip elementa kao kod skalara.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ConstructorInitializers))]
+    public void Emit_ArrayWithConstructorInitializer_ShouldPassConvertedValues(
+        FortranType elementType, FortranType valueType, Expr[] items, string expected)
+    {
+        // Arrange
+        var initializer = Constructor(valueType, items);
+        var variable = Local("a", elementType.WithDims(Range(1, items.Length)), initializer);
+
+        // Act
+        var cpp = Emit(variable);
+
+        // Assert
+        cpp.ShouldBe(expected);
+        _diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <code>
+    /// integer :: a(0:2) = [1, 2, 3]
     /// </code>
     /// </summary>
     [Fact]
-    public void Emit_ArrayWithArrayConstructorInitializer_ShouldReportCodeGenUnsupported()
+    public void Emit_ArrayWithLowerBoundAndConstructor_ShouldKeepBounds()
     {
         // Arrange
-        var one = Bound(1);
-        var two = Bound(2);
-        var constructor = new ArrayConstructor([one, two], L(2));
-        _builder.SetType(constructor, FortranType.Integer.WithDims(Range(1, 2)));
-        var variable = Local("a", FortranType.Integer.WithDims(Range(1, 2)), constructor);
+        var initializer = Constructor(FortranType.Integer, Int(1), Int(2), Int(3));
+        var variable = Local("a", FortranType.Integer.WithDims(Range(0, 2)), initializer);
 
         // Act
-        Emit(variable);
+        var cpp = Emit(variable);
+
+        // Assert
+        cpp.ShouldBe("Array<int, 1> a({Bounds(0, 2)}, {1, 2, 3});\n");
+    }
+
+    /// <summary>
+    /// <code>
+    /// character(len=3) :: a(2) = ['ab', 'cd']
+    /// </code>
+    /// Element dobija dužinu niza (3), a ne dužinu literala (2).
+    /// </summary>
+    [Fact]
+    public void Emit_CharacterArrayWithConstructor_ShouldGiveEveryElementArrayLength()
+    {
+        // Arrange
+        var initializer = Constructor(FortranType.Character(2), Str("ab"), Str("cd"));
+        var variable = Local("a", FortranType.Character(3).WithDims(Range(1, 2)), initializer);
+
+        // Act
+        var cpp = Emit(variable);
+
+        // Assert
+        cpp.ShouldBe("Array<FixedString, 1> a({Bounds(1, 2)}, {FixedString(3, \"ab\"), FixedString(3, \"cd\")});\n");
+    }
+
+    /// <summary>
+    /// <code>
+    /// integer :: a(2) = [2.7, 3.7]
+    /// </code>
+    /// </summary>
+    [Fact]
+    public void Emit_ArrayWithTruncatingConstructorValues_ShouldWarnForEachValue()
+    {
+        // Arrange
+        var initializer = Constructor(FortranType.Real, Real("2.7"), Real("3.7"));
+        var variable = Local("a", FortranType.Integer.WithDims(Range(1, 2)), initializer);
+
+        // Act
+        var cpp = Emit(variable);
+
+        // Assert
+        cpp.ShouldBe("Array<int, 1> a({Bounds(1, 2)}, {static_cast<int>(2.7f), static_cast<int>(3.7f)});\n");
+        _diagnostics.Select(d => (d.Code, d.Severity)).ShouldBe(
+        [
+            (DiagnosticCodes.LossyConversion, Severity.Warning),
+            (DiagnosticCodes.LossyConversion, Severity.Warning),
+        ]);
+    }
+
+    /// <summary>
+    /// <code>
+    /// integer :: a(2, 1) = [1, 2]
+    /// </code>
+    /// Analizator ovo odbija (različit rang), a CodeGen ga ne sme tiho prevesti ni ako stigne.
+    /// </summary>
+    [Fact]
+    public void Emit_Rank2ArrayWithConstructor_ShouldReportCodeGenUnsupported()
+    {
+        // Arrange
+        var initializer = Constructor(FortranType.Integer, Int(1), Int(2));
+        var variable = Local("a", FortranType.Integer.WithDims(Range(1, 2), Range(1, 1)), initializer);
+
+        // Act
+        var cpp = Emit(variable);
 
         // Assert
         var diagnostic = _diagnostics.ShouldHaveSingleItem();
         diagnostic.Code.ShouldBe(DiagnosticCodes.CodeGenUnsupportedNode);
         diagnostic.Severity.ShouldBe(Severity.Unsupported);
+        cpp.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <code>
+    /// integer, parameter :: a(2) = [1, 2]
+    /// </code>
+    /// </summary>
+    [Fact]
+    public void Emit_ArrayParameterWithConstructor_ShouldReportCodeGenUnsupported()
+    {
+        // Arrange
+        var initializer = Constructor(FortranType.Integer, Int(1), Int(2));
+        var constant = Constant("a", FortranType.Integer.WithDims(Range(1, 2)), initializer, 0L);
+
+        // Act
+        var cpp = Emit(constant);
+
+        // Assert
+        _diagnostics.ShouldHaveSingleItem().Code.ShouldBe(DiagnosticCodes.CodeGenUnsupportedNode);
+        cpp.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <code>
+    /// integer :: a(3) = [[1, 2], 3]
+    /// </code>
+    /// Ugnežđen niz Fortran razmotava, a CodeGen to ne radi.
+    /// </summary>
+    [Fact]
+    public void Emit_ConstructorWithArrayValue_ShouldReportCodeGenUnsupportedAtValue()
+    {
+        // Arrange
+        var inner = new ArrayConstructor([Int(1), Int(2)], L(3));
+        _builder.SetType(inner, FortranType.Integer.WithDims(Range(1, 2)));
+        var initializer = Constructor(FortranType.Integer, inner, Int(3));
+        var variable = Local("a", FortranType.Integer.WithDims(Range(1, 3)), initializer);
+
+        // Act
+        var cpp = Emit(variable);
+
+        // Assert
+        var diagnostic = _diagnostics.ShouldHaveSingleItem();
+        diagnostic.Code.ShouldBe(DiagnosticCodes.CodeGenUnsupportedNode);
+        diagnostic.Span.ShouldBe(inner.Span);
+        cpp.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <code>
+    /// integer :: a(2) = [1, 2] + 1
+    /// </code>
+    /// Inicijalizator koji je niz, a nije konstruktor, je operacija nad celim nizom.
+    /// </summary>
+    [Fact]
+    public void Emit_ArrayWithArrayExpressionInitializer_ShouldReportCodeGenUnsupported()
+    {
+        // Arrange
+        var constructor = Constructor(FortranType.Integer, Int(1), Int(2));
+        var one = Int(1);
+        var initializer = new BinaryExpr(BinaryOp.Add, constructor, one, L(2));
+        _builder.SetType(one, FortranType.Integer)
+            .SetType(initializer, FortranType.Integer.WithDims(Range(1, 2)));
+        var variable = Local("a", FortranType.Integer.WithDims(Range(1, 2)), initializer);
+
+        // Act
+        var cpp = Emit(variable);
+
+        // Assert
+        _diagnostics.ShouldHaveSingleItem().Code.ShouldBe(DiagnosticCodes.CodeGenUnsupportedNode);
+        cpp.ShouldBeEmpty();
     }
 
     /// <summary>

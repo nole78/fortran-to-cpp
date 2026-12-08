@@ -60,7 +60,7 @@ internal static partial class Phase1Samples
     }
 
     public static IEnumerable<ProgramCase> ArrayCases() =>
-        [ColumnMajorPrint(), LowerBounds(), StringArray(), ScalarInitializers()];
+        [ColumnMajorPrint(), LowerBounds(), StringArray(), ScalarInitializers(), ConstructorInitializers()];
 
     /// <summary>Ispis 2D niza ide po kolonama: <c>11 21 12 22 13 23</c>.</summary>
     private static ProgramCase ColumnMajorPrint()
@@ -209,6 +209,79 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
+    /// Konstruktor niza u deklaraciji, u oba zapisa: konverzije (integer → real, integer → logical), donja
+    /// granica 0, stringovi koji se dopunjavaju i odsecaju na dužinu niza i spiskovi sa jednom vrednošću
+    /// (u C++-u ne smeju da se protumače kao "ista vrednost u sve elemente").
+    /// </summary>
+    private static ProgramCase ConstructorInitializers()
+    {
+        const string source = """
+            program konstruktor_niza
+                implicit none
+                integer :: v(3) = [1, 2, 3]
+                integer :: w(0:2) = (/ 4, -5, 6 /)
+                real :: x(2) = [1, 2]
+                double precision :: d(2) = [1.5d0, 2.5d0]
+                logical :: f(2) = [.true., .false.]
+                logical :: g(2) = [2, 0]
+                character(len=3) :: c(2) = ['ab', 'cd']
+                character(len=2) :: t(2) = (/ 'wxyz', 'q   ' /)
+                integer :: one(1) = [7]
+                logical :: yes(1) = [.true.]
+                character(len=3) :: solo(1) = ['a']
+                print *, v
+                print *, w, w(0)
+                print *, x
+                print *, d
+                print *, f, g
+                print *, c, '|'
+                print *, t, '|'
+                print *, one, yes, solo, '|'
+            end program konstruktor_niza
+
+            """;
+        var s = new SampleBuilder("konstruktor_niza.f90", "konstruktor_niza");
+        var text = FortranType.Character(2);
+        var v = s.LocalArray("v", Int, 3, s.Constructor(Int, s.Int(1), s.Int(2), s.Int(3)), (1, 3));
+        var w = s.LocalArray("w", Int, 4, s.Constructor(Int, s.Int(4), s.Negative(5), s.Int(6)), (0, 2));
+        var x = s.LocalArray("x", FortranType.Real, 5, s.Constructor(Int, s.Int(1), s.Int(2)), (1, 2));
+        var d = s.LocalArray("d", FortranType.Double, 6,
+            s.Constructor(FortranType.Double, s.Dbl("1.5d0"), s.Dbl("2.5d0")), (1, 2));
+        var f = s.LocalArray("f", Bool, 7, s.Constructor(Bool, s.Bool(true), s.Bool(false)), (1, 2));
+        var g = s.LocalArray("g", Bool, 8, s.Constructor(Int, s.Int(2), s.Int(0)), (1, 2));
+        var c = s.LocalArray("c", FortranType.Character(3), 9, s.Constructor(text, s.Str("ab"), s.Str("cd")), (1, 2));
+        var t = s.LocalArray("t", text, 10,
+            s.Constructor(FortranType.Character(4), s.Str("wxyz"), s.Str("q   ")), (1, 2));
+        var one = s.LocalArray("one", Int, 11, s.Constructor(Int, s.Int(7)), (1, 1));
+        var yes = s.LocalArray("yes", Bool, 12, s.Constructor(Bool, s.Bool(true)), (1, 1));
+        var solo = s.LocalArray("solo", FortranType.Character(3), 13,
+            s.Constructor(FortranType.Character(1), s.Str("a")), (1, 1));
+        return new ProgramCase("konstruktor_niza", source, s.Build("konstruktor_niza",
+        [
+            s.Print(14, s.Ref(v)),
+            s.Print(15, s.Ref(w), s.Element(w, s.Int(0))),
+            s.Print(16, s.Ref(x)),
+            s.Print(17, s.Ref(d)),
+            s.Print(18, s.Ref(f), s.Ref(g)),
+            s.Print(19, s.Ref(c), s.Str("|")),
+            s.Print(20, s.Ref(t), s.Str("|")),
+            s.Print(21, s.Ref(one), s.Ref(yes), s.Ref(solo), s.Str("|")),
+        ]));
+    }
+
+    /// <summary>
+    /// <c>integer :: v(3) = [...]</c> sa <paramref name="values"/> vrednosti. Kad ih nije 3, gfortran program
+    /// ne kompajlira, pa nema Fortran izvora za poređenje.
+    /// </summary>
+    public static SampleAst ConstructorOfLength(int values)
+    {
+        var s = new SampleBuilder("broj_vrednosti.f90", "broj_vrednosti");
+        var items = Enumerable.Range(1, values).Select(i => s.Int(i)).ToArray();
+        var v = s.LocalArray("v", Int, 2, s.Constructor(Int, items), (1, 3));
+        return s.Build("broj_vrednosti", [s.Print(3, s.Ref(v))]);
+    }
+
+    /// <summary>
     /// Ulaz za ovaj program zadaje test: <c>1 2 3</c>, <c>4</c>, <c>7 8</c>, <c>1 9</c>. Poslednji <c>READ</c> čita
     /// indeks pa element u istoj naredbi, kao Fortran: sleva nadesno.
     /// </summary>
@@ -261,6 +334,11 @@ internal static partial class Phase1Samples
             return _model.DeclareVariable(_unit, name, elementType.WithDims(dims),
                 initializer: initializer, declaredAt: L(line));
         }
+
+        /// <summary>Konstruktor niza <c>[...]</c> sa vrednostima tipa <paramref name="elementType"/>.</summary>
+        public Expr Constructor(FortranType elementType, params Expr[] items) =>
+            Typed(new ArrayConstructor([.. items], L(_line)),
+                elementType.WithDims(new ArrayDim(Bound(1), Bound(items.Length))));
 
         /// <summary>Element niza: <c>NameOrCall</c> vrste ArrayElement, vezan za niz, sa tipom elementa.</summary>
         public Expr Element(VariableSymbol array, params Expr[] indices)

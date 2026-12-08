@@ -1,3 +1,4 @@
+using CliWrap.Buffered;
 using Fortran2Cpp.Core.CodeGen;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Tests.CodeGen;
@@ -217,6 +218,40 @@ public sealed class Phase1SamplesTests : IDisposable
         // Assert
         results.ShouldHaveSingleItem().Result.ShouldBe(VerificationResult.Match);
         _diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <c>integer :: v(3) = [1, 2]</c> i <c>= [1, 2, 3, 4]</c>. Analizator broj vrednosti ne proverava, pa ga u
+    /// Debug build-u hvata runtime, kao proveru granica: poruka na stderr i prekid, bez ispisa niza.
+    /// </summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public async Task Run_ArrayConstructorWithWrongCount_ShouldAbortWithMessage(int values)
+    {
+        // Arrange
+        var sample = Phase1Samples.ConstructorOfLength(values);
+        var cpp = new CodeGenerator(_diagnostics, sample.Model, sample.Unit).Generate();
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
+        var cppPath = Path.Combine(_workDir, "count.cpp");
+        var program = Path.Combine(_workDir, "count");
+        await File.WriteAllTextAsync(cppPath, cpp);
+        var build = await CliWrap.Cli.Wrap("g++")
+            .WithArguments(["-std=c++20", "-g", "-I", Path.Combine(RepoRoot, "runtime"), cppPath, "-o", program])
+            .WithValidation(CliWrap.CommandResultValidation.None)
+            .ExecuteBufferedAsync();
+        build.ExitCode.ShouldBe(0, build.StandardError);
+
+        // Act
+        var run = await CliWrap.Cli.Wrap(program)
+            .WithValidation(CliWrap.CommandResultValidation.None)
+            .ExecuteBufferedAsync();
+
+        // Assert
+        run.ExitCode.ShouldNotBe(0);
+        run.StandardError.ShouldContain("f2c:");
+        run.StandardOutput.ShouldBeEmpty();
     }
 
     /// <summary>

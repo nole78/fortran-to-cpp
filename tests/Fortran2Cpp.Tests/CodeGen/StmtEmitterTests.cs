@@ -647,6 +647,29 @@ public class StmtEmitterTests
     /// <summary>
     /// <code>
     /// integer :: v(10)
+    /// v = [1, 2, 3]
+    /// </code>
+    /// Konstruktor se prevodi samo kao inicijalizator u deklaraciji; ovo je dodela celom nizu.
+    /// </summary>
+    [Fact]
+    public void EmitAssignment_ArrayConstructorIntoArray_ShouldReportCodeGenUnsupported()
+    {
+        // Arrange
+        var constructor = new ArrayConstructor([Int(1), Int(2), Int(3)], L(2));
+        _builder.SetType(constructor, IntegerArray);
+        var stmt = new Assignment(ArrayVar("v"), constructor, L(2));
+
+        // Act
+        var cpp = Emit(stmt);
+
+        // Assert
+        ShouldReportSingleCodeGenUnsupported(stmt.Span);
+        cpp.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <code>
+    /// integer :: v(10)
     /// print *, v + 1
     /// print *, -v
     /// print *, mod(v, 2)
