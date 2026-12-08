@@ -435,13 +435,14 @@ Dopuna odluke „Čitljiviji generisani kod” #2 (2026-12-04) i odgovor na njen
 2. **Mehanizam je opšti, a faza 1 podržava samo `mod`.** Spisak intrinsika je tabela u `Semantics/Intrinsics.cs` (ime, broj argumenata, pravilo za tip rezultata). Intrinsik koji je u tabeli, a faza 1 ga ne podržava (`sqrt`, `abs`, `max`...), prijavljuje se kao `F2C3001` (Unsupported), pa nikad ne stiže do CodeGen-a. Tipovi argumenata se promovišu jednom funkcijom `SemanticAnalyzer.Promote` (odluka 11 iz 2026-11-25).
    *Zašto:* runtime ih još nema, a plan ih predviđa za nedelju 3. Dodavanje novog intrinsika je jedan red u tabeli i jedan emiter, bez izmene toka.
    *Odbačeno:* ugrađen `mod` u `ExprEmitter` (svaki novi intrinsik traži izmenu analizatora i switch-a u emiteru).
+   *Zamenjeno (2026-12-08, Intrinsici u CodeGen-u):* podržani su svi intrinsici iz tabele. Mehanizam (tabela u analizatoru, tabela emitera u CodeGen-u) ostaje.
 
 3. **CodeGen ima tabelu emitera po imenu intrinsika.** `mod` je `(a % b)` za cele brojeve i `std::fmod(a, b)` za realne. Fortran `MOD` ima znak deljenika, isto kao C++ `%` i `fmod`, pa se rezultat poklapa. Argumenti se pretvaraju u promovisani tip istim mehanizmom kao pri dodeli (odluka 11, `static_cast` samo kad se tipovi razlikuju). Ime koje analizator označi kao `IntrinsicCall`, a emiter ga nema u tabeli, ide u `DiagnosticBag` kao `F2C4002`, bez izuzetka.
 
 Otvoreno:
 
 - Deljenje nulom (`mod(i, 0)`): gfortran prekida program, a u C++-u je ponašanje nedefinisano. Ne testira se u fazi 1.
-- Mešani tipovi argumenata (`mod(5, 2.0)`, `max(1, 2.0d0)`): gfortran ih odbija, a analizator ih sada promoviše. Provera argumenata ide u nedelju 3.
+- Mešani tipovi argumenata (`mod(5, 2.0)`, `max(1, 2.0d0)`): gfortran ih odbija, a analizator ih sada promoviše. Provera argumenata ide u nedelju 3. *Rešeno (2026-12-08, Intrinsici u CodeGen-u #1).*
 
 ## 2026-12-07: Nizovi u CodeGen-u (#16)
 
@@ -532,3 +533,71 @@ Dopuna odluka o runtime-u (2026-11-27, #2) i „Čitljiviji generisani kod” #3
 11. **String `PARAMETER`.** Analizator računa string literale i `//`. `ConstantValue` ima tačno deklarisanu dužinu (dopunjen razmacima ili odsečen), a za `len=*` dužina u `FortranType.CharLength` je dužina vrednosti u UTF-8 bajtovima, kao u gfortranu. Ugovor se ne menja.
 
 *Otvoreno:* imena procedura koja su zauzeta u C++-u spadaju pod otvoreno pitanje iz „Imena iz runtime-a”. Sva poznata ograničenja i predlozi za nadogradnju su u [ogranicenja.md](ogranicenja.md).
+
+## 2026-12-08: Intrinsici u CodeGen-u (#50)
+
+Ponašanje je provereno sa gfortranom 14.2 (komanda iz Verifikacije #2).
+
+1. **Tipovi argumenata se proveravaju kao u gfortranu.** Pogrešan tip, rang ili dimenzija daju F2C2006, a pogrešan broj argumenata i dalje F2C2005.
+
+   | intrinsik | argumenti | rezultat |
+   |---|---|---|
+   | `abs` | broj | tip argumenta |
+   | `mod`, `min`, `max` | svi `INTEGER` ili svi realni; `REAL` i `DOUBLE PRECISION` smeju da se mešaju | širi od tipova |
+   | `sign` | brojevi istog tipa i vrste | tip argumenata |
+   | `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh` | realni, istog tipa i vrste | tip argumenata |
+   | `real`, `dble`, `int` | broj | `REAL`, `DOUBLE PRECISION`, `INTEGER` |
+   | `nint`, `floor`, `ceiling` | realan | `INTEGER` |
+   | `size` | niz i, po želji, ceo broj `dim`; konstantan `dim` mora biti od 1 do ranga | `INTEGER` |
+   | `len` | `CHARACTER` (skalar ili niz) | `INTEGER` |
+   | `sum`, `maxval`, `minval` | brojčani niz | tip elementa |
+
+   - `mod(5, 2.0)`, `max(1, 2.0d0)`, `sign(x, d)` i `atan2(x, d)` su greška i u gfortranu, a `mod(x, d)` i `max(x, d)` prihvata (kao GNU proširenje) i računa u `DOUBLE PRECISION`.
+   - `min`, `max`, `maxval` i `minval` nad stringovima su ispravan Fortran koji se ne prevodi: F2C3005 (Unsupported).
+   - Elementarni intrinsik nad nizom (`sqrt(v)`) vraća niz istog ranga, pa CodeGen daje F2C4002 kao za svaku operaciju nad celim nizom („Nizovi u CodeGen-u” #3).
+
+   *Zašto:* analizator ne sme da prihvati program koji gfortran odbija, ni da odbije onaj koji on prevodi.
+   *Odbačeno:* promocija svih mešanih tipova (ranije ponašanje); stroga provera po standardu, koja bi odbila `max(x, d)`.
+
+2. **Oblik u C++-u.** Direktno, gde C++ radi isto:
+
+   | Fortran | C++ |
+   |---|---|
+   | `sqrt(x)` i ostale matematičke | `std::sqrt(x)`; `REAL` literal ima sufiks `f`, pa se bira `float` verzija |
+   | `abs(a)` | `std::abs(a)` |
+   | `mod(a, b)` | `(a % b)`, realni `std::fmod(a, b)` |
+   | `min(a, b)`, `max(a, b, c)` | `std::min(a, b)`, `std::max({a, b, c})` |
+   | `sign(x, y)`, realni | `std::copysign(std::abs(x), y)` |
+   | `real`, `dble`, `int` | `static_cast`, samo kad se tip menja (ugovor #11), bez F2C4001 |
+   | `nint(x)` | `static_cast<int>(std::lround(x))` |
+   | `floor(x)`, `ceiling(x)` | `static_cast<int>(std::floor(x))`, `static_cast<int>(std::ceil(x))` |
+   | `size(a)`, `size(a, d)` | `static_cast<int>(a.size())`, `static_cast<int>(a.size(d))` |
+   | `len(s)` | `static_cast<int>(s.length())` |
+
+   - Argumenti `mod`, `min` i `max` različite vrste dobijaju `static_cast<double>`.
+   - `(a % b)` je uvek u zagradama („Čitljiviji generisani kod” #4).
+   - `sign(a, b)` za `-0.0` daje negativan rezultat i u gfortranu i sa `copysign`.
+   - `nint`: `lround` zaokružuje polovinu od nule, kao Fortran. *Odbačeno:* `static_cast<int>(x + 0.5f)`, pogrešno za negativne brojeve i za `0.49999997`.
+   - `size` i `len` vraćaju `int`, jer C++ vraća `size_t`, a mešanje sa `int`-om menja rezultat.
+   - `len` izraza koji nije promenljiva, a dužina mu je poznata, piše se kao broj (u bajtovima): gfortran za `len(f())` ne poziva `f`. `len` niza `character(len=*)` daje F2C4002, jer prazan niz nema element koji zna dužinu.
+   - `size`, `sum`, `maxval` i `minval` traže ceo niz (i u zagradama); izraz (`sum(v + 1)`) daje F2C4002.
+   - `NaN`, i `0.0` naspram `-0.0`, u `min` i `max` se ne oponašaju: gfortran za iste vrednosti daje različite rezultate sa `-g` i sa `-O2`.
+
+3. **U runtime-u je samo ono što C++ nema:**
+   - `intSign(a, b)` za celobrojni `sign`. *Odbačeno:* `(b < 0 ? -std::abs(a) : std::abs(a))`, koji argument piše dvaput.
+   - `size(dim)` na `Array` i `ArrayView`. Dimenzija van opsega u Debug build-u prekida program, kao indeks van granica (runtime #5).
+   - `sum()`, `maxval()` i `minval()` na `Array` i `ArrayView`, kao gfortran: prazan niz daje 0, najmanju (`maxval`: `-2147483648`, `-3.40282347E+38`) odnosno najveću vrednost tipa; `NaN` se preskače, osim kad su svi `NaN`; od `0.0` i `-0.0` ostaje prvi.
+
+   *Zašto metode, a ne funkcije `sum(a)`:* korisnikova procedura `sum` ili `maxval` bi se sudarila sa runtime funkcijom, pa bi C++ mogao tiho da pozove pogrešnu. Iz istog razloga `intSign` ima veliko slovo, koje Fortran ime u AST-u nema.
+   - `mod` je uklonjen iz `ops.hpp`.
+
+4. **Generisani kod sam uključuje standardna zaglavlja koja koristi** (`<algorithm>`, `<cmath>`, `<cstdlib>`), posle `#include "f2c/runtime.hpp"`, po abecedi. `ExprEmitter` ih skuplja dok emituje (`RequiredHeaders`), a `CodeGenerator` ih upisuje na vrh kad emituje ceo fajl. Program bez takvih poziva nema nijedno.
+   *Zašto:* `std::` funkcija ne sme da zavisi od toga šta runtime uključuje posredno.
+   *Odbačeno:* sva zaglavlja uvek (šum u svakom fajlu); uključivanje iz `runtime.hpp` (generisani kod ne bi pokazivao od čega zavisi).
+
+*Otvoreno:*
+
+- Eksterna funkcija sa imenom intrinsika (npr. `sum` van `CONTAINS`) bez `EXTERNAL`: gfortran poziva intrinsik, a analizator funkciju iz fajla („Intrinsici” #1). Interna funkcija zaklanja intrinsik u oba.
+- `kind` argument (`real(x, 8)`, `int(x, 4)`) je ispravan Fortran, a daje F2C2005.
+- Intrinsik u konstanti (`parameter :: n = max(2, 3)`) daje F2C2007.
+- `mod(i, 0)`, i `int` ili `nint` van opsega `INTEGER`-a: nedefinisano ponašanje u C++-u.
