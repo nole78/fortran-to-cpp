@@ -12,6 +12,10 @@ public sealed partial class SemanticAnalyzer
     {
         var symbol = _model.DeclareUnit(node, host);
         all.Add((node, symbol));
+        if (node is Function && host is null && Intrinsics.Exists(node.Name))
+            _diagnostic.Warning(DiagnosticCodes.IntrinsicShadow,
+                $"External function '{node.Name}' has the name of an intrinsic; calls use the intrinsic.", node.Span);
+
         // Faza 1 podržava samo domaćina PROGRAM (ugovor #12). Unutrašnje procedure se ipak deklarišu,
         // da pozivi ka njima ne bi dali još grešaka.
         if (node is Procedure && !node.Contains.IsDefaultOrEmpty)

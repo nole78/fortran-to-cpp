@@ -1,3 +1,4 @@
+using Fortran2Cpp.Core;
 using Fortran2Cpp.Core.Ast;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Core.Parsing;
@@ -301,6 +302,162 @@ public class IntrinsicsAndChecksTests
         // Assert
         diag.ShouldHaveSingleItem().Code.ShouldBe(DiagnosticCodes.UnsupportedArgument);
         diag.Single().Severity.ShouldBe(Severity.Unsupported);
+    }
+
+    // Cela analiza, sa modelom i prvim pozivom <name>(...) u programu i procedurama
+    private static (FrontendResult Result, NameOrCall Call) AnalyzeCall(string source, string name)
+    {
+        var result = Fortran2Cpp.Core.Transpiler.Analyze(source, "<test>");
+        var call = result.Ast!.Units
+            .SelectMany(unit => unit.Contains.AsEnumerable<ProgramUnit>().Prepend(unit))
+            .SelectMany(unit => unit.Body)
+            .OfType<Assignment>()
+            .Select(assignment => assignment.Value)
+            .OfType<NameOrCall>()
+            .First(c => c.Name == name);
+        return (result, call);
+    }
+
+    /// <summary>
+    /// <code>
+    /// program p
+    ///     x = sum(v)
+    /// end program p
+    /// real function sum(a)
+    /// </code>
+    /// Kao gfortran: eksterna funkcija bez EXTERNAL ne zaklanja intrinsik, i kad pozivalac deklariše njen tip.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("real :: sum")]
+    public void Analyze_ExternalFunctionNamedLikeIntrinsic_ShouldBindIntrinsic(string declaration)
+    {
+        // Arrange
+        var src = $"""
+            program p
+                real :: v(3), x
+                {declaration}
+                x = sum(v)
+            end program p
+            real function sum(a)
+                real :: a(3)
+                sum = -1.0
+            end function sum
+            """;
+
+        // Act
+        var (result, call) = AnalyzeCall(src, "sum");
+
+        // Assert
+        result.Model!.GetNameOrCallKind(call).ShouldBe(NameOrCallKind.IntrinsicCall);
+        result.Model.GetSymbol(call).ShouldBeNull();
+        result.Diagnostics.CanGenerate.ShouldBeTrue();
+    }
+
+    /// <summary><code>integer function abs(i)</code> van CONTAINS, kao <c>-Wintrinsic-shadow</c>.</summary>
+    [Fact]
+    public void Analyze_ExternalFunctionNamedLikeIntrinsic_ShouldWarnAtDeclaration()
+    {
+        // Arrange
+        const string src = "program p\nend program p\ninteger function abs(i)\nabs = i\nend function abs";
+
+        // Act
+        var diag = Analyze(src);
+
+        // Assert
+        var warning = diag.Where(d => d.Severity == Severity.Warning).ShouldHaveSingleItem();
+        warning.Code.ShouldBe(DiagnosticCodes.IntrinsicShadow);
+        warning.Span.StartLine.ShouldBe(3);
+        diag.CanGenerate.ShouldBeTrue();
+    }
+
+    /// <summary>Interna funkcija <c>sum</c> i dalje zaklanja intrinsik, bez upozorenja.</summary>
+    [Fact]
+    public void Analyze_InternalFunctionNamedLikeIntrinsic_ShouldCallFunction()
+    {
+        // Arrange
+        const string src = """
+            program p
+                integer :: k
+                k = abs(2)
+            contains
+                integer function abs(i)
+                    integer :: i
+                    abs = i
+                end function abs
+            end program p
+            """;
+
+        // Act
+        var (result, call) = AnalyzeCall(src, "abs");
+
+        // Assert
+        result.Model!.GetNameOrCallKind(call).ShouldBe(NameOrCallKind.FunctionCall);
+        result.Diagnostics.ShouldNotContain(d => d.Code == DiagnosticCodes.IntrinsicShadow);
+    }
+
+    [Fact]
+    public void Analyze_ExternalFunctionWithOwnName_ShouldCallFunctionWithoutWarning()
+    {
+        // Arrange
+        const string src = """
+            program p
+                integer :: k, twice
+                k = twice(2)
+            end program p
+            integer function twice(i)
+                integer :: i
+                twice = 2 * i
+            end function twice
+            """;
+
+        // Act
+        var (result, call) = AnalyzeCall(src, "twice");
+
+        // Assert
+        result.Model!.GetNameOrCallKind(call).ShouldBe(NameOrCallKind.FunctionCall);
+        result.Diagnostics.ShouldNotContain(d => d.Severity == Severity.Warning);
+    }
+
+    /// <summary><code>r = abs(i - 1)</code> u telu eksterne funkcije <c>abs</c> je rekurzivni poziv.</summary>
+    [Fact]
+    public void Analyze_RecursionInExternalFunctionNamedLikeIntrinsic_ShouldCallItself()
+    {
+        // Arrange
+        const string src = """
+            program p
+            end program p
+            recursive function abs(i) result(r)
+                integer :: i, r
+                r = abs(i - 1)
+            end function abs
+            """;
+
+        // Act
+        var (result, call) = AnalyzeCall(src, "abs");
+
+        // Assert
+        result.Model!.GetNameOrCallKind(call).ShouldBe(NameOrCallKind.FunctionCall);
+    }
+
+    /// <summary>
+    /// Uz EXTERNAL gfortran poziva korisnikovu funkciju. EXTERNAL nije podržan, pa prevoda nema
+    /// i poziv ne može tiho da ode na intrinsik.
+    /// </summary>
+    [Theory]
+    [InlineData("integer, external :: abs\nk = abs(-5)")]
+    [InlineData("external abs\nk = abs(-5)")]
+    public void Analyze_ExternalDeclarationOfIntrinsicName_ShouldBlockGeneration(string body)
+    {
+        // Arrange
+        var src = $"program p\n{body}\nend program p\ninteger function abs(i)\nabs = 42\nend function abs";
+
+        // Act
+        var result = Fortran2Cpp.Core.Transpiler.Analyze(src, "<test>");
+
+        // Assert
+        result.Diagnostics.CanGenerate.ShouldBeFalse();
+        result.Diagnostics.ShouldContain(d => d.Code == DiagnosticCodes.UnsupportedStatement);
     }
 
     private static string Program(string statement) => $"""

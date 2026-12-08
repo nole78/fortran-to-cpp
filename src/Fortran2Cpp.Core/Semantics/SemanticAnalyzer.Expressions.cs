@@ -142,9 +142,10 @@ public sealed partial class SemanticAnalyzer
             return v.Type;
         }
 
-        // 2. Function from given file
+        // 2. Function from given file. Eksterna funkcija sa imenom intrinsika ga ne zaklanja (kao gfortran),
+        // osim u svom telu, gde je to rekurzivni poziv
         var fn = FindUnit(unit, nc.Name, UnitKind.Function);
-        if (fn is not null)
+        if (fn is not null && (fn.Host is not null || fn == unit || !Intrinsics.Exists(nc.Name)))
         {
             _model.SetKind(nc, NameOrCallKind.FunctionCall);
             _model.Bind(nc, fn);

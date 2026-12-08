@@ -313,6 +313,44 @@ public sealed class IntrinsicTests : IDisposable
                 end function max
             end program p
             """,
+        // Eksterna funkcija sa imenom intrinsika ga ne zaklanja, ali se i dalje prevodi i kompajlira
+        ["external_function_named_like_intrinsic"] = """
+            program p
+                implicit none
+                real :: v(3), sum
+                integer :: i
+                v(1) = 1.0
+                v(2) = 2.0
+                v(3) = 3.0
+                i = -5
+                print *, sum(v), abs(i), max(i, 2)
+                call show(v)
+            end program p
+
+            subroutine show(a)
+                implicit none
+                real, intent(in) :: a(3)
+                print *, sum(a)
+            end subroutine show
+
+            real function sum(a)
+                implicit none
+                real :: a(3)
+                sum = -1.0
+            end function sum
+
+            integer function abs(i)
+                implicit none
+                integer :: i
+                abs = 42
+            end function abs
+
+            integer function max(i, j)
+                implicit none
+                integer, intent(in) :: i, j
+                max = 0
+            end function max
+            """,
         ["len"] = """
             program p
                 implicit none
