@@ -44,7 +44,7 @@ public sealed partial class SemanticAnalyzer
             return;
         }
 
-        var type = new FortranType(MapBase(unit, f.Prefix), [], CharLengthOf(f.Prefix, null));
+        var type = new FortranType(MapBase(unit, f.Prefix), [], CharLengthOf(unit, f.Prefix, null));
         _model.DeclareVariable(unit, name, type, VariableKind.FunctionResult, declaredAt: f.Span);
     }
 

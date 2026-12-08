@@ -84,7 +84,7 @@ public sealed partial class SemanticAnalyzer
         var type = new FortranType(
             MapBase(unit, decl.Type),
             BuildDims(dimSpecs, entity.Span),
-            CharLengthOf(decl.Type, entity));
+            CharLengthOf(unit, decl.Type, entity));
 
         object? constant = null;
         if (isParameter)
@@ -175,15 +175,28 @@ public sealed partial class SemanticAnalyzer
         return one;
     }
 
-    private static long? CharLengthOf(TypeSpec t, EntityDecl? e)
+    // null je len=* (i svaka dužina koja je već prijavljena kao greška)
+    private long? CharLengthOf(UnitSymbol unit, TypeSpec t, EntityDecl? e)
     {
         if (t.Base != BaseType.Character) return null;
         //The string length can be defined in two ways, so we need to check both
         var len = e?.Length ?? t.Length;
         if (len is null) return 1;
-        //Nije podržano
         if (len.IsAssumed) return null;
-        return (len.Value as IntLiteral)?.Value;
+
+        switch (TryEvalConstant(unit, len.Value!))
+        {
+            // Negativna dužina je u Fortranu 0
+            case long value:
+                return Math.Max(value, 0);
+            case null:
+                _diagnostic.Unsupported(DiagnosticCodes.UnsupportedKind,
+                    "Character length must be a constant expression in phase 1", len.Span);
+                return null;
+            default:
+                Mismatch("Character length must be an integer.", len.Span);
+                return null;
+        }
     }
 
     private object? TryEvalConstant(UnitSymbol unit, Expr e)

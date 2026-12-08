@@ -26,6 +26,29 @@ public sealed class ProcedureTests : IDisposable
     // Svaki slučaj je ceo program
     private static readonly Dictionary<string, string> Cases = new()
     {
+        ["character_length_from_parameter"] = """
+            program p
+                implicit none
+                integer, parameter :: n = 4
+                character(len=n) :: head
+                character(len=n*2) :: wide
+                head = 'abcdefgh'
+                wide = head // '|'
+                print *, '[', head, ']', '[', wide, ']'
+                call show(head)
+                print *, '[', tag(), ']'
+            contains
+                subroutine show(text)
+                    character(len=n), intent(in) :: text
+                    character(len=n+1) :: copy
+                    copy = text
+                    print *, '[', copy, ']'
+                end subroutine show
+                character(len=3) function tag()
+                    tag = 'xy'
+                end function tag
+            end program p
+            """,
         ["host_variables_transitive"] = """
             program p
                 implicit none
@@ -395,7 +418,7 @@ public sealed class ProcedureTests : IDisposable
     };
 
     public static TheoryData<string> CaseNames() => new(
-        "host_variables_transitive", "host_variable_shadowed_by_caller", "save_keeps_value",
+        "character_length_from_parameter", "host_variables_transitive", "host_variable_shadowed_by_caller", "save_keeps_value",
         "arguments_that_are_not_variables", "strings", "intent_in_passed_on", "array_with_same_bounds",
         "loop_bounds_changed_by_calls", "return_and_external_procedures", "dummy_array_bounds_from_declaration",
         "dummy_array_passed_on");

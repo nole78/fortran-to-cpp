@@ -6,7 +6,7 @@ Putanje su relativne u odnosu na `src/Fortran2Cpp.Core/`.
 
 ## Greške u ponašanju alata
 
-Ova dva slučaja krše pravilo „dijagnostika, a ne pad ili pogrešan kod”, pa imaju prednost.
+Ovi slučajevi su pogrešno ponašanje, a ne samo nedostatak podrške, pa imaju prednost.
 
 ### Fortran imena koja su zauzeta u C++-u
 
@@ -18,16 +18,15 @@ new = 1
 - **Sada:** alat prijavi uspeh (izlazni kod 0), a generisani C++ se ne kompajlira.
 - **Nadogradnja:** preimenovanje u CodeGen-u (`new` → `new_`) ili dijagnostika F2C4xxx. Moguća rešenja su opisana u [odluke.md](odluke.md), „Imena iz runtime-a u generisanom kodu”. Važi i za imena procedura i parametara.
 
-### `CHARACTER` čija je dužina `PARAMETER`
+### String `PARAMETER`
 
 ```fortran
-integer, parameter :: n = 5
-character(len=n) :: s
+character(len=2), parameter :: t = 'ab'
 ```
 
-- **Sada:** lokalna promenljiva daje F2C9001 (interna greška), a dummy argument F2C4002.
-- **Uzrok:** `CharLengthOf` (`Semantics/SemanticAnalyzer.Declarations.cs`) ne daje dužinu zadatu imenom konstante, pa u modelu izgleda isto kao `len=*`.
-- **Nadogradnja:** analizator treba da izračuna konstantan izraz za dužinu. CodeGen zatim radi bez izmena, jer dobija broj.
+- **Sada:** F2C2007 („nije konstantan izraz”), iako je program ispravan. Isto za `len=*`.
+- **Uzrok:** `TryEvalConstant` (`Semantics/SemanticAnalyzer.Declarations.cs`) ne računa string literale ni `//`.
+- **Nadogradnja:** dodati ta dva slučaja, a za `len=*` upisati dužinu vrednosti.
 
 ## Rekurzija (`RECURSIVE`)
 
@@ -71,5 +70,6 @@ Kad je dummy niz nepodržan (`b(:)`, `b(*)`), poziv dobija i zbunjujuću prijavu
 |---|---|---|
 | funkcija koja vraća niz | F2C4002 | povratni tip `Array<T, Rank>` i dodela celom nizu |
 | rezultat `character` bez dužine zadate brojem | F2C4002 | dužina rezultata iz izraza, izračunata na ulazu u funkciju |
+| dužina `character`-a poznata tek u toku rada (`len=m`, `m` je argument) | F2C3002 | dužina kao izraz u modelu (izmena ugovora), `FixedString` sa tom dužinom |
 | atribut ili naredba `SAVE` | F2C3001 | `VariableSymbol.IsSaved` sada važi samo za lokalnu promenljivu sa inicijalizatorom; treba da uključi i `SAVE` (izmena ugovora). CodeGen već piše `static` kad je `IsSaved` |
 | interna i eksterna procedura istog imena | F2C4002 | različita C++ imena |
