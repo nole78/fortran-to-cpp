@@ -9,10 +9,10 @@ namespace Fortran2Cpp.Tests.CodeGen;
 /// <summary>
 /// Testovi za CodeGenerator: kada se CodeGen pokreće (ugovor #8), kostur izlaza
 /// (#include, using, main sa lokalnim promenljivama; odluka od 2026-12-01 i Čitljiviji generisani kod #1)
-/// i prijava jedinica koje CodeGen još ne podržava (F2C4002, odluka od 2026-12-02).
+/// i procedure (issue #17, u <c>CodeGeneratorTests.Procedures.cs</c>).
 /// Sadržaj deklaracija i naredbi testiraju DeclEmitterTests i StmtEmitterTests.
 /// </summary>
-public class CodeGeneratorTests
+public partial class CodeGeneratorTests
 {
     private readonly DiagnosticBag _diagnostics = new();
     private readonly SemanticModelBuilder _builder = new();
@@ -73,8 +73,7 @@ public class CodeGeneratorTests
     /// subroutine s
     /// end subroutine s
     /// </code>
-    /// uz grešku iz ranije faze. Subroutine bi u CodeGen-u dala F2C4002, pa nova
-    /// dijagnostika znači da je CodeGen ipak obišao jedinice.
+    /// uz grešku iz ranije faze. Subroutine namerno nije u modelu, pa bi obilazak jedinica bacio izuzetak.
     /// </summary>
     [Fact]
     public void Generate_BagHasError_ShouldNotVisitUnits()
@@ -83,7 +82,6 @@ public class CodeGeneratorTests
         var program = Program();
         var sub = Sub("s", 3);
         _builder.DeclareUnit(program);
-        _builder.DeclareUnit(sub);
         _diagnostics.Error(DiagnosticCodes.SyntaxError, "ranija faza", L(1));
 
         // Act
@@ -243,162 +241,6 @@ public class CodeGeneratorTests
     }
 
     // ---------------------------------------------------------------------
-    // Jedinice koje CodeGen još ne podržava (F2C4002)
-    // ---------------------------------------------------------------------
-
-    public static TheoryData<string> ProcedureKinds => ["subroutine", "function"];
-
-    private static Procedure Procedure(string kind, int line) =>
-        kind == "subroutine" ? Sub("s", line) : Func("f", line);
-
-    /// <summary>
-    /// <code>
-    /// program p
-    /// end program p
-    /// subroutine s          ! ili: function f()
-    /// end subroutine s
-    /// </code>
-    /// Eksterna procedura je ispravan Fortran koji CodeGen još ne prevodi (#17).
-    /// </summary>
-    [Theory]
-    [MemberData(nameof(ProcedureKinds))]
-    public void Generate_ExternalProcedure_ShouldReportCodeGenUnsupportedNode(string kind)
-    {
-        // Arrange
-        var program = Program();
-        var procedure = Procedure(kind, 3);
-        _builder.DeclareUnit(program);
-        _builder.DeclareUnit(procedure);
-
-        // Act
-        Generate(program, procedure);
-
-        // Assert
-        var diagnostic = _diagnostics.ShouldHaveSingleItem();
-        diagnostic.Code.ShouldBe(DiagnosticCodes.CodeGenUnsupportedNode);
-        diagnostic.Severity.ShouldBe(Severity.Unsupported);
-        diagnostic.Span.ShouldBe(procedure.Span);
-    }
-
-    /// <summary>
-    /// <code>
-    /// program p
-    /// end program p
-    /// subroutine s          ! ili: function f()
-    /// end subroutine s
-    /// </code>
-    /// Bez procedure C++ ne bi bio potpun prevod, pa <c>Generate</c> vraća <c>null</c>
-    /// (odluka od 2026-12-02, tačka 3).
-    /// </summary>
-    [Theory]
-    [MemberData(nameof(ProcedureKinds))]
-    public void Generate_ExternalProcedure_ShouldReturnNull(string kind)
-    {
-        // Arrange
-        var program = Program();
-        var procedure = Procedure(kind, 3);
-        _builder.DeclareUnit(program);
-        _builder.DeclareUnit(procedure);
-
-        // Act
-        var cpp = Generate(program, procedure);
-
-        // Assert
-        cpp.ShouldBeNull();
-    }
-
-    /// <summary>
-    /// <code>
-    /// program p
-    /// contains
-    ///   subroutine s        ! ili: function f()
-    ///   end subroutine s
-    /// end program p
-    /// </code>
-    /// Interna procedura (CONTAINS u programu) je takođe ispravan Fortran koji CodeGen
-    /// još ne prevodi (#17), pa ne sme tiho da nestane iz izlaza.
-    /// </summary>
-    [Theory]
-    [MemberData(nameof(ProcedureKinds))]
-    public void Generate_ProgramWithInternalProcedure_ShouldReportCodeGenUnsupportedNode(string kind)
-    {
-        // Arrange
-        var inner = Procedure(kind, 3);
-        var program = new MainProgram("p", [], [], [inner], L(1));
-        var unit = _builder.DeclareUnit(program);
-        _builder.DeclareUnit(inner, host: unit);
-
-        // Act
-        var cpp = Generate(program);
-
-        // Assert
-        cpp.ShouldBeNull();
-        var diagnostic = _diagnostics.ShouldHaveSingleItem();
-        diagnostic.Code.ShouldBe(DiagnosticCodes.CodeGenUnsupportedNode);
-        diagnostic.Severity.ShouldBe(Severity.Unsupported);
-        diagnostic.Span.ShouldBe(inner.Span);
-    }
-
-    /// <summary>
-    /// <code>
-    /// program p
-    /// contains
-    ///   subroutine s
-    ///   end subroutine s
-    ///   function f()
-    ///   end function f
-    /// end program p
-    /// </code>
-    /// Jedan prolaz prijavljuje sve nepodržane čvorove (odluka od 2026-12-02, tačka 2).
-    /// </summary>
-    [Fact]
-    public void Generate_ProgramWithSeveralInternalProcedures_ShouldReportEach()
-    {
-        // Arrange
-        var sub = Sub("s", 3);
-        var func = Func("f", 5);
-        var program = new MainProgram("p", [], [], [sub, func], L(1));
-        var unit = _builder.DeclareUnit(program);
-        _builder.DeclareUnit(sub, host: unit);
-        _builder.DeclareUnit(func, host: unit);
-
-        // Act
-        Generate(program);
-
-        // Assert
-        _diagnostics.Select(d => d.Span).ShouldBe([sub.Span, func.Span]);
-    }
-
-    /// <summary>
-    /// <code>
-    /// subroutine a
-    /// end subroutine a
-    /// program p
-    /// end program p
-    /// subroutine b
-    /// end subroutine b
-    /// </code>
-    /// Prijavljuje se svaka nepodržana jedinica, ne samo prva.
-    /// </summary>
-    [Fact]
-    public void Generate_SeveralExternalProcedures_ShouldReportEach()
-    {
-        // Arrange
-        var first = Sub("a", 1);
-        var program = Program(line: 3);
-        var second = Sub("b", 5);
-        _builder.DeclareUnit(first);
-        _builder.DeclareUnit(program);
-        _builder.DeclareUnit(second);
-
-        // Act
-        Generate(first, program, second);
-
-        // Assert
-        _diagnostics.Select(d => d.Span).ShouldBe([first.Span, second.Span]);
-    }
-
-    // ---------------------------------------------------------------------
     // Uzorci iz kriterijuma prihvatanja #14 (snapshot)
     // ---------------------------------------------------------------------
 
@@ -534,6 +376,47 @@ public class CodeGeneratorTests
         cpp.ShouldContain("if (x > 10)");
         cpp.ShouldContain("else if (x > 3)");
         cpp.ShouldContain("if (x != 5)");
+        return Verify(cpp);
+    }
+
+    /// <summary>
+    /// <c>samples/free-form/04_do.f90</c> (AST u <see cref="Phase1Samples.Do"/>).
+    /// Negativan korak broji naniže, <c>CYCLE</c> je <c>continue</c>, a <c>EXIT</c> je <c>break</c>.
+    /// </summary>
+    [Fact]
+    public Task Generate_Sample04Do_ShouldMatchSnapshot()
+    {
+        // Arrange
+        var sample = Phase1Samples.Do();
+
+        // Act
+        var cpp = Generate(sample);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
+        cpp.ShouldContain("i >= 1");
+        cpp.ShouldContain("continue;");
+        cpp.ShouldContain("break;");
+        return Verify(cpp);
+    }
+
+    /// <summary>
+    /// <c>samples/free-form/05_do_while.f90</c> (AST u <see cref="Phase1Samples.DoWhile"/>).
+    /// </summary>
+    [Fact]
+    public Task Generate_Sample05DoWhile_ShouldMatchSnapshot()
+    {
+        // Arrange
+        var sample = Phase1Samples.DoWhile();
+
+        // Act
+        var cpp = Generate(sample);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
+        cpp.ShouldContain("while (n != 1)");
         return Verify(cpp);
     }
 

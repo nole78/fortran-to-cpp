@@ -134,6 +134,14 @@ public sealed partial class SemanticAnalyzer
         if (v is not null && v.Type.IsArray)
             return TypeOfArrayElement(nc, v, argTypes);
 
+        // f(...) unutar funkcije f bez RESULT: ime je promenljiva rezultata, a ne funkcija
+        if (v is { Kind: VariableKind.FunctionResult } && v.Name == nc.Name)
+        {
+            _model.SetKind(nc, NameOrCallKind.FunctionCall);
+            Mismatch($"'{v.Name}' is the result variable here; direct recursion needs a RESULT clause.", nc.Span);
+            return v.Type;
+        }
+
         // 2. Function from given file
         var fn = FindUnit(unit, nc.Name, UnitKind.Function);
         if (fn is not null)

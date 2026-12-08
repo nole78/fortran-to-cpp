@@ -12,7 +12,7 @@ namespace Fortran2Cpp.Tests.EndToEnd;
 /// <summary>
 /// Kriterijumi prihvatanja issue-a #14 (<c>01_hello</c>, <c>02_aritmetika</c>, <c>07_tipovi</c>,
 /// <c>15_pravougaonik</c>), #15 (<c>03_if</c>, <c>06_logika</c>, <c>13_veliko_malo</c>, <c>14_zbir</c>) i #16
-/// (<c>08_nizovi</c>):
+/// (<c>08_nizovi</c>) i #17 (<c>09</c>–<c>12</c>):
 /// uzorci prevedeni iz ručno napravljenog AST-a (<see cref="Phase1Samples"/>) prolaze kroz Verifier sa
 /// rezultatom <c>Match</c> za svaki ulaz: isti izlaz i isti izlazni kod kao gfortran.
 /// Uz to, granični slučajevi DO petlje iz #15 (<see cref="Phase1Samples.DoLoopCases"/>).

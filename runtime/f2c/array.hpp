@@ -30,6 +30,8 @@
 #include <cstdlib>
 #include <initializer_list>
 #include <iostream>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace f2c
@@ -57,7 +59,58 @@ namespace f2c
         {
             T value;
         };
+
+        template <std::size_t Rank>
+        std::size_t countElements(const std::array<Bounds, Rank>& bounds)
+        {
+            std::size_t count = 1;
+            for (const Bounds& b : bounds)
+                count *= static_cast<std::size_t>(b.length());
+            return count;
+        }
+
+        // U release build-u (-DNDEBUG) telo je prazno, pa provera ne košta ništa.
+        inline void checkIndex([[maybe_unused]] const Bounds& b, [[maybe_unused]] std::size_t dim,
+                               [[maybe_unused]] long index)
+        {
+        #ifndef NDEBUG
+            if (index < b.lower || index > b.upper)
+            {
+                // Prvo ispiši ono što je program već napisao, inače se izgubi pri abort-u.
+                std::cout.flush();
+                std::fprintf(stderr, "f2c: indeks %ld van granica [%ld:%ld] u dimenziji %zu\n",
+                             index, b.lower, b.upper, dim + 1);
+                std::abort();
+            }
+        #endif
+        }
+
+        // Pretvara Fortran indekse u redni broj elementa u memoriji.
+        //
+        // Po kolonama: prva dimenzija se menja najbrže. Korak (stride) dimenzije je
+        // koliko elemenata se preskoči kad se njen indeks poveća za 1:
+        //   dimenzija 1: korak 1
+        //   dimenzija 2: korak = dužina dimenzije 1
+        //   dimenzija 3: korak = dužina dim. 1 · dužina dim. 2 ...
+        //
+        // Primer, m(2, 3) i element m(2, 2):  (2-1)·1 + (2-1)·2 = 3
+        template <std::size_t Rank>
+        std::size_t position(const std::array<Bounds, Rank>& bounds, const std::array<long, Rank>& indices)
+        {
+            std::size_t pos = 0;
+            std::size_t stride = 1;
+            for (std::size_t dim = 0; dim < Rank; ++dim)
+            {
+                checkIndex(bounds[dim], dim, indices[dim]);
+                pos += static_cast<std::size_t>(indices[dim] - bounds[dim].lower) * stride;
+                stride *= static_cast<std::size_t>(bounds[dim].length());
+            }
+            return pos;
+        }
     }
+
+    template <typename T, int Rank>
+    class ArrayView;
 
     template <typename T, int Rank>
     class Array
@@ -78,7 +131,7 @@ namespace f2c
         // Početna vrednost je obavezna za nizove stringova, jer svaki element mora da zna
         // svoju dužinu; za brojeve je podrazumevano 0, a za LOGICAL false.
         explicit Array(const std::array<Bounds, Rank>& bounds, const T& initial = T())
-            : bounds_(bounds), elements_(countElements(bounds), detail::Cell<T>{initial})
+            : bounds_(bounds), elements_(detail::countElements(bounds), detail::Cell<T>{initial})
         {
         }
 
@@ -89,7 +142,7 @@ namespace f2c
         explicit Array(const std::array<Bounds, Rank>& bounds, std::initializer_list<T> values)
             : bounds_(bounds)
         {
-            checkValueCount(values.size(), countElements(bounds));
+            checkValueCount(values.size(), detail::countElements(bounds));
             elements_.reserve(values.size());
             for (const T& value : values)
                 elements_.push_back(detail::Cell<T>{value});
@@ -131,13 +184,9 @@ namespace f2c
         const T& element(std::size_t k) const { return elements_[k].value; }
 
     private:
-        static std::size_t countElements(const std::array<Bounds, Rank>& bounds)
-        {
-            std::size_t count = 1;
-            for (const Bounds& b : bounds)
-                count *= static_cast<std::size_t>(b.length());
-            return count;
-        }
+        // Pogled deli elemente niza (dummy argument).
+        template <typename, int>
+        friend class ArrayView;
 
         // gfortran niz sa pogrešnim brojem vrednosti ne kompajlira; ovde se to vidi tek pri pokretanju.
         static void checkValueCount([[maybe_unused]] std::size_t values, [[maybe_unused]] std::size_t elements)
@@ -152,46 +201,126 @@ namespace f2c
         #endif
         }
 
-        // Pretvara Fortran indekse u poziciju u elements_.
-        //
-        // Po kolonama: prva dimenzija se menja najbrže. Korak (stride) dimenzije je
-        // koliko elemenata se preskoči kad se njen indeks poveća za 1:
-        //   dimenzija 1: korak 1
-        //   dimenzija 2: korak = dužina dimenzije 1
-        //   dimenzija 3: korak = dužina dim. 1 · dužina dim. 2 ...
-        //
-        // Primer, m(2, 3) i element m(2, 2):  (2-1)·1 + (2-1)·2 = 3
         std::size_t position(const std::array<long, Rank>& indices) const
         {
-            std::size_t pos = 0;
-            std::size_t stride = 1;
-            for (int dim = 0; dim < Rank; ++dim)
-            {
-                checkIndex(dim, indices[dim]);
-                pos += static_cast<std::size_t>(indices[dim] - bounds_[dim].lower) * stride;
-                stride *= static_cast<std::size_t>(bounds_[dim].length());
-            }
-            return pos;
+            return detail::position(bounds_, indices);
         }
 
-        // U release build-u (-DNDEBUG) telo je prazno, pa provera ne košta ništa.
-        void checkIndex([[maybe_unused]] int dim, [[maybe_unused]] long index) const
+        std::array<Bounds, Rank> bounds_;          // granice svake dimenzije
+        std::vector<detail::Cell<T>> elements_;    // svi elementi, po kolonama
+    };
+
+    // f2c::ArrayView<T, Rank>: dummy argument koji je niz.
+    //
+    // Fortran dummy niz ima granice iz SVOJE deklaracije, a elemente stvarnog argumenta:
+    // za v(0:4) prosleđen u "integer :: a(5)" element a(1) je v(0). Pogled zato ne poseduje
+    // elemente, nego pamti gde su (upis kroz njega menja original) i svoje granice.
+    //
+    //   subroutine s(a, n)           →  void s(ArrayView<int, 1> a, const int& n)
+    //       integer :: a(n)          →  {
+    //                                       a.setBounds({Bounds(1, n)});
+    //
+    // INTENT(IN) je ArrayView<const int, 1>. Stvarni argument sme da ima više elemenata i drugi
+    // rang (pogled vidi prvih toliko, redom po kolonama), ali ne i manje: to se u debug
+    // build-u prijavljuje kao indeks van granica.
+    template <typename T, int Rank>
+    class ArrayView
+    {
+        static_assert(Rank >= 1, "niz mora imati bar jednu dimenziju");
+
+        using Element = std::remove_const_t<T>;
+        using Cell = std::conditional_t<std::is_const_v<T>, const detail::Cell<Element>, detail::Cell<Element>>;
+
+    public:
+        // Bez explicit: poziv s(v) sam pravi pogled na niz v.
+        template <int Other>
+            requires(!std::is_const_v<T>)
+        ArrayView(Array<Element, Other>& source)
+            : cells_(source.elements_.data()), available_(source.size()),
+              bounds_(initialBounds(source.bounds_, source.size()))
+        {
+        }
+
+        template <int Other>
+            requires std::is_const_v<T>
+        ArrayView(const Array<Element, Other>& source)
+            : cells_(source.elements_.data()), available_(source.size()),
+              bounds_(initialBounds(source.bounds_, source.size()))
+        {
+        }
+
+        // Od drugog pogleda, kad procedura prosleđuje svoj dummy niz dalje. Pogled na const
+        // elemente može da nastane od oba, a pogled koji menja samo od pogleda koji menja.
+        template <typename U, int Other>
+            requires(std::same_as<std::remove_const_t<U>, Element> && (std::is_const_v<T> || !std::is_const_v<U>))
+        ArrayView(const ArrayView<U, Other>& source)
+            : cells_(source.cells_), available_(source.size()),
+              bounds_(initialBounds(source.bounds_, source.size()))
+        {
+        }
+
+        // Granice iz deklaracije dummy argumenta.
+        void setBounds(const std::array<Bounds, Rank>& bounds)
+        {
+            checkFits(detail::countElements(bounds));
+            bounds_ = bounds;
+        }
+
+        // INTENT(IN) niz prosleđen parametru bez INTENT-a: gfortran prosleđuje iste elemente.
+        ArrayView<Element, Rank> asMutable() const
+        {
+            return ArrayView<Element, Rank>(const_cast<detail::Cell<Element>*>(cells_), size(), bounds_);
+        }
+
+        template <std::integral... Index>
+            requires(sizeof...(Index) == Rank)
+        T& operator()(Index... indices) const
+        {
+            return cells_[detail::position(bounds_, {static_cast<long>(indices)...})].value;
+        }
+
+        long lowerBound(int dimension) const { return bounds_[dimension - 1].lower; }
+        long upperBound(int dimension) const { return bounds_[dimension - 1].upper; }
+        std::size_t size() const { return detail::countElements(bounds_); }
+        T& element(std::size_t k) const { return cells_[k].value; }
+
+    private:
+        template <typename, int>
+        friend class ArrayView;
+
+        ArrayView(Cell* cells, std::size_t available, const std::array<Bounds, Rank>& bounds)
+            : cells_(cells), available_(available), bounds_(bounds)
+        {
+        }
+
+        // Pre setBounds: granice izvora, a za drugi rang svi elementi u prvoj dimenziji.
+        template <std::size_t Other>
+        static std::array<Bounds, Rank> initialBounds(const std::array<Bounds, Other>& source, std::size_t count)
+        {
+            return [&]<std::size_t... Dim>(std::index_sequence<Dim...>)
+            {
+                if constexpr (Other == Rank)
+                    return std::array<Bounds, Rank>{source[Dim]...};
+                else
+                    return std::array<Bounds, Rank>{Bounds(1, Dim == 0 ? static_cast<long>(count) : 1)...};
+            }(std::make_index_sequence<Rank>());
+        }
+
+        void checkFits([[maybe_unused]] std::size_t elements) const
         {
         #ifndef NDEBUG
-            const Bounds& b = bounds_[dim];
-            if (index < b.lower || index > b.upper)
+            if (elements > available_)
             {
-                // Prvo ispiši ono što je program već napisao, inače se izgubi pri abort-u.
                 std::cout.flush();
-                std::fprintf(stderr, "f2c: indeks %ld van granica [%ld:%ld] u dimenziji %d\n",
-                             index, b.lower, b.upper, dim + 1);
+                std::fprintf(stderr, "f2c: dummy niz od %zu elemenata za argument od %zu\n", elements, available_);
                 std::abort();
             }
         #endif
         }
 
-        std::array<Bounds, Rank> bounds_;          // granice svake dimenzije
-        std::vector<detail::Cell<T>> elements_;    // svi elementi, po kolonama
+        Cell* cells_;                      // elementi stvarnog argumenta
+        std::size_t available_;            // koliko ih argument ima
+        std::array<Bounds, Rank> bounds_;  // granice iz deklaracije
     };
 }
 

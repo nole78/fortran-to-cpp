@@ -257,4 +257,88 @@ public class AstBuilderUnitTests
         Assert.Equal(Severity.Warning, diagnostic.Severity);
         Assert.Equal(DiagnosticCodes.EndNameMismatch, diagnostic.Code);
     }
+
+    /// <summary>
+    /// <c>RECURSIVE SUBROUTINE s</c> i <c>RECURSIVE</c> pre ili posle tipa funkcije. AST je isti kao bez te
+    /// reči, a ime i <c>END</c> ime se ne pomeraju.
+    /// </summary>
+    [Theory]
+    [InlineData("recursive subroutine s(n)\nend subroutine s")]
+    [InlineData("RECURSIVE SUBROUTINE S(N)\nEND SUBROUTINE S")]
+    [InlineData("recursive function s(n) result(r)\nend function s")]
+    [InlineData("recursive integer function s(n) result(r)\nend function s")]
+    [InlineData("integer recursive function s(n) result(r)\nend function s")]
+    public void Build_RecursiveProcedure_ShouldBuildProcedureWithoutDiagnostics(string source)
+    {
+        // Arrange
+        var diagnostics = new DiagnosticBag();
+        var tree = (FortranParser.CompilationUnitContext)TestParser.Parse(source, diagnostics, p => p.compilationUnit());
+        var builder = new AstBuilder("test.f90", diagnostics);
+
+        // Act
+        var ast = builder.Build<CompilationUnit>(tree);
+
+        // Assert
+        Assert.Empty(diagnostics);
+        var procedure = Assert.IsAssignableFrom<Procedure>(Assert.Single(ast.Units));
+        Assert.Equal("s", procedure.Name);
+        Assert.Equal("n", Assert.Single(procedure.Params));
+    }
+
+    /// <summary>
+    /// Posle programa: eksterna <c>RECURSIVE SUBROUTINE</c> koja se završava golim <c>END</c> je potprogram,
+    /// a ne nov program bez zaglavlja.
+    /// </summary>
+    [Fact]
+    public void Build_RecursiveSubroutineEndingWithBareEnd_ShouldBeSubroutine()
+    {
+        // Arrange
+        var source = "program p\nend program p\nrecursive subroutine s\nend";
+        var diagnostics = new DiagnosticBag();
+        var tree = (FortranParser.CompilationUnitContext)TestParser.Parse(source, diagnostics, p => p.compilationUnit());
+
+        // Act
+        var ast = new AstBuilder("test.f90", diagnostics).Build<CompilationUnit>(tree);
+
+        // Assert
+        Assert.Empty(diagnostics);
+        Assert.Equal(2, ast.Units.Length);
+        Assert.IsType<Subroutine>(ast.Units[1]);
+    }
+
+    /// <summary><c>recursive</c> nije rezervisana reč: <c>integer :: recursive</c> je ispravan Fortran.</summary>
+    [Fact]
+    public void Build_VariableNamedRecursive_ShouldParse()
+    {
+        // Arrange
+        var source = "program p\ninteger :: recursive\nrecursive = 1\nend program p";
+        var diagnostics = new DiagnosticBag();
+        var tree = (FortranParser.CompilationUnitContext)TestParser.Parse(source, diagnostics, p => p.compilationUnit());
+
+        // Act
+        var ast = new AstBuilder("test.f90", diagnostics).Build<CompilationUnit>(tree);
+
+        // Assert
+        Assert.Empty(diagnostics);
+        Assert.Single(Assert.IsType<MainProgram>(Assert.Single(ast.Units)).Body);
+    }
+
+    /// <summary>Drugi prefiksi (<c>PURE</c>, <c>ELEMENTAL</c>) se ne prihvataju tiho.</summary>
+    [Theory]
+    [InlineData("pure function s(n) result(r)\nend function s")]
+    [InlineData("elemental subroutine s(n)\nend subroutine s")]
+    public void Build_UnknownProcedurePrefix_ShouldReportSyntaxError(string source)
+    {
+        // Arrange
+        var diagnostics = new DiagnosticBag();
+        var tree = (FortranParser.CompilationUnitContext)TestParser.Parse(source, diagnostics, p => p.compilationUnit());
+
+        // Act
+        new AstBuilder("test.f90", diagnostics).Build<CompilationUnit>(tree);
+
+        // Assert
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.SyntaxError, diagnostic.Code);
+        Assert.Equal(Severity.Error, diagnostic.Severity);
+    }
 }

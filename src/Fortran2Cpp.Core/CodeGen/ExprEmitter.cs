@@ -4,14 +4,15 @@ using Fortran2Cpp.Core.Semantics;
 
 namespace Fortran2Cpp.Core.CodeGen;
 
-public class ExprEmitter(
+public partial class ExprEmitter(
     DiagnosticBag diagnostics,
-    SemanticModel? model = null)
+    SemanticModel? model = null,
+    ProcedureScope? scope = null)
 {
     private const string Unsupported = "/* unsupported */";
 
     /// <summary>
-    /// Pretvara izraz u C++ izraz. Čvor koji emiter ne poznaje (npr. poziv funkcije, <c>RangeExpr</c>)
+    /// Pretvara izraz u C++ izraz. Čvor koji emiter ne poznaje (npr. <c>RangeExpr</c>)
     /// ne prekida emitovanje: u <c>DiagnosticBag</c> se upisuje <c>CodeGenUnsupportedNode</c> (F2C4002),
     /// a na njegovom mestu u rezultatu stoji <c>/* unsupported */</c>. Pozivalac mora da proveri bag
     /// pre nego što iskoristi rezultat. Isto važi za ceo niz kao operand (<c>v + 1</c>, <c>mod(v, 2)</c>):
@@ -117,6 +118,13 @@ public class ExprEmitter(
 
         if (model is not null && model.GetNameOrCallKind(expr) == NameOrCallKind.ArrayElement)
             return $"{expr.Name}({string.Join(", ", expr.Args.Select(Emit))})";
+
+        if (model is not null && model.GetNameOrCallKind(expr) == NameOrCallKind.FunctionCall)
+        {
+            var callee = model.GetSymbol(expr) as UnitSymbol
+                         ?? throw new InvalidOperationException($"Poziv funkcije '{expr.Name}' na {expr.Span} nema simbol.");
+            return EmitCall(callee, expr.Args);
+        }
 
         return UnsupportedExpr(expr);
     }

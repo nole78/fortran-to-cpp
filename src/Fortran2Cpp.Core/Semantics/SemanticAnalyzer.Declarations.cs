@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text;
 using Fortran2Cpp.Core.Ast;
 using Fortran2Cpp.Core.Diagnostics;
 
@@ -11,6 +12,12 @@ public sealed partial class SemanticAnalyzer
     {
         var symbol = _model.DeclareUnit(node, host);
         all.Add((node, symbol));
+        // Faza 1 podržava samo domaćina PROGRAM (ugovor #12). Unutrašnje procedure se ipak deklarišu,
+        // da pozivi ka njima ne bi dali još grešaka.
+        if (node is Procedure && !node.Contains.IsDefaultOrEmpty)
+            _diagnostic.Unsupported(DiagnosticCodes.UnsupportedStatement,
+                $"CONTAINS inside procedure '{node.Name}' is not supported in phase 1.", node.Contains[0].Span);
+
         foreach (var inner in node.Contains)
             DeclareRecursively(inner, symbol, all);
     }
@@ -78,7 +85,12 @@ public sealed partial class SemanticAnalyzer
         var type = new FortranType(
             MapBase(unit, decl.Type),
             BuildDims(dimSpecs, entity.Span),
-            CharLengthOf(decl.Type, entity));
+            CharLengthOf(unit, decl.Type, entity));
+
+        // len=* uzima dužinu od argumenta ili vrednosti, a lokalna promenljiva nema odakle
+        if (kind == VariableKind.Local && type.Base == BaseType.Character
+            && (entity.Length ?? decl.Type.Length) is { IsAssumed: true })
+            Mismatch($"'{entity.Name}' can't have len=*; only a dummy argument or a PARAMETER can.", entity.Span);
 
         object? constant = null;
         if (isParameter)
@@ -87,6 +99,15 @@ public sealed partial class SemanticAnalyzer
             if (constant is null)
                 _diagnostic.Error(DiagnosticCodes.NonConstantParameter,
                     $"Constant value '{entity.Name}' isn't a constant expression.", entity.Span);
+        }
+
+        // String konstanta ima tačno deklarisanu dužinu, a za len=* dužinu vrednosti (u bajtovima, kao gfortran)
+        if (type.Base == BaseType.Character && constant is string text)
+        {
+            if (type.CharLength is { } length)
+                constant = FitToLength(text, length);
+            else
+                type = type with { CharLength = Encoding.UTF8.GetByteCount(text) };
         }
 
         var symbol = _model.DeclareVariable(unit, entity.Name, type, kind, intent,
@@ -169,15 +190,36 @@ public sealed partial class SemanticAnalyzer
         return one;
     }
 
-    private static long? CharLengthOf(TypeSpec t, EntityDecl? e)
+    // null je len=* (i svaka dužina koja je već prijavljena kao greška)
+    private long? CharLengthOf(UnitSymbol unit, TypeSpec t, EntityDecl? e)
     {
         if (t.Base != BaseType.Character) return null;
         //The string length can be defined in two ways, so we need to check both
         var len = e?.Length ?? t.Length;
         if (len is null) return 1;
-        //Nije podržano
         if (len.IsAssumed) return null;
-        return (len.Value as IntLiteral)?.Value;
+
+        switch (TryEvalConstant(unit, len.Value!))
+        {
+            // Negativna dužina je u Fortranu 0
+            case long value:
+                return Math.Max(value, 0);
+            case null:
+                _diagnostic.Unsupported(DiagnosticCodes.UnsupportedKind,
+                    "Character length must be a constant expression in phase 1", len.Span);
+                return null;
+            default:
+                Mismatch("Character length must be an integer.", len.Span);
+                return null;
+        }
+    }
+
+    // Odseca ili dopunjava razmacima, kao dodela stringu
+    private static string FitToLength(string text, long length)
+    {
+        while (Encoding.UTF8.GetByteCount(text) > length)
+            text = text[..^1];
+        return text + new string(' ', (int)(length - Encoding.UTF8.GetByteCount(text)));
     }
 
     private object? TryEvalConstant(UnitSymbol unit, Expr e)
@@ -189,6 +231,11 @@ public sealed partial class SemanticAnalyzer
                 return double.TryParse(r.Text.Replace('d', 'e').Replace('D', 'e'),
                     NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : null;
             case LogicalLiteral l: return l.Value;
+            case StringLiteral s: return s.Value;
+            case BinaryExpr { Op: BinaryOp.Concat } c:
+                return TryEvalConstant(unit, c.Left) is string left && TryEvalConstant(unit, c.Right) is string right
+                    ? left + right
+                    : null;
             case ParenExpr p: return TryEvalConstant(unit, p.Inner);
             case NameExpr n:
                 return ResolveVariable(unit, n.Name) is { Kind: VariableKind.NamedConstant } v ? v.ConstantValue : null;

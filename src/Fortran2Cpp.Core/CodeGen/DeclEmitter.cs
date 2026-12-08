@@ -54,6 +54,16 @@ public class DeclEmitter(
     }
 
     /// <summary>
+    /// Dummy niz nema deklaraciju (pogled je u potpisu), nego dobija granice iz svoje deklaracije:
+    /// <c>a.setBounds({Bounds(1, n)});</c>.
+    /// </summary>
+    public void EmitDummyBounds(VariableSymbol dummy) =>
+        writer.WriteLine($"{dummy.Name}.setBounds({{{EmitBounds(dummy)}}});");
+
+    private string EmitBounds(VariableSymbol decl) => string.Join(", ",
+        decl.Type.Dims.Select(dim => $"Bounds({exprEmitter.Emit(dim.Lower)}, {exprEmitter.Emit(dim.Upper)})"));
+
+    /// <summary>
     /// Piše niz (odluke.md, „Nizovi u CodeGen-u” #1). Kad su sve donje granice 1, nema inicijalizatora i
     /// elementi nisu stringovi, ide kratak oblik <c>Array&lt;int, 2&gt; m(2, 3);</c>. Inače idu <c>Bounds</c> za
     /// sve dimenzije i, po potrebi, početna vrednost elemenata:
@@ -91,7 +101,7 @@ public class DeclEmitter(
             return;
         }
 
-        var type = TypeMapper.ToCppType(decl.Type);
+        var type = Storage(decl) + TypeMapper.ToCppType(decl.Type);
         var isString = decl.Type.Base == BaseType.Character;
 
         if (!isString && decl.Initializer is null && decl.Type.Dims.All(dim => IsOne(dim.Lower)))
@@ -101,9 +111,7 @@ public class DeclEmitter(
             return;
         }
 
-        var bounds = decl.Type.Dims
-            .Select(dim => $"Bounds({exprEmitter.Emit(dim.Lower)}, {exprEmitter.Emit(dim.Upper)})");
-        var line = new StringBuilder($"{type} {decl.Name}({{{string.Join(", ", bounds)}}}");
+        var line = new StringBuilder($"{type} {decl.Name}({{{EmitBounds(decl)}}}");
 
         // Svaki string element mora da zna svoju dužinu, pa niz stringova uvek dobija početnu vrednost.
         // Brojeve i logičke elemente bez inicijalizatora Array sam postavlja na 0 i false.
@@ -156,7 +164,7 @@ public class DeclEmitter(
     /// <exception cref="NotSupportedException">Isto kao <see cref="GetStringInitializer"/>.</exception>
     private void EmitString(VariableSymbol decl)
     {
-        var line = new StringBuilder();
+        var line = new StringBuilder(Storage(decl));
         if(decl.Kind == VariableKind.NamedConstant)
             line.Append("const ");
         
@@ -168,14 +176,15 @@ public class DeclEmitter(
 
     /// <summary>
     /// Piše skalar brojevnog ili logičkog tipa kao <c>T ime = vrednost;</c>, a konstantu kao
-    /// <c>constexpr T ime = vrednost;</c>.
+    /// <c>constexpr T ime = vrednost;</c>. Konstanta koja zavisi od host konstante je <c>const</c>, jer je
+    /// host konstanta u internoj proceduri parametar, a ne konstantan izraz.
     /// </summary>
     /// <exception cref="NotSupportedException">Isto kao <see cref="GetBasicInitializer"/>.</exception>
     private void EmitBasic(VariableSymbol decl)
     {
-        var line = new StringBuilder();
+        var line = new StringBuilder(Storage(decl));
         if (decl.Kind == VariableKind.NamedConstant)
-            line.Append("constexpr ");
+            line.Append(IsCompileTime(decl) ? "constexpr " : "const ");
         
         var type = TypeMapper.ToCppType(decl.Type);
         line.Append(
@@ -183,6 +192,15 @@ public class DeclEmitter(
         
         writer.WriteLine(line.ToString());
     }
+
+    // Lokalna promenljiva sa SAVE semantikom čuva vrednost između poziva
+    private static string Storage(VariableSymbol decl) => decl.IsSaved ? "static " : "";
+
+    // Da li se vrednost konstante zna pri prevođenju C++-a: koristi samo konstante iste jedinice
+    private bool IsCompileTime(VariableSymbol constant) =>
+        constant.Initializer is null || AstWalker.SubExpressions(constant.Initializer).All(expr =>
+            model.GetSymbol(expr) is not VariableSymbol used
+            || (used.Owner == constant.Owner && used.Kind == VariableKind.NamedConstant && IsCompileTime(used)));
 
     /// <summary>
     /// Vraća desnu stranu deklaracije skalara, ili početnu vrednost elemenata niza. Bez inicijalizatora je to nula tog tipa

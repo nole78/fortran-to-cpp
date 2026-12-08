@@ -19,6 +19,14 @@ public static class TypeMapper
             MapBaseType(type.Base);
     }
 
+    /// <summary>
+    /// Tip dummy argumenta koji je niz: <c>ArrayView&lt;T, Rank&gt;</c>, a za <c>INTENT(IN)</c>
+    /// <c>ArrayView&lt;const T, Rank&gt;</c>.
+    /// </summary>
+    /// <exception cref="NotSupportedException">Isto kao <see cref="MapBaseType"/>, za tip elementa.</exception>
+    public static string ToCppViewType(FortranType type, bool isConst) =>
+        $"ArrayView<{(isConst ? "const " : "")}{MapBaseType(type.Base)}, {type.Rank}>";
+
     /// <summary>Mapira niz na <c>Array&lt;T, Rank&gt;</c>.</summary>
     /// <exception cref="NotSupportedException">Isto kao <see cref="MapBaseType"/>, za tip elementa.</exception>
     private static string MapArray(FortranType type)

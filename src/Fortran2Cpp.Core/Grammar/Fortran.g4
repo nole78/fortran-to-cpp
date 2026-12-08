@@ -4,10 +4,12 @@ options { caseInsensitive = true; }
 
 compilationUnit : EOL* programUnit+ EOF ;
 
+// mainProgram je poslednji: bez toga bi "recursive subroutine s ... end" mogao da bude program bez
+// zaglavlja čija je prva naredba nepodržana
 programUnit 
-    : mainProgram 
-    | subroutineDef
+    : subroutineDef
     | functionDef
+    | mainProgram 
     ;
 
 //Program
@@ -19,16 +21,19 @@ endProgram : (END_PROGRAM | END) ID? eos ;
 containsPart : CONTAINS eos (subroutineDef | functionDef)* ;
 
 subroutineDef
-    : SUBROUTINE ID ('(' paramList? ')')? eos
-      specPart execPart
+    : procPrefix? SUBROUTINE ID ('(' paramList? ')')? eos
+      specPart execPart containsPart?
       (END_SUBROUTINE | END) ID? eos
     ;
 
 functionDef
-    : typeSpec? FUNCTION ID '(' paramList? ')' resultClause? eos
-      specPart execPart
+    : (procPrefix typeSpec? | typeSpec procPrefix?)? FUNCTION ID '(' paramList? ')' resultClause? eos
+      specPart execPart containsPart?
       (END_FUNCTION | END) ID? eos
     ;
+
+// "recursive"; AstBuilder proverava reč, pa ona ne mora da bude rezervisana
+procPrefix : ID ;
 
 paramList : ID (',' ID)* ;
 

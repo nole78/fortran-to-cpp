@@ -1,0 +1,43 @@
+﻿#include "f2c/runtime.hpp"
+
+using namespace f2c;
+
+int faktorijel(const int& n, int& pozivi);
+void odbrojavanje(const int& n);
+
+int faktorijel(const int& n, int& pozivi)
+{
+	int f = 0;
+
+	pozivi = pozivi + 1;
+	if (n <= 1)
+	{
+		f = 1;
+	}
+	else
+	{
+		f = n * faktorijel(n - 1, pozivi);
+	}
+	return f;
+}
+
+void odbrojavanje(const int& n)
+{
+	if (n == 0)
+	{
+		return;
+	}
+	Print() << "ulaz" << n;
+	odbrojavanje(n - 1);
+	Print() << "izlaz" << n;
+}
+
+int main()
+{
+	int pozivi = 0;
+
+	pozivi = 0;
+	Print() << "faktorijel(5) =" << faktorijel(5, pozivi);
+	Print() << "poziva:" << pozivi;
+	odbrojavanje(3);
+}

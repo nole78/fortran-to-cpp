@@ -122,6 +122,15 @@ namespace f2c
             return *this;
         }
 
+        // Dummy niz: koliko ima elemenata po svojoj deklaraciji.
+        template <typename T, int Rank>
+        Print& operator<<(const ArrayView<T, Rank>& array)
+        {
+            for (std::size_t k = 0; k < array.size(); ++k)
+                *this << array.element(k);
+            return *this;
+        }
+
     private:
         // gfortran stavlja razmak ispred svake stavke, OSIM između dva stringa:
         //   print *, 'a', 'b', 1, 'c'   →   " ab 1 c"
@@ -219,6 +228,15 @@ namespace f2c
         // read *, a: čita sve elemente redom iz memorije (po kolonama).
         template <typename T, int Rank>
         Read& operator>>(Array<T, Rank>& array)
+        {
+            for (std::size_t k = 0; k < array.size(); ++k)
+                *this >> array.element(k);
+            return *this;
+        }
+
+        // Isto za dummy niz; po vrednosti, jer pogled samo pokazuje na elemente.
+        template <typename T, int Rank>
+        Read& operator>>(ArrayView<T, Rank> array)
         {
             for (std::size_t k = 0; k < array.size(); ++k)
                 *this >> array.element(k);

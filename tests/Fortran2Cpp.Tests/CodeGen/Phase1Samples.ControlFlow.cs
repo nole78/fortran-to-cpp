@@ -11,8 +11,8 @@ internal sealed record ProgramCase(string Name, string Source, SampleAst Ast);
 
 /// <summary>
 /// Uzorci iz kriterijuma prihvatanja issue-a #15 (kontrola toka) i mali programi za granične slučajeve
-/// <c>DO</c> petlje. <c>04_do</c> i <c>05_do_while</c> nisu ovde: koriste <c>mod</c>, a odluka o njemu
-/// još nije doneta (#15), pa se ne zna kakav AST i model treba da dobiju.
+/// <c>DO</c> petlje. <c>04_do</c> i <c>05_do_while</c> koriste <c>mod</c>, koji analizator označava kao
+/// <see cref="NameOrCallKind.IntrinsicCall"/>, bez simbola (odluka „Intrinsici” #1).
 /// </summary>
 internal static partial class Phase1Samples
 {
@@ -170,6 +170,96 @@ internal static partial class Phase1Samples
                 b.Read(8, b.Ref(x)),
                 b.Assign(9, b.Ref(s), b.Bin(BinaryOp.Add, b.Ref(s), b.Ref(x), Int))),
             b.Print(11, b.Str("zbir ="), b.Ref(s)),
+        ]);
+    }
+
+    /// <summary>
+    /// <code>
+    /// program petlje
+    ///     implicit none
+    ///     integer :: i, s
+    ///     s = 0
+    ///     do i = 1, 10
+    ///         s = s + i
+    ///     end do
+    ///     print *, 'suma 1..10 =', s
+    ///
+    ///     do i = 10, 1, -3
+    ///         print *, i
+    ///     end do
+    ///
+    ///     do i = 1, 100
+    ///         if (mod(i, 2) == 0) cycle
+    ///         if (i > 7) exit
+    ///         print *, 'neparan', i
+    ///     end do
+    ///     print *, 'i posle petlje =', i
+    /// end program petlje
+    /// </code>
+    /// </summary>
+    public static SampleAst Do()
+    {
+        var b = new SampleBuilder("04_do.f90", "petlje");
+        var i = b.Local("i", Int, 3);
+        var s = b.Local("s", Int, 3);
+
+        return b.Build("04_do",
+        [
+            b.Assign(4, b.Ref(s), b.Int(0)),
+            b.Do(5, i, b.Int(1), b.Int(10), null,
+                b.Assign(6, b.Ref(s), b.Bin(BinaryOp.Add, b.Ref(s), b.Ref(i), Int))),
+            b.Print(8, b.Str("suma 1..10 ="), b.Ref(s)),
+            b.Do(10, i, b.Int(10), b.Int(1), b.Negative(3),
+                b.Print(11, b.Ref(i))),
+            b.Do(14, i, b.Int(1), b.Int(100), null,
+                b.If(15, b.Bin(BinaryOp.Eq, b.Intrinsic("mod", Int, b.Ref(i), b.Int(2)), b.Int(0), Bool),
+                    b.Cycle(15)),
+                b.If(16, b.Bin(BinaryOp.Gt, b.Ref(i), b.Int(7), Bool),
+                    b.Exit(16)),
+                b.Print(17, b.Str("neparan"), b.Ref(i))),
+            b.Print(19, b.Str("i posle petlje ="), b.Ref(i)),
+        ]);
+    }
+
+    /// <summary>
+    /// <code>
+    /// program test_while
+    ///     implicit none
+    ///     integer :: n, steps
+    ///     n = 27
+    ///     steps = 0
+    ///     do while (n /= 1)
+    ///         if (mod(n, 2) == 0) then
+    ///             n = n / 2
+    ///         else
+    ///             n = 3 * n + 1
+    ///         end if
+    ///         steps = steps + 1
+    ///     end do
+    ///     print *, 'koraka:', steps
+    /// end program test_while
+    /// </code>
+    /// </summary>
+    public static SampleAst DoWhile()
+    {
+        var b = new SampleBuilder("05_do_while.f90", "test_while");
+        var n = b.Local("n", Int, 3);
+        var steps = b.Local("steps", Int, 3);
+
+        return b.Build("05_do_while",
+        [
+            b.Assign(4, b.Ref(n), b.Int(27)),
+            b.Assign(5, b.Ref(steps), b.Int(0)),
+            b.DoWhile(6, b.Bin(BinaryOp.Ne, b.Ref(n), b.Int(1), Bool),
+                b.IfElse(7,
+                    [
+                        b.Branch(7, b.Bin(BinaryOp.Eq, b.Intrinsic("mod", Int, b.Ref(n), b.Int(2)), b.Int(0), Bool),
+                            b.Assign(8, b.Ref(n), b.Bin(BinaryOp.Div, b.Ref(n), b.Int(2), Int))),
+                    ],
+                    b.Assign(10, b.Ref(n),
+                        b.Bin(BinaryOp.Add, b.Bin(BinaryOp.Mul, b.Int(3), b.Ref(n), Int), b.Int(1), Int))),
+                b.Assign(12, b.Ref(steps), b.Bin(BinaryOp.Add, b.Ref(steps), b.Int(1), Int))),
+            b.Print(14, b.Str("koraka:"), b.Ref(steps)),
         ]);
     }
 
@@ -594,5 +684,13 @@ internal static partial class Phase1Samples
         public Stmt Exit(int line) => new ExitStmt(null, L(line));
 
         public Stmt Cycle(int line) => new CycleStmt(null, L(line));
+
+        /// <summary>Poziv intrinsika: <see cref="NameOrCallKind.IntrinsicCall"/>, bez simbola (odluka „Intrinsici” #1).</summary>
+        public Expr Intrinsic(string name, FortranType type, params Expr[] args)
+        {
+            var call = Typed(new NameOrCall(name, [.. args], L(_line)), type);
+            _model.SetKind(call, NameOrCallKind.IntrinsicCall);
+            return call;
+        }
     }
 }
