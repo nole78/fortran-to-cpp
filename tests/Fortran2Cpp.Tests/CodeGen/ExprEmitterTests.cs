@@ -25,6 +25,19 @@ public class ExprEmitterTests
     private static Expr Bin(BinaryOp op, Expr left, Expr right) => new BinaryExpr(op, left, right, L(1));
     private static Expr Un(UnaryOp op, Expr operand) => new UnaryExpr(op, operand, L(1));
     private static Expr Paren(Expr inner) => new ParenExpr(inner, L(1));
+    private static FortranType Scalar(BaseType type) => new(type, []);
+
+    /// <summary>
+    /// Emiter sa modelom u kome zadati izrazi imaju zadate tipove. <c>**</c> bira <c>ipow</c> ili <c>rpow</c>
+    /// po tipovima operanada iz modela (ugovor #6), pa im testovi za <c>**</c> moraju dati tip.
+    /// </summary>
+    private ExprEmitter EmitterWithTypes(params (Expr Expr, FortranType Type)[] types)
+    {
+        var builder = new SemanticModelBuilder();
+        foreach (var (expr, type) in types)
+            builder.SetType(expr, type);
+        return new ExprEmitter(_diagnostics, builder.Build());
+    }
 
     // ---------------------------------------------------------------------
     // Literali i imena
@@ -202,10 +215,13 @@ public class ExprEmitterTests
     public void Emit_Pow_ShouldBeIpowCall()
     {
         // Arrange
-        var expr = Bin(BinaryOp.Pow, Name("a"), Int(2));
+        var a = Name("a");
+        var two = Int(2);
+        var expr = Bin(BinaryOp.Pow, a, two);
+        var emitter = EmitterWithTypes((a, FortranType.Integer), (two, FortranType.Integer));
 
         // Act
-        var cpp = _emitter.Emit(expr);
+        var cpp = emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("ipow(a, 2)");
@@ -218,13 +234,146 @@ public class ExprEmitterTests
     public void Emit_NestedPow_ShouldNestIpowCalls()
     {
         // Arrange
-        var expr = Bin(BinaryOp.Pow, Int(2), Bin(BinaryOp.Pow, Int(3), Int(2)));
+        var two = Int(2);
+        var three = Int(3);
+        var innerTwo = Int(2);
+        var inner = Bin(BinaryOp.Pow, three, innerTwo);
+        var expr = Bin(BinaryOp.Pow, two, inner);
+        var emitter = EmitterWithTypes(
+            (two, FortranType.Integer), (three, FortranType.Integer),
+            (innerTwo, FortranType.Integer), (inner, FortranType.Integer));
 
         // Act
-        var cpp = _emitter.Emit(expr);
+        var cpp = emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("ipow(2, ipow(3, 2))");
+    }
+
+    // ---------------------------------------------------------------------
+    // ** : ipow za ceo eksponent, rpow za realan (odluke o runtime-u #10)
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// <code>x ** n</code>  (n INTEGER; x INTEGER, REAL ili DOUBLE PRECISION)
+    /// </summary>
+    [Theory]
+    [InlineData(BaseType.Integer)]
+    [InlineData(BaseType.Real)]
+    [InlineData(BaseType.DoublePrecision)]
+    public void Emit_PowWithIntegerExponent_ShouldBeIpowCallWithoutCast(BaseType baseType)
+    {
+        // Arrange
+        var x = Name("x");
+        var n = Name("n");
+        var expr = Bin(BinaryOp.Pow, x, n);
+        var emitter = EmitterWithTypes((x, Scalar(baseType)), (n, FortranType.Integer));
+
+        // Act
+        var cpp = emitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("ipow(x, n)");
+    }
+
+    /// <summary>
+    /// <code>x ** y</code>  (oba REAL ili oba DOUBLE PRECISION)
+    /// </summary>
+    [Theory]
+    [InlineData(BaseType.Real)]
+    [InlineData(BaseType.DoublePrecision)]
+    public void Emit_PowWithRealExponentOfSameType_ShouldBeRpowCallWithoutCast(BaseType type)
+    {
+        // Arrange
+        var x = Name("x");
+        var y = Name("y");
+        var expr = Bin(BinaryOp.Pow, x, y);
+        var emitter = EmitterWithTypes((x, Scalar(type)), (y, Scalar(type)));
+
+        // Act
+        var cpp = emitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("rpow(x, y)");
+    }
+
+    /// <summary>
+    /// <code>x ** y</code>  (y realan, x drugog tipa): operand se pretvara u promovisani tip, kao u Fortranu
+    /// (ugovor #11), jer <c>rpow</c> traži isti tip oba argumenta.
+    /// </summary>
+    [Theory]
+    [InlineData(BaseType.Integer, BaseType.Real, "rpow(static_cast<float>(x), y)")]
+    [InlineData(BaseType.Integer, BaseType.DoublePrecision, "rpow(static_cast<double>(x), y)")]
+    [InlineData(BaseType.Real, BaseType.DoublePrecision, "rpow(static_cast<double>(x), y)")]
+    [InlineData(BaseType.DoublePrecision, BaseType.Real, "rpow(x, static_cast<double>(y))")]
+    public void Emit_PowWithRealExponentOfOtherType_ShouldCastToPromotedType(
+        BaseType baseType, BaseType exponentType, string expected)
+    {
+        // Arrange
+        var x = Name("x");
+        var y = Name("y");
+        var expr = Bin(BinaryOp.Pow, x, y);
+        var emitter = EmitterWithTypes((x, Scalar(baseType)), (y, Scalar(exponentType)));
+
+        // Act
+        var cpp = emitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe(expected);
+    }
+
+    /// <summary>
+    /// <code>2.0 ** 0.5</code>  (bio je ipow(2.0f, 0.5f), što daje 1.0 umesto 1.41421354)
+    /// </summary>
+    [Fact]
+    public void Emit_PowOfRealLiterals_ShouldBeRpowCall()
+    {
+        // Arrange
+        var two = new RealLiteral("2.0", false, L(1));
+        var half = new RealLiteral("0.5", false, L(1));
+        var expr = Bin(BinaryOp.Pow, two, half);
+        var emitter = EmitterWithTypes((two, FortranType.Real), (half, FortranType.Real));
+
+        // Act
+        var cpp = emitter.Emit(expr);
+
+        // Assert
+        cpp.ShouldBe("rpow(2.0f, 0.5f)");
+    }
+
+    /// <summary>
+    /// <code>a ** 2</code>  (emiter bez SemanticModel-a): bez tipa eksponenta ne zna se ipow ili rpow,
+    /// a pogađanje bi tiho dalo pogrešan rezultat, pa je to greška u alatu.
+    /// </summary>
+    [Fact]
+    public void Emit_PowWithoutModel_ShouldThrowInvalidOperation()
+    {
+        // Arrange
+        var expr = Bin(BinaryOp.Pow, Name("a"), Int(2));
+
+        // Act
+        var act = () => _emitter.Emit(expr);
+
+        // Assert
+        act.ShouldThrow<InvalidOperationException>();
+    }
+
+    /// <summary>
+    /// <code>a ** n</code>  (model nema tip za n; ugovor #6)
+    /// </summary>
+    [Fact]
+    public void Emit_PowWithUntypedExponent_ShouldThrowInvalidOperation()
+    {
+        // Arrange
+        var a = Name("a");
+        var expr = Bin(BinaryOp.Pow, a, Name("n"));
+        var emitter = EmitterWithTypes((a, FortranType.Real));
+
+        // Act
+        var act = () => emitter.Emit(expr);
+
+        // Assert
+        act.ShouldThrow<InvalidOperationException>();
     }
 
     // ---------------------------------------------------------------------
@@ -390,10 +539,13 @@ public class ExprEmitterTests
     public void Emit_UnaryOfPow_ShouldNotWrapIpowCall()
     {
         // Arrange
-        var expr = Un(UnaryOp.Minus, Bin(BinaryOp.Pow, Name("a"), Int(2)));
+        var a = Name("a");
+        var two = Int(2);
+        var expr = Un(UnaryOp.Minus, Bin(BinaryOp.Pow, a, two));
+        var emitter = EmitterWithTypes((a, FortranType.Integer), (two, FortranType.Integer));
 
         // Act
-        var cpp = _emitter.Emit(expr);
+        var cpp = emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("-ipow(a, 2)");
@@ -406,10 +558,13 @@ public class ExprEmitterTests
     public void Emit_PowAsBinaryOperand_ShouldNotWrapIpowCall()
     {
         // Arrange
-        var expr = Bin(BinaryOp.Add, Name("a"), Bin(BinaryOp.Pow, Name("b"), Int(2)));
+        var b = Name("b");
+        var two = Int(2);
+        var expr = Bin(BinaryOp.Add, Name("a"), Bin(BinaryOp.Pow, b, two));
+        var emitter = EmitterWithTypes((b, FortranType.Integer), (two, FortranType.Integer));
 
         // Act
-        var cpp = _emitter.Emit(expr);
+        var cpp = emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("a + ipow(b, 2)");
@@ -454,10 +609,13 @@ public class ExprEmitterTests
     public void Emit_PowWithParenBase_ShouldKeepSourceParentheses()
     {
         // Arrange
-        var expr = Bin(BinaryOp.Pow, Paren(Bin(BinaryOp.Add, Name("a"), Name("b"))), Int(2));
+        var sum = Paren(Bin(BinaryOp.Add, Name("a"), Name("b")));
+        var two = Int(2);
+        var expr = Bin(BinaryOp.Pow, sum, two);
+        var emitter = EmitterWithTypes((sum, FortranType.Integer), (two, FortranType.Integer));
 
         // Act
-        var cpp = _emitter.Emit(expr);
+        var cpp = emitter.Emit(expr);
 
         // Assert
         cpp.ShouldBe("ipow((a + b), 2)");
