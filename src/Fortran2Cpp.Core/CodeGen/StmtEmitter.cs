@@ -63,6 +63,13 @@ public class StmtEmitter(
     private void Emit(Assignment stmt)
     {
         var targetType = model.GetType(stmt.Target);
+        // v = w bi u C++-u kopirao i granice od w (odluke.md, „Nizovi u CodeGen-u” #3)
+        if (targetType.IsArray)
+        {
+            diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
+                "Dodela celom nizu nije podržana u CodeGen-u", stmt.Span);
+            return;
+        }
         var value = EmitConverted(stmt.Value, targetType, stmt.Span);
         writer.WriteLine($"{exprEmitter.Emit(stmt.Target)} = {value};");
     }

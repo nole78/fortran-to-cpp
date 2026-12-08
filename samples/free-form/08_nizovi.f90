@@ -9,7 +9,6 @@ program nizovi
         v(i) = i * i
     end do
     print *, v
-    print *, v(2:4)
     a(0) = 1.0d0
     a(1) = 2.0d0
     a(2) = a(0) + a(1)

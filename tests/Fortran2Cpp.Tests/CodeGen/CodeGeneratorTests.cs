@@ -601,4 +601,33 @@ public class CodeGeneratorTests
         cpp.ShouldContain("s = s + x;");
         return Verify(cpp);
     }
+
+    // ---------------------------------------------------------------------
+    // Uzorak iz kriterijuma prihvatanja issue-a #16 (nizovi)
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// <c>samples/free-form/08_nizovi.f90</c> (AST u <see cref="Phase1Samples.Nizovi"/>).
+    /// Donja granica 1 daje kratak oblik, a <c>a(0:2)</c> <c>Bounds</c>; ceo niz ide direktno u Print.
+    /// </summary>
+    [Fact]
+    public Task Generate_Sample08Nizovi_ShouldMatchSnapshot()
+    {
+        // Arrange
+        var sample = Phase1Samples.Nizovi();
+
+        // Act
+        var cpp = Generate(sample);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
+        cpp.ShouldContain("Array<int, 1> v(5);");
+        cpp.ShouldContain("Array<double, 1> a({Bounds(0, 2)});");
+        cpp.ShouldContain("Array<double, 2> m(2, 3);");
+        cpp.ShouldContain("v(i) = i * i;");
+        cpp.ShouldContain("Print() << v;");
+        cpp.ShouldContain("m(i, j) = static_cast<double>(i + (10 * j));");
+        return Verify(cpp);
+    }
 }

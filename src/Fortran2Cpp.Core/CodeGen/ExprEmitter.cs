@@ -11,10 +11,11 @@ public class ExprEmitter(
     private const string Unsupported = "/* unsupported */";
 
     /// <summary>
-    /// Pretvara izraz u C++ izraz. Čvor koji emiter ne poznaje (npr. <c>NameOrCall</c>, <c>RangeExpr</c>)
+    /// Pretvara izraz u C++ izraz. Čvor koji emiter ne poznaje (npr. poziv funkcije, <c>RangeExpr</c>)
     /// ne prekida emitovanje: u <c>DiagnosticBag</c> se upisuje <c>CodeGenUnsupportedNode</c> (F2C4002),
     /// a na njegovom mestu u rezultatu stoji <c>/* unsupported */</c>. Pozivalac mora da proveri bag
-    /// pre nego što iskoristi rezultat.
+    /// pre nego što iskoristi rezultat. Isto važi za ceo niz kao operand (<c>v + 1</c>, <c>mod(v, 2)</c>):
+    /// operacije nad celim nizom nisu podržane (odluke.md, „Nizovi u CodeGen-u” #3).
     /// </summary>
     /// <exception cref="NotSupportedException">
     /// Ako je operator u <c>BinaryExpr</c> ili <c>UnaryExpr</c> vrednost enuma koju emiter ne poznaje
@@ -49,10 +50,49 @@ public class ExprEmitter(
     {
         return expr.Op switch
         {
-            BinaryOp.Concat => "concat(" + Emit(expr.Left) + ", " + Emit(expr.Right) + ")",
-            BinaryOp.Pow => "ipow(" + Emit(expr.Left) + ", " + Emit(expr.Right) + ")",
+            BinaryOp.Concat => "concat(" + EmitOperand(expr.Left) + ", " + EmitOperand(expr.Right) + ")",
+            BinaryOp.Pow => EmitPow(expr),
             _ => EmitInnerExpr(expr.Left) + MapBinaryOp(expr.Op) + EmitInnerExpr(expr.Right)
         };
+    }
+
+    /// <summary>
+    /// <c>**</c> po odluci o runtime-u #10. Ceo eksponent ide u <c>ipow</c> (kvadriranje i množenje),
+    /// a osnova ostaje svog tipa, jer je to i tip rezultata (<c>x ** 2</c> je REAL, <c>2 ** 2</c> INTEGER).
+    /// Realan eksponent ide u <c>rpow</c> (<c>std::pow</c>). <c>rpow</c> traži isti tip oba argumenta, pa se
+    /// operand koji nije promovisanog tipa obuhvata sa <c>static_cast</c>, kao u Fortranu
+    /// (<c>i ** 0.5</c> → <c>rpow(static_cast&lt;float&gt;(i), 0.5f)</c>; ugovor #11).
+    /// Tipovi operanada se čitaju iz <see cref="SemanticModel"/> (ugovor #6).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// Ako emiter nema <see cref="SemanticModel"/> ili model nema tip operanda: bez tipa se ne zna da li je
+    /// eksponent ceo, a pogađanje bi tiho dalo pogrešan rezultat. Greška u alatu, ne u ulazu.
+    /// </exception>
+    private string EmitPow(BinaryExpr expr)
+    {
+        if (model is null)
+            throw new InvalidOperationException($"ExprEmitter nema SemanticModel, a ** na {expr.Span} traži tipove operanada.");
+
+        var baseType = model.GetType(expr.Left).Base;
+        var exponentType = model.GetType(expr.Right).Base;
+
+        if (exponentType == BaseType.Integer)
+            return "ipow(" + EmitOperand(expr.Left) + ", " + EmitOperand(expr.Right) + ")";
+
+        var promoted = SemanticAnalyzer.Promote(baseType, exponentType);
+        return "rpow(" + EmitAs(expr.Left, baseType, promoted) + ", " + EmitAs(expr.Right, exponentType, promoted) + ")";
+    }
+
+    /// <summary>
+    /// Emituje operand, sa <c>static_cast</c> samo kad mu se tip razlikuje od traženog (ugovor #11).
+    /// Ceo niz kao operand daje F2C4002 (<see cref="EmitOperand"/>).
+    /// </summary>
+    private string EmitAs(Expr expr, BaseType type, BaseType target)
+    {
+        var cpp = EmitOperand(expr);
+        return type == target
+            ? cpp
+            : $"static_cast<{TypeMapper.ToCppType(new FortranType(target, []))}>({cpp})";
     }
 
     private string Emit(UnaryExpr expr)
@@ -72,8 +112,11 @@ public class ExprEmitter(
             && expr.Name == "mod"
             && expr.Args.Length == 2)
         {
-            return $"mod({Emit(expr.Args[0])}, {Emit(expr.Args[1])})";
+            return $"mod({EmitOperand(expr.Args[0])}, {EmitOperand(expr.Args[1])})";
         }
+
+        if (model is not null && model.GetNameOrCallKind(expr) == NameOrCallKind.ArrayElement)
+            return $"{expr.Name}({string.Join(", ", expr.Args.Select(Emit))})";
 
         return UnsupportedExpr(expr);
     }
@@ -120,16 +163,33 @@ public class ExprEmitter(
     /// </summary>
     private string EmitInnerExpr(Expr expr)
     {
-        if (expr is not (BinaryExpr or UnaryExpr))
-            return Emit(expr);
+        if (expr is not (BinaryExpr or UnaryExpr) || IsArray(expr))
+            return EmitOperand(expr);
         if(expr is BinaryExpr { Op: BinaryOp.Concat or BinaryOp.Pow } binaryExpr)
             return Emit(binaryExpr);
         return "(" + Emit(expr) + ")";
     }
+    /// <summary>
+    /// Emituje operand operatora, poziva (<c>ipow</c>, <c>concat</c>) ili intrinsika. Operand koji je ceo niz
+    /// prijavljuje F2C4002 na svom mestu.
+    /// </summary>
+    private string EmitOperand(Expr expr)
+    {
+        if (!IsArray(expr))
+            return Emit(expr);
+
+        diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
+            "Ceo niz kao operand nije podržan u CodeGen-u", expr.Span);
+        return Unsupported;
+    }
+
+    // Bez modela (unit testovi samog emitera) tip se ne zna, pa ni da li je operand niz
+    private bool IsArray(Expr expr) => model is not null && model.GetType(expr).IsArray;
+
     /// <summary>Mapira binarni operator na C++ operator, sa razmacima oko njega.</summary>
     /// <exception cref="NotSupportedException">
     /// Za <see cref="BinaryOp"/> koji nema mapiranje. <c>Pow</c> i <c>Concat</c> se ne mapiraju ovde nego se
-    /// emituju kao pozivi (<c>ipow</c>, <c>concat</c>), pa ne smeju da stignu do ove metode. Sve ostale
+    /// emituju kao pozivi (<c>ipow</c>/<c>rpow</c>, <c>concat</c>), pa ne smeju da stignu do ove metode. Sve ostale
     /// vrednosti enuma su mapirane, pa se izuzetak dešava samo kad se enum proširi, a emiter ne dopuni,
     /// ili pri nevažećem castu. To je greška u kodu alata, ne u korisnikovom ulazu, pa se ne prijavljuje
     /// preko <c>DiagnosticBag</c>-a.

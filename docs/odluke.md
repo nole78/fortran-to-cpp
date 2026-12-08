@@ -442,3 +442,38 @@ Otvoreno:
 
 - Deljenje nulom (`mod(i, 0)`): gfortran prekida program, a u C++-u je ponašanje nedefinisano. Ne testira se u fazi 1.
 - Mešani tipovi argumenata (`mod(5, 2.0)`, `max(1, 2.0d0)`): gfortran ih odbija, a analizator ih sada promoviše. Provera argumenata ide u nedelju 3.
+
+## 2026-12-07: Nizovi u CodeGen-u (#16)
+
+Dopuna odluka o runtime-u (2026-11-27, #2) i „Čitljiviji generisani kod” #3: nizovi su `Array<T, Rank>`, a ovde je oblik koji CodeGen piše.
+
+1. **Deklaracija.** Kad su sve donje granice 1, piše se kratak oblik sa gornjim granicama; kad bar jedna nije 1, `Bounds` za sve dimenzije:
+   ```cpp
+   Array<int, 1> v(5);                                      // integer :: v(5)
+   Array<double, 2> m(2, 3);                                // real(8) :: m(2, 3)
+   Array<double, 1> a({Bounds(0, 2)});                      // real(8) :: a(0:2)
+   Array<int, 2> g({Bounds(1, 2), Bounds(-1, 1)});          // integer :: g(2, -1:1)
+   Array<int, 1> z({Bounds(1, 3)}, 0);                      // integer :: z(3) = 0
+   Array<int, 1> k({Bounds(1, 3)}, {1, 2, 3});              // integer :: k(3) = [1, 2, 3]
+   Array<FixedString, 1> names({Bounds(1, 2)}, FixedString(3));
+   ```
+   - Granice su izrazi iz modela (literal, `PARAMETER`, izraz) i prevode se kao svaki izraz.
+   - Skalarni inicijalizator je početna vrednost svih elemenata, ide u `Bounds` obliku (kratak oblik nema mesto za nju) i konvertuje se u tip elementa kao kod skalara („Deklaracije u CodeGen-u” #6–#8).
+   - Niz stringova uvek ima `Bounds` oblik, jer svaki element mora da zna svoju dužinu.
+   - Niz bez inicijalizatora ne dobija početnu vrednost u kodu: `Array` brojeve nulira sam, a `LOGICAL` postavlja na `false`.
+   - Konstruktor niza (`[1, 2, 3]` ili `(/ 1, 2, 3 /)`) kao inicijalizator niza ranga 1 ide u `Bounds` obliku, sa spiskom vrednosti. Svaka vrednost se konvertuje u tip elementa kao kod skalara, a `LossyCast` daje F2C4001 po vrednosti. Izuzetak od tabele konverzija: integer vrednost u `LOGICAL` nizu se piše sa `static_cast<bool>`, jer je `{2}` za `bool` u C++ listi „narrowing” i ne kompajlira se.
+   - U nizu stringova svaka vrednost postaje `FixedString(dužina niza, vrednost)`, pa se dopunjava ili odseca na dužinu niza, a ne zadržava dužinu literala.
+   - `Array` za to ima konstruktor sa granicama i `std::initializer_list`. Broj vrednosti koji se ne poklapa sa veličinom niza u Debug build-u prekida program, kao indeks van granica (runtime #5).
+   - Ostaje F2C4002: niz kao `PARAMETER`, inicijalizator koji je niz a nije konstruktor, niz kao vrednost unutar konstruktora i konstruktor u dodeli (`v = [1, 2, 3]`, dodela celom nizu). Implied-do (`(/ (i, i = 1, 5) /)`) parser ne poznaje, pa daje F2C1001.
+
+   *Zašto:* kratak oblik se čita kao Fortran deklaracija, a `Bounds` za sve dimenzije izbegava mešanje dva zapisa u istoj deklaraciji (`Array` takav konstruktor i nema).
+   *Odbačeno:* uvek `Bounds` (duže za najčešći slučaj).
+
+2. **Sekcije nizova (`v(2:4)`) se ne podržavaju.** Analizator ih prijavljuje kao F2C3003 (`UnsupportedArrayShape`), pa ne stižu do CodeGen-a (`samples/negative/array_section.f90`). Podrška je ostavljena za kasnije (#63).
+   *Zašto:* runtime nema sekcije, a pogled na deo niza ili kopija traže svoju odluku (donja granica, prazna sekcija, negativan korak).
+
+3. **Operacije nad celim nizom daju F2C4002:** dodela celom nizu (`v = 0`, `v = w`) i niz kao operand u izrazu (`v + 1`, `-v`, `mod(v, 2)`). Ceo niz sme da bude stavka `PRINT`-a i cilj `READ`-a, jer to radi runtime.
+   *Zašto:* `v = w` bi se u C++-u prevelo i radilo drugačije: podrazumevana dodela `Array`-a kopira i granice od `w`, dok Fortran zadržava granice od `v` i kopira samo elemente. `v = 0` i `v + 1` se ne bi ni kompajlirali.
+   *Odbačeno:* `v.fill(0)` za `v = 0` (poseban slučaj van obima #16).
+
+*Otvoreno:* analizator ne proverava da li broj vrednosti u konstruktoru odgovara veličini niza. gfortran takav program ne kompajlira, a `convert` ga prevodi i greška se vidi tek pri pokretanju.
