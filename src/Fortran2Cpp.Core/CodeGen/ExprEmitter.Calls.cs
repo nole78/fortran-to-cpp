@@ -120,39 +120,26 @@ public partial class ExprEmitter
     };
 
     /// <summary>
-    /// Ceo niz po referenci. <c>Array&amp;</c> nosi granice argumenta, a procedura mora da vidi granice iz
-    /// svoje deklaracije, pa se prevodi samo kad su i jedne i druge konstante i jednake.
+    /// Ceo niz: procedura od njega pravi pogled i daje mu granice iz svoje deklaracije, pa granice i rang
+    /// argumenta ne moraju da se slažu sa parametrom. Dužina stringa fiksne dužine mora, jer pogled deli
+    /// cele elemente.
     /// </summary>
     private string EmitArrayArgument(SemanticModel semantics, VariableSymbol parameter, Expr argument)
     {
         if (argument is not NameExpr name || semantics.GetVariable(name) is not { Type.IsArray: true } variable)
             return UnsupportedArgument(argument, "za niz kao parametar argument mora da bude ceo niz");
 
-        if (variable.Type.Rank != parameter.Type.Rank || !SameShape(semantics, parameter.Type, variable.Type))
+        if (parameter.Type.Base == BaseType.Character
+            && parameter.Type.CharLength is { } expected && variable.Type.CharLength != expected)
             return UnsupportedArgument(argument,
-                $"granice niza '{variable.Name}' i parametra '{parameter.Name}' moraju da budu iste konstante");
+                $"dužina elementa niza '{variable.Name}' nije jednaka dužini parametra '{parameter.Name}' ({expected})");
 
         if (variable.Intent != Intent.In || parameter.Intent == Intent.In)
             return variable.Name;
 
         return parameter.Intent is null
-            ? $"const_cast<{TypeMapper.ToCppType(parameter.Type)}&>({variable.Name})"
+            ? $"{variable.Name}.asMutable()"
             : UnsupportedArgument(argument, $"parametar '{parameter.Name}' menja INTENT(IN) niz");
-    }
-
-    private static bool SameShape(SemanticModel semantics, FortranType parameter, FortranType actual)
-    {
-        if (parameter.Base == BaseType.Character
-            && parameter.CharLength is not null && parameter.CharLength != actual.CharLength)
-            return false;
-
-        long? Value(Expr bound) =>
-            bound is IntLiteral literal ? literal.Value : semantics.GetConstantValue(bound) as long?;
-
-        bool Same(Expr left, Expr right) => Value(left) is { } value && value == Value(right);
-
-        return parameter.Dims.Zip(actual.Dims)
-            .All(pair => Same(pair.First.Lower, pair.Second.Lower) && Same(pair.First.Upper, pair.Second.Upper));
     }
 
     // Promenljiva ili element niza koji se može proslediti po referenci; null za sve ostalo

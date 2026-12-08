@@ -54,6 +54,16 @@ public class DeclEmitter(
     }
 
     /// <summary>
+    /// Dummy niz nema deklaraciju (pogled je u potpisu), nego dobija granice iz svoje deklaracije:
+    /// <c>a.setBounds({Bounds(1, n)});</c>.
+    /// </summary>
+    public void EmitDummyBounds(VariableSymbol dummy) =>
+        writer.WriteLine($"{dummy.Name}.setBounds({{{EmitBounds(dummy)}}});");
+
+    private string EmitBounds(VariableSymbol decl) => string.Join(", ",
+        decl.Type.Dims.Select(dim => $"Bounds({exprEmitter.Emit(dim.Lower)}, {exprEmitter.Emit(dim.Upper)})"));
+
+    /// <summary>
     /// Piše niz (odluke.md, „Nizovi u CodeGen-u” #1). Kad su sve donje granice 1, nema inicijalizatora i
     /// elementi nisu stringovi, ide kratak oblik <c>Array&lt;int, 2&gt; m(2, 3);</c>. Inače idu <c>Bounds</c> za
     /// sve dimenzije i, po potrebi, početna vrednost elemenata:
@@ -101,9 +111,7 @@ public class DeclEmitter(
             return;
         }
 
-        var bounds = decl.Type.Dims
-            .Select(dim => $"Bounds({exprEmitter.Emit(dim.Lower)}, {exprEmitter.Emit(dim.Upper)})");
-        var line = new StringBuilder($"{type} {decl.Name}({{{string.Join(", ", bounds)}}}");
+        var line = new StringBuilder($"{type} {decl.Name}({{{EmitBounds(decl)}}}");
 
         // Svaki string element mora da zna svoju dužinu, pa niz stringova uvek dobija početnu vrednost.
         // Brojeve i logičke elemente bez inicijalizatora Array sam postavlja na 0 i false.

@@ -89,8 +89,14 @@ public class CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, Compi
         var declEmitter = new DeclEmitter(_cppWriter, exprEmitter, diagnostics, model);
         var stmtEmitter = new StmtEmitter(_cppWriter, exprEmitter, diagnostics, model, scope);
 
+        // Redom deklarisanja: granice dummy niza mogu da koriste lokalnu konstantu, a lokalna deklaracija niz
         foreach (var variable in variables)
-            declEmitter.Emit(variable);
+        {
+            if (variable.Kind == VariableKind.Dummy)
+                declEmitter.EmitDummyBounds(variable);
+            else
+                declEmitter.Emit(variable);
+        }
 
         var hasMore = node.Body.Length > 0 || unit.Kind == UnitKind.Function;
         if (variables.Count > 0 && hasMore)
@@ -101,8 +107,9 @@ public class CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, Compi
     }
 
     /// <summary>
-    /// Promenljive koje se deklarišu u telu: sve osim dummy argumenata (oni su u potpisu) i deklaracija tipa
-    /// funkcije (<c>integer :: kvadrat</c> uz eksternu funkciju), koje bi u C++-u zaklonile funkciju.
+    /// Promenljive koje dobijaju red u telu: sve osim skalarnih dummy argumenata (oni su samo u potpisu) i
+    /// deklaracija tipa funkcije (<c>integer :: kvadrat</c> uz eksternu funkciju), koje bi u C++-u zaklonile
+    /// funkciju. Dummy niz ostaje, jer u telu dobija granice.
     /// </summary>
     private List<VariableSymbol> DeclaredVariables(ProgramUnit node, UnitSymbol unit)
     {
@@ -115,13 +122,13 @@ public class CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, Compi
             .ToHashSet();
 
         return unit.Variables
-            .Where(variable => variable.Kind != VariableKind.Dummy)
+            .Where(variable => variable.Kind != VariableKind.Dummy || variable.Type.IsArray)
             .Where(variable => !(variable.Kind == VariableKind.Local && !variable.Type.IsArray
                                  && variable.Initializer is null && calledFunctions.Contains(variable.Name)))
             .ToList();
     }
 
-    // Potpis: dummy argumenti po referenci (const za INTENT(IN)), pa host promenljive
+    // Potpis: dummy argumenti po referenci ili kao pogled na niz (const za INTENT(IN)), pa host promenljive
     private static string Signature(UnitSymbol procedure, HostVariableAnalyzer hosts)
     {
         var returnType = procedure.Kind == UnitKind.Function
@@ -129,7 +136,10 @@ public class CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, Compi
             : "void";
 
         var parameters = procedure.Params
-            .Select(p => Parameter(p.Type, p.Intent == Intent.In, p.Name))
+            // Niz ide kao pogled po vrednosti: granice mu daje procedura, a elemente argument
+            .Select(p => p.Type.IsArray
+                ? $"{TypeMapper.ToCppViewType(p.Type, p.Intent == Intent.In)} {p.Name}"
+                : Parameter(p.Type, p.Intent == Intent.In, p.Name))
             .Concat(hosts.Of(procedure).Select(host =>
                 Parameter(host.Type, host.Kind == VariableKind.NamedConstant, hosts.NameIn(procedure, host))));
 
