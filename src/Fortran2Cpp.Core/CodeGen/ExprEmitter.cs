@@ -51,9 +51,48 @@ public class ExprEmitter(
         return expr.Op switch
         {
             BinaryOp.Concat => "concat(" + EmitOperand(expr.Left) + ", " + EmitOperand(expr.Right) + ")",
-            BinaryOp.Pow => "ipow(" + EmitOperand(expr.Left) + ", " + EmitOperand(expr.Right) + ")",
+            BinaryOp.Pow => EmitPow(expr),
             _ => EmitInnerExpr(expr.Left) + MapBinaryOp(expr.Op) + EmitInnerExpr(expr.Right)
         };
+    }
+
+    /// <summary>
+    /// <c>**</c> po odluci o runtime-u #10. Ceo eksponent ide u <c>ipow</c> (kvadriranje i množenje),
+    /// a osnova ostaje svog tipa, jer je to i tip rezultata (<c>x ** 2</c> je REAL, <c>2 ** 2</c> INTEGER).
+    /// Realan eksponent ide u <c>rpow</c> (<c>std::pow</c>). <c>rpow</c> traži isti tip oba argumenta, pa se
+    /// operand koji nije promovisanog tipa obuhvata sa <c>static_cast</c>, kao u Fortranu
+    /// (<c>i ** 0.5</c> → <c>rpow(static_cast&lt;float&gt;(i), 0.5f)</c>; ugovor #11).
+    /// Tipovi operanada se čitaju iz <see cref="SemanticModel"/> (ugovor #6).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// Ako emiter nema <see cref="SemanticModel"/> ili model nema tip operanda: bez tipa se ne zna da li je
+    /// eksponent ceo, a pogađanje bi tiho dalo pogrešan rezultat. Greška u alatu, ne u ulazu.
+    /// </exception>
+    private string EmitPow(BinaryExpr expr)
+    {
+        if (model is null)
+            throw new InvalidOperationException($"ExprEmitter nema SemanticModel, a ** na {expr.Span} traži tipove operanada.");
+
+        var baseType = model.GetType(expr.Left).Base;
+        var exponentType = model.GetType(expr.Right).Base;
+
+        if (exponentType == BaseType.Integer)
+            return "ipow(" + EmitOperand(expr.Left) + ", " + EmitOperand(expr.Right) + ")";
+
+        var promoted = SemanticAnalyzer.Promote(baseType, exponentType);
+        return "rpow(" + EmitAs(expr.Left, baseType, promoted) + ", " + EmitAs(expr.Right, exponentType, promoted) + ")";
+    }
+
+    /// <summary>
+    /// Emituje operand, sa <c>static_cast</c> samo kad mu se tip razlikuje od traženog (ugovor #11).
+    /// Ceo niz kao operand daje F2C4002 (<see cref="EmitOperand"/>).
+    /// </summary>
+    private string EmitAs(Expr expr, BaseType type, BaseType target)
+    {
+        var cpp = EmitOperand(expr);
+        return type == target
+            ? cpp
+            : $"static_cast<{TypeMapper.ToCppType(new FortranType(target, []))}>({cpp})";
     }
 
     private string Emit(UnaryExpr expr)
@@ -150,7 +189,7 @@ public class ExprEmitter(
     /// <summary>Mapira binarni operator na C++ operator, sa razmacima oko njega.</summary>
     /// <exception cref="NotSupportedException">
     /// Za <see cref="BinaryOp"/> koji nema mapiranje. <c>Pow</c> i <c>Concat</c> se ne mapiraju ovde nego se
-    /// emituju kao pozivi (<c>ipow</c>, <c>concat</c>), pa ne smeju da stignu do ove metode. Sve ostale
+    /// emituju kao pozivi (<c>ipow</c>/<c>rpow</c>, <c>concat</c>), pa ne smeju da stignu do ove metode. Sve ostale
     /// vrednosti enuma su mapirane, pa se izuzetak dešava samo kad se enum proširi, a emiter ne dopuni,
     /// ili pri nevažećem castu. To je greška u kodu alata, ne u korisnikovom ulazu, pa se ne prijavljuje
     /// preko <c>DiagnosticBag</c>-a.
