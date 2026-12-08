@@ -507,7 +507,19 @@ Dopuna odluka o runtime-u (2026-11-27, #2) i „Čitljiviji generisani kod” #3
 
 8. **Ostaje F2C4002:** funkcija koja vraća niz, rezultat `character` bez dužine zadate brojem, interna i eksterna procedura sa istim imenom.
 
-9. **Niz kao argument (privremeno).** Dummy niz mora da ima granice iz svoje deklaracije, a `Array&` nosi granice stvarnog argumenta. Dok se ne odluči o rešenju, prevodi se samo ceo niz čije su granice i granice parametra iste konstante; sve ostalo, uključujući `real :: a(n)`, daje F2C4002.
-   *Otvoreno:* pogled u runtime-u koji deli elemente, a ima granice iz deklaracije (predlog), ili da ovo ograničenje ostane.
+9. **Dummy niz je pogled, `ArrayView<T, Rank>`** (`runtime/f2c/array.hpp`), a za `INTENT(IN)` `ArrayView<const T, Rank>`. Ide po vrednosti, ne poseduje elemente (upis menja stvarni argument), a granice dobija u telu, redom deklarisanja:
+   ```cpp
+   void s(ArrayView<int, 1> a, const int& n)
+   {
+       a.setBounds({Bounds(1, n)});
+   ```
+   Zamenjuje `Array<T, Rank>&` iz issue-a #17. Lokalni nizovi i host nizovi ostaju `Array` (host niz je `Array<T, Rank>&`).
+   - Pogled ima svaki dummy niz, i kad se granice poklapaju sa argumentom.
+   - Granice i rang argumenta ne moraju da se slažu sa parametrom (Fortran sequence association): pogled vidi elemente redom po kolonama. Dummy veći od argumenta u Debug build-u prekida program, kao indeks van granica (runtime #5).
+   - `INTENT(IN)` dummy niz prosleđen parametru bez `INTENT`-a piše se `a.asMutable()`.
+   - F2C4002 ostaje kad argument nije ceo niz (`(v)`) i kad se dužina elementa niza stringova razlikuje od fiksne dužine parametra.
+
+   *Zašto:* Fortran dummy niz ima granice iz svoje deklaracije (`a(n)`, `a(0:n-1)`), a `Array&` nosi granice argumenta. Jedno pravilo za sve dummy nizove je jednostavnije od posebnog slučaja kad se granice poklapaju.
+   *Odbačeno:* prevod samo kad su granice iste konstante, inače F2C4002 (`a(n)`, najčešći oblik, ne bi radio); isto, uz proveru granica u toku rada (ispravan program bi se prekidao); kopija na ulazu i izlazu (copy-in/copy-out), jer kopira ceo niz pri svakom pozivu i menja ponašanje kad se argument vidi i drugim putem (host promenljiva).
 
 *Otvoreno:* parser ne poznaje `recursive`, a gfortran bez njega odbija rekurzivan poziv, pa rekurzivne procedure još ne mogu da se prevedu. Imena procedura koja su zauzeta u C++-u spadaju pod otvoreno pitanje iz „Imena iz runtime-a”.
