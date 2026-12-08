@@ -451,11 +451,20 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
             Span(ctx));
     }
 
+    // RECURSIVE ne menja prevod (C++ funkcija sme da zove samu sebe), pa se ne pamti u AST-u
+    private void CheckPrefix(FortranParser.ProcPrefixContext? prefix)
+    {
+        if (prefix != null && !prefix.GetText().Equals("recursive", StringComparison.OrdinalIgnoreCase))
+            _diagnostic.Error(DiagnosticCodes.SyntaxError,
+                $"Expected 'recursive' but found '{prefix.GetText()}'", Span(prefix));
+    }
+
     public override Node VisitSubroutineDef(FortranParser.SubroutineDefContext ctx)
     {
         var ids = ctx.ID();
         var name = ids[0].GetText().ToLowerInvariant();
         CheckEndName("subroutine", name, ids.Length > 1 ? ids[1] : null, ctx);
+        CheckPrefix(ctx.procPrefix());
 
         var parameters = ctx.paramList() == null
         ? ImmutableArray<string>.Empty
@@ -475,6 +484,7 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
         var ids = ctx.ID();
         var name = ids[0].GetText().ToLowerInvariant();
         CheckEndName("function", name, ids.Length > 1 ? ids[1] : null, ctx);
+        CheckPrefix(ctx.procPrefix());
 
         var parameters = ctx.paramList() == null
         ? ImmutableArray<string>.Empty

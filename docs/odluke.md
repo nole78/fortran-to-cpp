@@ -523,4 +523,10 @@ Dopuna odluka o runtime-u (2026-11-27, #2) i „Čitljiviji generisani kod” #3
    *Zašto:* Fortran dummy niz ima granice iz svoje deklaracije (`a(n)`, `a(0:n-1)`), a `Array&` nosi granice argumenta. Jedno pravilo za sve dummy nizove je jednostavnije od posebnog slučaja kad se granice poklapaju.
    *Odbačeno:* prevod samo kad su granice iste konstante, inače F2C4002 (`a(n)`, najčešći oblik, ne bi radio); isto, uz proveru granica u toku rada (ispravan program bi se prekidao); kopija na ulazu i izlazu (copy-in/copy-out), jer kopira ceo niz pri svakom pozivu i menja ponašanje kad se argument vidi i drugim putem (host promenljiva).
 
-*Otvoreno:* parser ne poznaje `recursive`, a gfortran bez njega odbija rekurzivan poziv, pa rekurzivne procedure još ne mogu da se prevedu. Imena procedura koja su zauzeta u C++-u spadaju pod otvoreno pitanje iz „Imena iz runtime-a”. Sva poznata ograničenja i predlozi za nadogradnju su u [ogranicenja.md](ogranicenja.md).
+10. **`RECURSIVE`** se prihvata pre `SUBROUTINE` i `FUNCTION`, a kod funkcije pre ili posle tipa. AST ga ne pamti, jer CodeGen ne treba da ga zna: prototipovi idu pre definicija, pa funkcija sme da zove sebe i druge. Reč nije rezervisana (`procPrefix : ID`, proverava `AstBuilder`).
+    - Rekurzija bez `recursive` se ne odbija (od Fortrana 2018 je ispravna).
+    - `f(...)` unutar funkcije `f` bez `RESULT` daje F2C2006, kao greška u gfortranu.
+
+    *Odbačeno:* pamćenje `recursive` u AST-u da bi se odbijala rekurzija bez njega (izmena ugovora za program koji ionako pada na verifikaciji); rezervisana reč u lekseru (promenljiva `recursive` više ne bi mogla da se parsira).
+
+*Otvoreno:* imena procedura koja su zauzeta u C++-u spadaju pod otvoreno pitanje iz „Imena iz runtime-a”. Sva poznata ograničenja i predlozi za nadogradnju su u [ogranicenja.md](ogranicenja.md).

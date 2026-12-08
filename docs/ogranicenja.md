@@ -28,17 +28,6 @@ character(len=2), parameter :: t = 'ab'
 - **Uzrok:** `TryEvalConstant` (`Semantics/SemanticAnalyzer.Declarations.cs`) ne računa string literale ni `//`.
 - **Nadogradnja:** dodati ta dva slučaja, a za `len=*` upisati dužinu vrednosti.
 
-## Rekurzija (`RECURSIVE`)
-
-```fortran
-recursive function fact(n) result(r)
-```
-
-- **Sada:** sintaksna greška F2C1001.
-- **CodeGen je spreman.** Prototipovi svih procedura idu pre definicija, a `HostVariableAnalyzer` računa host promenljive i kroz cikluse poziva. Direktna rekurzija (interna i eksterna, sa lokalnim nizom, dummy nizom i host promenljivom) daje isti izlaz kao `gfortran -std=f2018`; ispitano je bez reči `recursive`, jer je parser ne prima.
-- **Nadogradnja:** `Grammar/Fortran.g4` (prefiks `recursive` u `subroutineDef` i `functionDef`, kod funkcije pre ili posle tipa) i `Parsing/AstBuilder.cs`, uz uzorak i E2E test.
-- **Usput:** posredna rekurzija (`ping` → `pong` → `ping`) bez `recursive` se već prevodi, iako nije ispravan Fortran 90. Da bi alat odbijao rekurziju bez `recursive`, AST mora da pamti tu reč, a to je izmena ugovora.
-
 ## `CONTAINS` u potprogramu ili funkciji
 
 - **Sada:** F2C3001. Domaćin interne procedure može da bude samo `PROGRAM` (ugovor #12).

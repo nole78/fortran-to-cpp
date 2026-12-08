@@ -26,6 +26,52 @@ public sealed class ProcedureTests : IDisposable
     // Svaki slučaj je ceo program
     private static readonly Dictionary<string, string> Cases = new()
     {
+        ["recursion"] = """
+            program p
+                implicit none
+                integer :: i, a(5), outer
+                do i = 1, 5
+                    a(i) = i
+                end do
+                print *, total(a, 5), outer(4)
+                call frames(3)
+                call ping(4)
+            contains
+                recursive integer function total(v, n) result(s)
+                    integer, intent(in) :: n
+                    integer, intent(in) :: v(n)
+                    s = 0
+                    if (n > 0) s = v(n) + total(v, n - 1)
+                end function total
+                recursive subroutine frames(n)
+                    integer, intent(in) :: n
+                    integer :: kept(2)
+                    if (n == 0) return
+                    kept(1) = n
+                    kept(2) = n * n
+                    call frames(n - 1)
+                    print *, kept
+                end subroutine frames
+                recursive subroutine ping(n)
+                    integer, intent(in) :: n
+                    if (n > 0) call pong(n - 1)
+                    print *, 'ping', n
+                end subroutine ping
+                recursive subroutine pong(n)
+                    integer, intent(in) :: n
+                    if (n > 0) call ping(n - 1)
+                    print *, 'pong', n
+                end subroutine pong
+            end program p
+
+            recursive function outer(n) result(r)
+                implicit none
+                integer, intent(in) :: n
+                integer :: r
+                r = 0
+                if (n > 0) r = n + outer(n - 1)
+            end function outer
+            """,
         ["character_length_from_parameter"] = """
             program p
                 implicit none
@@ -418,7 +464,7 @@ public sealed class ProcedureTests : IDisposable
     };
 
     public static TheoryData<string> CaseNames() => new(
-        "character_length_from_parameter", "host_variables_transitive", "host_variable_shadowed_by_caller", "save_keeps_value",
+        "recursion", "character_length_from_parameter", "host_variables_transitive", "host_variable_shadowed_by_caller", "save_keeps_value",
         "arguments_that_are_not_variables", "strings", "intent_in_passed_on", "array_with_same_bounds",
         "loop_bounds_changed_by_calls", "return_and_external_procedures", "dummy_array_bounds_from_declaration",
         "dummy_array_passed_on");

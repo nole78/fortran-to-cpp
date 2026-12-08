@@ -45,4 +45,24 @@ public class SemanticAnalyzerProcedureTests
         result.Diagnostics.ShouldContain(d =>
             d.Code == DiagnosticCodes.UnsupportedStatement && d.Severity == Severity.Unsupported);
     }
+
+    /// <summary>
+    /// <c>f = n * f(n - 1)</c> unutar funkcije <c>f</c> bez <c>result(...)</c> nije ispravan Fortran (ime je
+    /// promenljiva rezultata), a generisani C++ se ne bi kompajlirao.
+    /// </summary>
+    [Fact]
+    public void Analyze_DirectRecursionWithoutResult_ShouldReportError()
+    {
+        // Arrange
+        var source = "program p\ncontains\nrecursive integer function f(n)\ninteger :: n\n"
+            + "f = 1\nif (n > 1) f = n * f(n - 1)\nend function f\nend program p";
+
+        // Act
+        var result = FortranTranspiler.Analyze(source, "test.f90");
+
+        // Assert
+        var diagnostic = result.Diagnostics.ShouldHaveSingleItem();
+        diagnostic.Code.ShouldBe(DiagnosticCodes.TypeMismatch);
+        diagnostic.Severity.ShouldBe(Severity.Error);
+    }
 }
