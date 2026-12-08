@@ -87,6 +87,11 @@ public sealed partial class SemanticAnalyzer
             BuildDims(dimSpecs, entity.Span),
             CharLengthOf(unit, decl.Type, entity));
 
+        // len=* uzima dužinu od argumenta ili vrednosti, a lokalna promenljiva nema odakle
+        if (kind == VariableKind.Local && type.Base == BaseType.Character
+            && (entity.Length ?? decl.Type.Length) is { IsAssumed: true })
+            Mismatch($"'{entity.Name}' can't have len=*; only a dummy argument or a PARAMETER can.", entity.Span);
+
         object? constant = null;
         if (isParameter)
         {

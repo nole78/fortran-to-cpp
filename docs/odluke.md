@@ -500,7 +500,7 @@ Dopuna odluka o runtime-u (2026-11-27, #2) i „Čitljiviji generisani kod” #3
 
 5. **String argumenti.** Literal i `//` se pakuju u `FixedString(dužina, vrednost)`, sa dužinom parametra ili, za `len=*`, vrednosti (u bajtovima, kao gfortran). F2C4002 daju: promenljiva čija dužina nije jednaka fiksnoj dužini parametra, vrednost kraća od parametra i parametar čija dužina nije broj ni `*`.
    *Zašto:* `FixedString&` nosi dužinu argumenta, pa bi procedura videla više ili manje znakova nego u Fortranu.
-   - Dužina `character`-a može da bude svaki konstantan celobrojni izraz (`len=n`, `len=2*n`); analizator je računa, a negativna postaje 0. Dužina koja nije konstanta daje F2C3002, a konstanta koja nije ceo broj F2C2006.
+   - Dužina `character`-a može da bude svaki konstantan celobrojni izraz (`len=n`, `len=2*n`); analizator je računa, a negativna postaje 0. Dužina koja nije konstanta daje F2C3002, a konstanta koja nije ceo broj F2C2006. `len=*` na lokalnoj promenljivoj takođe daje F2C2006.
 
 6. **`SAVE`.** Lokalna promenljiva procedure sa inicijalizatorom (`VariableSymbol.IsSaved`) je `static`. Atribut i naredba `SAVE` nisu podržani (F2C3001), sada i u internim procedurama.
 

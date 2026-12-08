@@ -18,15 +18,6 @@ new = 1
 - **Sada:** alat prijavi uspeh (izlazni kod 0), a generisani C++ se ne kompajlira.
 - **Nadogradnja:** preimenovanje u CodeGen-u (`new` → `new_`) ili dijagnostika F2C4xxx. Moguća rešenja su opisana u [odluke.md](odluke.md), „Imena iz runtime-a u generisanom kodu”. Važi i za imena procedura i parametara.
 
-### `len=*` na lokalnoj promenljivoj
-
-```fortran
-character(len=*) :: s   ! nije ispravan Fortran: len=* smeju dummy argument i PARAMETER
-```
-
-- **Sada:** F2C9001 (interna greška).
-- **Nadogradnja:** analizator da prijavi grešku F2C2006 kad `len=*` nije na dummy argumentu ni na `PARAMETER`-u.
-
 ## `CONTAINS` u potprogramu ili funkciji
 
 - **Sada:** F2C3001. Domaćin interne procedure može da bude samo `PROGRAM` (ugovor #12).

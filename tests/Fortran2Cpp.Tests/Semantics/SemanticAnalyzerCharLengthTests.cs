@@ -135,4 +135,36 @@ public class SemanticAnalyzerCharLengthTests
         diagnostic.Code.ShouldBe(DiagnosticCodes.TypeMismatch);
         diagnostic.Severity.ShouldBe(Severity.Error);
     }
+
+    /// <summary>
+    /// <c>len=*</c> smeju dummy argument i <c>PARAMETER</c>. Na lokalnoj promenljivoj je to greška korisnika,
+    /// a ne interna greška alata.
+    /// </summary>
+    [Theory]
+    [InlineData("program p\ncharacter(len=*) :: s\nend program p")]
+    [InlineData("program p\ncharacter(*) :: s(3)\nend program p")]
+    [InlineData("program p\ncontains\nsubroutine q\ncharacter(len=*) :: s\nend subroutine q\nend program p")]
+    public void Analyze_AssumedLengthLocal_ShouldReportError(string source)
+    {
+        // Act
+        var result = FortranTranspiler.Analyze(source, "test.f90");
+
+        // Assert
+        var diagnostic = result.Diagnostics.ShouldHaveSingleItem();
+        diagnostic.Code.ShouldBe(DiagnosticCodes.TypeMismatch);
+        diagnostic.Severity.ShouldBe(Severity.Error);
+    }
+
+    [Fact]
+    public void Analyze_AssumedLengthDummy_ShouldNotReport()
+    {
+        // Arrange
+        var source = "program p\ncontains\nsubroutine q(s)\ncharacter(len=*) :: s\nend subroutine q\nend program p";
+
+        // Act
+        var result = FortranTranspiler.Analyze(source, "test.f90");
+
+        // Assert
+        result.Diagnostics.ShouldBeEmpty();
+    }
 }
