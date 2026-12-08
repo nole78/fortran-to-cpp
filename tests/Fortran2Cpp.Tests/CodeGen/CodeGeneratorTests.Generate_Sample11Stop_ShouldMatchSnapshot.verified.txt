@@ -1,0 +1,16 @@
+﻿#include "f2c/runtime.hpp"
+
+using namespace f2c;
+
+int main()
+{
+	int x = 0;
+
+	x = -1;
+	if (x < 0)
+	{
+		Print() << "negativno, prekid";
+		stop(2);
+	}
+	Print() << "ovo se ne ispisuje";
+}

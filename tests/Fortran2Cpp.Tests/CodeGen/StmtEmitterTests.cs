@@ -12,12 +12,12 @@ namespace Fortran2Cpp.Tests.CodeGen;
 /// <c>READ</c> → <c>Read() &gt;&gt; a &gt;&gt; b;</c> (odluke o runtime-u #7, imena bez <c>f2c::</c> po odluci
 /// o <c>using namespace f2c;</c>) i dodela sa konverzijom tipa (ugovor #11, TypeConversions, odluka od
 /// 2026-12-02 #6–#8), i u opsegu issue-a #15: IF / ELSE IF / ELSE, DO, DO WHILE, DO bez kontrole,
-/// EXIT → <c>break</c>, CYCLE → <c>continue</c>, CONTINUE bez efekta. Ostale naredbe (potprogrami, STOP)
-/// su van opsega i daju F2C4002 sa severity <c>Unsupported</c> (odluka od 2026-12-02 #1 i #2).
+/// EXIT → <c>break</c>, CYCLE → <c>continue</c>, CONTINUE bez efekta, i u opsegu issue-a #17 CALL, RETURN i
+/// STOP (u <c>StmtEmitterTests.Procedures.cs</c>). Ostale naredbe su van opsega i daju F2C4002 sa severity <c>Unsupported</c> (odluka od 2026-12-02 #1 i #2).
 /// Ponašanje DO petlje (broj prolaza, vrednost promenljive posle petlje) proveravaju E2E testovi
 /// u <c>EndToEnd/Phase1SamplesTests</c>, jer zavisi od izvršavanja, a ne od oblika koda.
 /// </summary>
-public class StmtEmitterTests
+public partial class StmtEmitterTests
 {
     // xUnit pravi novu instancu klase za svaki test, pa writer, bag i builder nisu deljeni između testova.
     private readonly DiagnosticBag _diagnostics = new();
@@ -777,12 +777,13 @@ public class StmtEmitterTests
     // Naredbe van opsega #14 (F2C4002, odluke za CodeGen 2026-12-01 #1 i #2)
     // ---------------------------------------------------------------------
 
-    /// <summary>Naredbe koje StmtEmitter prevodi posle issue-a #14 i #15. Ostale moraju da daju F2C4002.</summary>
+    /// <summary>Naredbe koje StmtEmitter prevodi posle issue-a #14, #15 i #17. Ostale moraju da daju F2C4002.</summary>
     private static readonly Type[] SupportedStatements =
     [
         typeof(PrintStmt), typeof(ReadStmt), typeof(Assignment),
         typeof(IfStmt), typeof(DoLoop), typeof(DoWhile), typeof(DoInfinite),
         typeof(ExitStmt), typeof(CycleStmt), typeof(ContinueStmt),
+        typeof(CallStmt), typeof(ReturnStmt), typeof(StopStmt),
     ];
 
     /// <summary>Svaki konkretan Stmt record koji StmtEmitter još ne prevodi, otkriven preko reflection-a.</summary>
@@ -801,7 +802,7 @@ public class StmtEmitterTests
 
     /// <summary>
     /// Reflection test iz issue-a #14 (ugovor #15: <c>switch</c> ne proverava potpunost). Za svaki
-    /// konkretan Stmt koji nije u <see cref="SupportedStatements"/> (CallStmt, StopStmt, ReturnStmt...,
+    /// konkretan Stmt koji nije u <see cref="SupportedStatements"/> (UnsupportedStmt
     /// i svaki novi record koji se doda u AST) emiter mora da prijavi F2C4002 Unsupported na mestu
     /// naredbe, a ne da je tiho preskoči. Čvor se pravi bez konstruktora: emiter za nepodržanu naredbu
     /// sme da pročita samo tip i Span.
@@ -836,14 +837,13 @@ public class StmtEmitterTests
 
         // Assert
         SupportedStatements.ShouldBeSubsetOf(all);
-        outOfScope.ShouldContain(typeof(CallStmt));
-        outOfScope.ShouldContain(typeof(StopStmt));
+        outOfScope.ShouldContain(typeof(UnsupportedStmt));
     }
 
     /// <summary>
     /// <code>
-    /// call foo()
-    /// stop
+    /// goto 10
+    /// common /c/ x
     /// print *, 2
     /// </code>
     /// Jedan prolaz prijavljuje sve nepodržane naredbe, a emitovanje se nastavlja posle njih
@@ -853,12 +853,12 @@ public class StmtEmitterTests
     public void Emit_SeveralUnsupportedStatements_ShouldReportEachAndContinue()
     {
         // Arrange
-        var call = new CallStmt("foo", [], L(3));
-        var stopStmt = new StopStmt(null, L(4));
+        var first = new UnsupportedStmt("goto", "goto 10", L(3));
+        var second = new UnsupportedStmt("common", "common /c/ x", L(4));
         var print = new PrintStmt([Int(2)], L(5));
 
         // Act
-        var cpp = Emit(call, stopStmt, print);
+        var cpp = Emit(first, second, print);
 
         // Assert
         _diagnostics.Select(d => (d.Code, d.Severity, d.Span)).ShouldBe(
@@ -1048,7 +1048,7 @@ public class StmtEmitterTests
     /// <summary>
     /// <code>
     /// if (ok) then
-    ///     stop
+    ///     goto 10
     /// end if
     /// print *, 1
     /// </code>
@@ -1059,7 +1059,7 @@ public class StmtEmitterTests
     public void EmitIf_UnsupportedStatementInBody_ShouldReportItAndCloseBlock()
     {
         // Arrange
-        var stmt = new IfStmt([new IfBranch(Var("ok", FortranType.Logical), [new StopStmt(null, L(3))], L(2))],
+        var stmt = new IfStmt([new IfBranch(Var("ok", FortranType.Logical), [new UnsupportedStmt("goto", "goto 10", L(3))], L(2))],
             null, L(2));
         var print = new PrintStmt([Int(1)], L(5));
 
@@ -1312,7 +1312,7 @@ public class StmtEmitterTests
     /// <summary>
     /// <code>
     /// do i = 1, 3
-    ///     stop
+    ///     goto 10
     /// end do
     /// </code>
     /// Nepodržana naredba u telu petlje se prijavljuje na svom mestu (odluka od 2026-12-02 #1).
@@ -1321,7 +1321,7 @@ public class StmtEmitterTests
     public void EmitDoLoop_UnsupportedStatementInBody_ShouldReportIt()
     {
         // Arrange
-        var loop = Loop("i", Int(1), Int(3), null, new StopStmt(null, L(3)));
+        var loop = Loop("i", Int(1), Int(3), null, new UnsupportedStmt("goto", "goto 10", L(3)));
 
         // Act
         Emit(loop);

@@ -13,7 +13,7 @@ namespace Fortran2Cpp.Tests.CodeGen;
 /// a niz postaje <c>Array&lt;T, Rank&gt;</c> (odluka „Nizovi u CodeGen-u”, issue #16).
 /// Gde deklaracija završava (namespace ili telo funkcije) i filtriranje po Kind testira CodeGeneratorTests.
 /// </summary>
-public class DeclEmitterTests
+public partial class DeclEmitterTests
 {
     // xUnit pravi novu instancu klase za svaki test, pa writer, bag i builder nisu deljeni između testova.
     private readonly DiagnosticBag _diagnostics = new();

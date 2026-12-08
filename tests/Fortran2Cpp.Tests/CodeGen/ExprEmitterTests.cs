@@ -7,7 +7,7 @@ using Shouldly;
 
 namespace Fortran2Cpp.Tests.CodeGen;
 
-public class ExprEmitterTests
+public partial class ExprEmitterTests
 {
     // xUnit pravi novu instancu klase za svaki test, pa bag i emiter nisu deljeni između testova.
     private readonly DiagnosticBag _diagnostics = new();
