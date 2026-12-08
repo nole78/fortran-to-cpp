@@ -15,6 +15,7 @@
 //   real :: z(0:9)                →  f2c::Array<float, 1> z({f2c::Bounds(0, 9)});
 //   integer :: g(0:4, -1:1)       →  f2c::Array<int, 2> g({f2c::Bounds(0, 4), f2c::Bounds(-1, 1)});
 //   character(len=3) :: names(2)  →  f2c::Array<f2c::FixedString, 1> names({f2c::Bounds(1, 2)}, f2c::FixedString(3));
+//   integer :: k(3) = [1, 2, 3]   →  f2c::Array<int, 1> k({f2c::Bounds(1, 3)}, {1, 2, 3});
 //
 // Elementi su u std::vector-u (heap), jer dummy nizovi (real :: a(n)) imaju veličinu
 // poznatu tek u toku rada, a veliki nizovi bi prepunili stek. Vidi docs/odluke.md.
@@ -27,6 +28,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 #include <iostream>
 #include <vector>
 
@@ -80,6 +82,19 @@ namespace f2c
         {
         }
 
+        // Granice i vrednosti redom po kolonama:  integer :: k(3) = [1, 2, 3].
+        // Spisak u vitičastim zagradama uvek bira ovaj konstruktor, i sa jednom vrednošću ({7});
+        // vrednost bez zagrada (7) bira gornji, koji je upisuje u sve elemente.
+        // Broj vrednosti mora da bude jednak broju elemenata; proverava se kao i indeksi.
+        explicit Array(const std::array<Bounds, Rank>& bounds, std::initializer_list<T> values)
+            : bounds_(bounds)
+        {
+            checkValueCount(values.size(), countElements(bounds));
+            elements_.reserve(values.size());
+            for (const T& value : values)
+                elements_.push_back(detail::Cell<T>{value});
+        }
+
         // Pristup elementu: a(i), m(i, j)... Prima tačno Rank celih brojeva.
         // Verzija bez const je za upis (a(i) = 5), a const za čitanje iz nizova
         // koji se ne menjaju (INTENT(IN) argumenti su const Array&).
@@ -122,6 +137,19 @@ namespace f2c
             for (const Bounds& b : bounds)
                 count *= static_cast<std::size_t>(b.length());
             return count;
+        }
+
+        // gfortran niz sa pogrešnim brojem vrednosti ne kompajlira; ovde se to vidi tek pri pokretanju.
+        static void checkValueCount([[maybe_unused]] std::size_t values, [[maybe_unused]] std::size_t elements)
+        {
+        #ifndef NDEBUG
+            if (values != elements)
+            {
+                std::cout.flush();
+                std::fprintf(stderr, "f2c: %zu vrednosti za niz od %zu elemenata\n", values, elements);
+                std::abort();
+            }
+        #endif
         }
 
         // Pretvara Fortran indekse u poziciju u elements_.

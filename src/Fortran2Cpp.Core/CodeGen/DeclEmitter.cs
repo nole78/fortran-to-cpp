@@ -57,8 +57,10 @@ public class DeclEmitter(
     /// Piše niz (odluke.md, „Nizovi u CodeGen-u” #1). Kad su sve donje granice 1, nema inicijalizatora i
     /// elementi nisu stringovi, ide kratak oblik <c>Array&lt;int, 2&gt; m(2, 3);</c>. Inače idu <c>Bounds</c> za
     /// sve dimenzije i, po potrebi, početna vrednost elemenata:
-    /// <c>Array&lt;int, 1&gt; v({Bounds(0, 2)}, 0);</c>. Niz kao <c>PARAMETER</c> i inicijalizator koji je i sam niz
-    /// prijavljuju <c>CodeGenUnsupportedNode</c> (F2C4002) i ništa se ne piše.
+    /// <c>Array&lt;int, 1&gt; v({Bounds(0, 2)}, 0);</c>. Konstruktor niza ranga 1 daje spisak vrednosti:
+    /// <c>Array&lt;int, 1&gt; v({Bounds(1, 3)}, {1, 2, 3});</c>. Niz kao <c>PARAMETER</c>, drugi inicijalizator koji
+    /// je i sam niz i niz kao vrednost u konstruktoru prijavljuju <c>CodeGenUnsupportedNode</c> (F2C4002) i ništa
+    /// se ne piše.
     /// </summary>
     /// <exception cref="NotSupportedException">
     /// Isto kao <see cref="GetBasicInitializer"/> i <see cref="GetStringInitializer"/>.
@@ -71,10 +73,21 @@ public class DeclEmitter(
                 $"Niz kao PARAMETER ('{decl.Name}') nije podržan u CodeGen-u", decl.DeclaredAt);
             return;
         }
-        if (decl.Initializer is not null && model.GetType(decl.Initializer).IsArray)
+        var constructor = decl.Type.Rank == 1 ? decl.Initializer as ArrayConstructor : null;
+        if (constructor is null && decl.Initializer is not null && model.GetType(decl.Initializer).IsArray)
         {
             diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
                 $"Inicijalizator niza '{decl.Name}' nizom nije podržan u CodeGen-u", decl.Initializer.Span);
+            return;
+        }
+
+        // Fortran niz unutar konstruktora razmotava u vrednosti, a to se ne prevodi
+        var nested = constructor?.Items.Where(item => model.GetType(item).IsArray).ToList() ?? [];
+        if (nested.Count > 0)
+        {
+            foreach (var item in nested)
+                diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
+                    $"Niz kao vrednost u konstruktoru niza '{decl.Name}' nije podržan u CodeGen-u", item.Span);
             return;
         }
 
@@ -95,13 +108,37 @@ public class DeclEmitter(
         // Svaki string element mora da zna svoju dužinu, pa niz stringova uvek dobija početnu vrednost.
         // Brojeve i logičke elemente bez inicijalizatora Array sam postavlja na 0 i false.
         var elementType = TypeMapper.ToCppType(decl.Type.ElementType);
-        if (isString)
+        if (constructor is not null)
+        {
+            var values = constructor.Items.Select(item => EmitElementValue(decl, item, elementType));
+            line.Append($", {{{string.Join(", ", values)}}}");
+        }
+        else if (isString)
             line.Append($", {elementType}({GetStringInitializer(decl)})");
         else if (decl.Initializer is not null)
             line.Append($", {GetBasicInitializer(decl, elementType)}");
 
         line.Append(");");
         writer.WriteLine(line.ToString());
+    }
+
+    /// <summary>
+    /// Jedna vrednost iz konstruktora niza, konvertovana u tip elementa kao inicijalizator skalara.
+    /// String dobija dužinu niza, a ne literala: <c>FixedString(3, "ab")</c>. Integer u <c>LOGICAL</c> nizu ima
+    /// <c>static_cast&lt;bool&gt;</c>, jer je ta konverzija u C++ listi "narrowing" i bez cast-a se ne kompajlira.
+    /// </summary>
+    /// <exception cref="NotSupportedException">
+    /// Isto kao <see cref="Convert"/> i <see cref="GetStringInitializer"/>.
+    /// </exception>
+    private string EmitElementValue(VariableSymbol decl, Expr value, string elementType)
+    {
+        if (decl.Type.Base == BaseType.Character)
+            return $"{elementType}({GetStringArguments(decl, value)})";
+
+        if (decl.Type.Base == BaseType.Logical && model.GetType(value).Base == BaseType.Integer)
+            return $"static_cast<{elementType}>({exprEmitter.Emit(value)})";
+
+        return Convert(decl, value, elementType, value.Span);
     }
 
     /// <summary>
@@ -163,16 +200,29 @@ public class DeclEmitter(
     /// </exception>
     private string GetBasicInitializer(VariableSymbol decl, string type)
     {
-        if (decl.Initializer is null)
-            return GetDefault(decl.Type);
-        var initType = model.GetType(decl.Initializer);
-        
-        var conversion = TypeConversions.Get(decl.Type.Base, initType.Base);
+        return decl.Initializer is null
+            ? GetDefault(decl.Type)
+            : Convert(decl, decl.Initializer, type, decl.DeclaredAt);
+    }
+
+    /// <summary>
+    /// Piše <paramref name="value"/> kao vrednost tipa promenljive (za niz: tipa elementa), po
+    /// <see cref="TypeConversions"/>.
+    /// </summary>
+    /// <param name="type">C++ tip vrednosti koja se dobija.</param>
+    /// <param name="warnAt">Mesto upozorenja F2C4001 kod <c>LossyCast</c>.</param>
+    /// <exception cref="NotSupportedException">Isto kao <see cref="GetBasicInitializer"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Isto kao <see cref="GetBasicInitializer"/>.</exception>
+    private string Convert(VariableSymbol decl, Expr value, string type, SourceSpan warnAt)
+    {
+        var valueType = model.GetType(value);
+
+        var conversion = TypeConversions.Get(decl.Type.Base, valueType.Base);
         return conversion switch
         {
-            ConversionKind.Same or ConversionKind.Implicit => exprEmitter.Emit(decl.Initializer),
-            ConversionKind.Cast => $"static_cast<{type}>({exprEmitter.Emit(decl.Initializer)})",
-            ConversionKind.LossyCast => WarnLossy(type, initType, decl),
+            ConversionKind.Same or ConversionKind.Implicit => exprEmitter.Emit(value),
+            ConversionKind.Cast => $"static_cast<{type}>({exprEmitter.Emit(value)})",
+            ConversionKind.LossyCast => WarnLossy(type, valueType, decl, value, warnAt),
             ConversionKind.Invalid => throw new NotSupportedException("Conversion not supported"),
             _ => throw new ArgumentOutOfRangeException(nameof(conversion), conversion, "Unknown ConversionKind")
         };
@@ -193,13 +243,22 @@ public class DeclEmitter(
         if (decl.Type.CharLength is null)
             throw new NotSupportedException("String must have character length");
 
-        if (decl.Initializer is null)
-            return $"{decl.Type.CharLength}";
-        
-        var conversion = TypeConversions.Get(decl.Type.Base, model.GetType(decl.Initializer).Base);
-        return conversion == ConversionKind.Same ? 
-            $"{decl.Type.CharLength}, {exprEmitter.Emit(decl.Initializer)}" : 
-            throw new NotSupportedException("Cannot convert initializer to string");
+        return decl.Initializer is null
+            ? $"{decl.Type.CharLength}"
+            : GetStringArguments(decl, decl.Initializer);
+    }
+
+    /// <summary>Argumenti <c>FixedString</c>-a sa vrednošću: <c>20, "Ana"</c>.</summary>
+    /// <exception cref="NotSupportedException">Isto kao <see cref="GetStringInitializer"/>.</exception>
+    private string GetStringArguments(VariableSymbol decl, Expr value)
+    {
+        if (decl.Type.CharLength is null)
+            throw new NotSupportedException("String must have character length");
+
+        var conversion = TypeConversions.Get(decl.Type.Base, model.GetType(value).Base);
+        return conversion == ConversionKind.Same
+            ? $"{decl.Type.CharLength}, {exprEmitter.Emit(value)}"
+            : throw new NotSupportedException("Cannot convert initializer to string");
     }
     /// <summary>
     /// Nula za tip promenljive bez inicijalizatora: gfortran promenljive glavnog programa kreću od nule,
@@ -227,9 +286,9 @@ public class DeclEmitter(
     /// (F2C4001, Warning, odluka #7) i vraća <c>static_cast</c>. Cast odseca decimale (<c>2.7</c> → <c>2</c>)
     /// isto kao gfortran, pa je izlaz ispravan, a upozorenje ne blokira generisanje.
     /// </summary>
-    private string WarnLossy(string type, FortranType initType, VariableSymbol decl)
+    private string WarnLossy(string type, FortranType valueType, VariableSymbol decl, Expr value, SourceSpan warnAt)
     {
-        diagnostics.Warning(DiagnosticCodes.LossyConversion,$"Konverzija sa gubitcima iz {initType} u {decl.Type}", decl.DeclaredAt);
-        return $"static_cast<{type}>({exprEmitter.Emit(decl.Initializer!)})";
+        diagnostics.Warning(DiagnosticCodes.LossyConversion,$"Konverzija sa gubitcima iz {valueType} u {decl.Type}", warnAt);
+        return $"static_cast<{type}>({exprEmitter.Emit(value)})";
     }
 }
