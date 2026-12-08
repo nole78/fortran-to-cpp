@@ -18,6 +18,20 @@ new = 1
 - **Sada:** alat prijavi uspeh (izlazni kod 0), a generisani C++ se ne kompajlira.
 - **Nadogradnja:** preimenovanje u CodeGen-u (`new` → `new_`) ili dijagnostika F2C4xxx. Moguća rešenja su opisana u [odluke.md](odluke.md), „Imena iz runtime-a u generisanom kodu”. Važi i za imena procedura i parametara.
 
+### Procedure i promenljive sa imenom iz C biblioteke ili runtime-a
+
+```fortran
+double precision function sqrt(a)   ! interna funkcija
+    double precision, intent(in) :: a
+```
+
+- **Sada:** alat prijavi uspeh (izlazni kod 0), a ishod zavisi od imena i potpisa (provereno 2026-12-09):
+  - ime iz C biblioteke (`sqrt`, `abs`...): C++ se ne kompajlira kad se potpis poklopi sa C funkcijom (`call of overloaded 'sqrt(double)' is ambiguous`), jer `<cmath>` i `<cstdlib>` deklarišu i globalne `::sqrt` i `::abs`. Promenljiva sa takvim imenom ne smeta;
+  - runtime ime `ipow`: procedura ili promenljiva uz celobrojni `**` daje C++ koji se ne kompajlira;
+  - runtime imena `rpow` i `concat`: **C++ se kompajlira i tiho radi pogrešno**, jer `**` odnosno `//` pozove korisnikovu proceduru umesto runtime funkcije.
+- `stop` ne spada ovde: parser ga ne prima kao ime (F2C1001).
+- **Nadogradnja:** preimenovanje preko tabele rezervisanih imena iz PR-a na `main`-u, kad se poveže sa `Transpiler`-om.
+
 ## `CONTAINS` u potprogramu ili funkciji
 
 - **Sada:** F2C3001. Domaćin interne procedure može da bude samo `PROGRAM` (ugovor #12).

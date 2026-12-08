@@ -431,6 +431,7 @@ Dopuna odluke „Čitljiviji generisani kod” #2 (2026-12-04) i odgovor na njen
 1. **Analizator označava intrinsik kao `IntrinsicCall`**, a ne kao `FunctionCall` bez simbola. Ime se razrešava ovim redom: promenljiva, funkcija iz fajla (`FunctionCall`), intrinsik, nepoznato ime. Za `IntrinsicCall` nema simbola (`GetSymbol` vraća `null`), a tip rezultata je u `GetType` kao i za svaki izraz.
    *Zašto:* CodeGen ne treba da pogađa da je poziv bez simbola intrinsik. Jedna vrednost u enumu to kaže jasno.
    *Odbačeno:* `FunctionCall` bez simbola (tiha konvencija koja se lako pokvari).
+   *Zamenjeno (2026-12-09, Intrinsici u CodeGen-u #5):* redosled je promenljiva, interna funkcija, intrinsik, eksterna funkcija. Ostalo važi.
 
 2. **Mehanizam je opšti, a faza 1 podržava samo `mod`.** Spisak intrinsika je tabela u `Semantics/Intrinsics.cs` (ime, broj argumenata, pravilo za tip rezultata). Intrinsik koji je u tabeli, a faza 1 ga ne podržava (`sqrt`, `abs`, `max`...), prijavljuje se kao `F2C3001` (Unsupported), pa nikad ne stiže do CodeGen-a. Tipovi argumenata se promovišu jednom funkcijom `SemanticAnalyzer.Promote` (odluka 11 iz 2026-11-25).
    *Zašto:* runtime ih još nema, a plan ih predviđa za nedelju 3. Dodavanje novog intrinsika je jedan red u tabeli i jedan emiter, bez izmene toka.
@@ -595,9 +596,17 @@ Ponašanje je provereno sa gfortranom 14.2 (komanda iz Verifikacije #2).
    *Zašto:* `std::` funkcija ne sme da zavisi od toga šta runtime uključuje posredno.
    *Odbačeno:* sva zaglavlja uvek (šum u svakom fajlu); uključivanje iz `runtime.hpp` (generisani kod ne bi pokazivao od čega zavisi).
 
+5. **Eksterna funkcija sa imenom intrinsika ne zaklanja intrinsik** (2026-12-09). Ime se razrešava ovim redom: promenljiva, interna funkcija, intrinsik, eksterna funkcija.
+   - Eksterna funkcija se i dalje prevodi, samo je pozivi ne gađaju. U svom telu gađa sebe (rekurzija).
+   - Na njenoj deklaraciji je upozorenje F2C2011 (`IntrinsicShadow`), kao gfortranov `-Wintrinsic-shadow`; izlazni kod se ne menja.
+   - Uz `EXTERNAL` gfortran poziva korisnikovu funkciju. `EXTERNAL` nije podržan (F2C3001), pa takav program ne daje prevod. Kad se podrži, takvo ime mora da se veže za eksternu funkciju.
+   - Eksterni potprogram sa imenom intrinsika (`call sqrt(x)`) se poziva kao i svaki drugi.
+
+   *Zašto:* gfortran tako radi, a poziv korisnikove funkcije bi tiho dao drugačiji izlaz.
+   *Odbačeno:* eksterna funkcija ispred intrinsika (ranije ponašanje); greška za takvo ime (gfortran program prevodi).
+
 *Otvoreno:*
 
-- Eksterna funkcija sa imenom intrinsika (npr. `sum` van `CONTAINS`) bez `EXTERNAL`: gfortran poziva intrinsik, a analizator funkciju iz fajla („Intrinsici” #1). Interna funkcija zaklanja intrinsik u oba.
 - `kind` argument (`real(x, 8)`, `int(x, 4)`) je ispravan Fortran, a daje F2C2005.
 - Intrinsik u konstanti (`parameter :: n = max(2, 3)`) daje F2C2007.
 - `mod(i, 0)`, i `int` ili `nint` van opsega `INTEGER`-a: nedefinisano ponašanje u C++-u.
