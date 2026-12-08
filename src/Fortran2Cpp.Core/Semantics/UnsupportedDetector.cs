@@ -30,6 +30,10 @@ public static class UnsupportedDetector
 
         foreach (var stmt in unit.Body)
             CheckStatement(stmt, diag);
+
+        // Inače bi se npr. "integer, save :: n" u internoj proceduri tiho izgubio
+        foreach (var inner in unit.Contains)
+            CheckUnit(inner, diag);
     }
 
     private static void CheckStatement(Stmt stmt,DiagnosticBag diag)

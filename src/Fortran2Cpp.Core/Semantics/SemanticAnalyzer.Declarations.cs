@@ -11,6 +11,12 @@ public sealed partial class SemanticAnalyzer
     {
         var symbol = _model.DeclareUnit(node, host);
         all.Add((node, symbol));
+        // Faza 1 podržava samo domaćina PROGRAM (ugovor #12). Unutrašnje procedure se ipak deklarišu,
+        // da pozivi ka njima ne bi dali još grešaka.
+        if (node is Procedure && !node.Contains.IsDefaultOrEmpty)
+            _diagnostic.Unsupported(DiagnosticCodes.UnsupportedStatement,
+                $"CONTAINS inside procedure '{node.Name}' is not supported in phase 1.", node.Contains[0].Span);
+
         foreach (var inner in node.Contains)
             DeclareRecursively(inner, symbol, all);
     }

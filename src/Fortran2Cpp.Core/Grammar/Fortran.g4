@@ -20,13 +20,13 @@ containsPart : CONTAINS eos (subroutineDef | functionDef)* ;
 
 subroutineDef
     : SUBROUTINE ID ('(' paramList? ')')? eos
-      specPart execPart
+      specPart execPart containsPart?
       (END_SUBROUTINE | END) ID? eos
     ;
 
 functionDef
     : typeSpec? FUNCTION ID '(' paramList? ')' resultClause? eos
-      specPart execPart
+      specPart execPart containsPart?
       (END_FUNCTION | END) ID? eos
     ;
 

@@ -466,7 +466,7 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
             parameters,
             BuildSpecPart(ctx.specPart()),
             BuildBlock(ctx.execPart().block()),
-            ImmutableArray<Procedure>.Empty,    //Contains are, for now, only available in the main program
+            BuildContains(ctx.containsPart()),  //SemanticAnalyzer reports it as unsupported
             Span(ctx));
     }
 
@@ -500,7 +500,7 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
             resultName,
             BuildSpecPart(ctx.specPart()),
             BuildBlock(ctx.execPart().block()),
-            ImmutableArray<Procedure>.Empty,
+            BuildContains(ctx.containsPart()),
             Span(ctx));
     }
 }
