@@ -24,12 +24,14 @@
 // To je ekvivalent "gfortran -fcheck=bounds".
 
 #include <array>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <initializer_list>
 #include <iostream>
+#include <limits>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -83,6 +85,65 @@ namespace f2c
                 std::abort();
             }
         #endif
+        }
+
+        // SIZE(a, dim): dužina jedne dimenzije; dim kreće od 1 i proverava se kao indeks.
+        template <std::size_t Rank>
+        std::size_t extent(const std::array<Bounds, Rank>& bounds, int dimension)
+        {
+            checkIndex(Bounds(1, Rank), 0, dimension);
+            return static_cast<std::size_t>(bounds[dimension - 1].length());
+        }
+
+        // SUM: sabira redom po kolonama, u tipu elementa. Za prazan niz je 0.
+        template <typename T, typename Source>
+        T sum(const Source& source)
+        {
+            T total{};
+            for (std::size_t k = 0; k < source.size(); ++k)
+                total += source.element(k);
+            return total;
+        }
+
+        // MAXVAL i MINVAL kao gfortran: NaN se preskače (sve NaN daje NaN), od jednakih (0.0 i -0.0)
+        // ostaje prvi, a prazan niz daje najmanju (MAXVAL) odnosno najveću (MINVAL) vrednost tipa.
+        template <typename T, typename Source, typename Better>
+        T extreme(const Source& source, T ifEmpty, Better better)
+        {
+            T result = ifEmpty;
+            bool found = false;
+            for (std::size_t k = 0; k < source.size(); ++k)
+            {
+                const T value = source.element(k);
+                if constexpr (std::is_floating_point_v<T>)
+                {
+                    if (std::isnan(value))
+                        continue;
+                }
+                if (!found || better(value, result))
+                {
+                    result = value;
+                    found = true;
+                }
+            }
+            if constexpr (std::is_floating_point_v<T>)
+            {
+                if (!found && source.size() > 0)
+                    return std::numeric_limits<T>::quiet_NaN();
+            }
+            return result;
+        }
+
+        template <typename T, typename Source>
+        T maxval(const Source& source)
+        {
+            return extreme<T>(source, std::numeric_limits<T>::lowest(), [](T a, T b) { return a > b; });
+        }
+
+        template <typename T, typename Source>
+        T minval(const Source& source)
+        {
+            return extreme<T>(source, std::numeric_limits<T>::max(), [](T a, T b) { return a < b; });
         }
 
         // Pretvara Fortran indekse u redni broj elementa u memoriji.
@@ -169,8 +230,14 @@ namespace f2c
         long lowerBound(int dimension) const { return bounds_[dimension - 1].lower; }
         long upperBound(int dimension) const { return bounds_[dimension - 1].upper; }
 
-        // Ukupan broj elemenata, kao SIZE(a).
+        // Ukupan broj elemenata, kao SIZE(a), i dužina jedne dimenzije, kao SIZE(a, dim).
         std::size_t size() const { return elements_.size(); }
+        std::size_t size(int dimension) const { return detail::extent(bounds_, dimension); }
+
+        // SUM(a), MAXVAL(a), MINVAL(a); samo za brojeve.
+        T sum() const { return detail::sum<T>(*this); }
+        T maxval() const { return detail::maxval<T>(*this); }
+        T minval() const { return detail::minval<T>(*this); }
 
         // a = 0  (ista vrednost u sve elemente)
         void fill(const T& value)
@@ -282,6 +349,10 @@ namespace f2c
         long lowerBound(int dimension) const { return bounds_[dimension - 1].lower; }
         long upperBound(int dimension) const { return bounds_[dimension - 1].upper; }
         std::size_t size() const { return detail::countElements(bounds_); }
+        std::size_t size(int dimension) const { return detail::extent(bounds_, dimension); }
+        Element sum() const { return detail::sum<Element>(*this); }
+        Element maxval() const { return detail::maxval<Element>(*this); }
+        Element minval() const { return detail::minval<Element>(*this); }
         T& element(std::size_t k) const { return cells_[k].value; }
 
     private:

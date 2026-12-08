@@ -1,7 +1,7 @@
 #ifndef F2C_OPS_HPP
 #define F2C_OPS_HPP
 
-// Operator ** iz Fortrana.
+// Operacije koje C++ nema ili ih radi drugačije: operator ** i celobrojni SIGN.
 //
 //   i ** n   (oba INTEGER)              →  f2c::ipow(i, n)    rezultat int
 //   x ** n   (x REAL/DOUBLE, n INTEGER) →  f2c::ipow(x, n)    rezultat float/double
@@ -18,16 +18,12 @@
 
 namespace f2c
 {
-    // MOD(a, p): ostatak pri deljenju sa znakom dividend-a.
-    inline int mod(int dividend, int divisor)
+    // SIGN(a, b) za INTEGER: |a| sa znakom b, a b = 0 je pozitivno. Za realne postoji std::copysign.
+    // Računa se u unsigned, da SIGN(-2147483648, 1) ne bude nedefinisano ponašanje.
+    inline int intSign(int value, int sign)
     {
-        return dividend % divisor;
-    }
-
-    template <std::floating_point Real>
-    Real mod(Real dividend, Real divisor)
-    {
-        return std::fmod(dividend, divisor);
+        const unsigned magnitude = value < 0 ? 0u - static_cast<unsigned>(value) : static_cast<unsigned>(value);
+        return static_cast<int>(sign < 0 ? 0u - magnitude : magnitude);
     }
 
     // INTEGER ** INTEGER
