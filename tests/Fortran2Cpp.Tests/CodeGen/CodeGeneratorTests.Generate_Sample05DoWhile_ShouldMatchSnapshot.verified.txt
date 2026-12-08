@@ -1,0 +1,25 @@
+﻿#include "f2c/runtime.hpp"
+
+using namespace f2c;
+
+int main()
+{
+	int n = 0;
+	int steps = 0;
+
+	n = 27;
+	steps = 0;
+	while (n != 1)
+	{
+		if (mod(n, 2) == 0)
+		{
+			n = n / 2;
+		}
+		else
+		{
+			n = (3 * n) + 1;
+		}
+		steps = steps + 1;
+	}
+	Print() << "koraka:" << steps;
+}

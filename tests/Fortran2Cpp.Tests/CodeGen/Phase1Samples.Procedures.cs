@@ -105,6 +105,71 @@ internal static partial class Phase1Samples
         ]);
     }
 
+    /// <summary>
+    /// <c>samples/free-form/16_rekurzija.f90</c>: rekurzivna funkcija sa <c>result(f)</c> koja menja host
+    /// promenljivu <c>pozivi</c> i rekurzivan potprogram sa jednolinijskim <c>if (...) return</c>.
+    /// <c>RECURSIVE</c> se ne pamti u AST-u (odluka „Potprogrami i funkcije u CodeGen-u” #10).
+    /// </summary>
+    /// <remarks>
+    /// Procedure se ne prave preko <see cref="ProcedureBuilder"/>: <c>faktorijel</c> koristi host promenljivu,
+    /// a <c>HostVariableAnalyzer</c> čita telo iz <c>UnitSymbol.Node</c>, koji mora da bude čvor sa telom, kao
+    /// kod <c>SemanticAnalyzer</c>-a. Zato se prvo prave nevezani izrazi i čvor sa telom, pa jedinica i
+    /// promenljive, pa se izrazi vezuju (<see cref="SampleBuilder.Unbound"/>).
+    /// </remarks>
+    public static SampleAst Rekurzija()
+    {
+        var s = new SampleBuilder("16_rekurzija.f90", "rekurzija");
+        var pozivi = s.Local("pozivi", FortranType.Integer, 3);
+        var i = FortranType.Integer;
+        var l = FortranType.Logical;
+
+        // faktorijel: n i f su nevezani dok jedinica ne postoji
+        var n = new List<Expr>();
+        var f = new List<Expr>();
+        Expr N() { var e = s.Unbound("n", i); n.Add(e); return e; }
+        Expr F() { var e = s.Unbound("f", i); f.Add(e); return e; }
+        var recursiveCall = s.UnboundFunctionCall("faktorijel", i, s.Bin(BinaryOp.Sub, N(), s.Int(1), i));
+        var faktorijelNode = new Function("faktorijel", ["n"], null, "f", [],
+        [
+            s.Assign(12, s.Ref(pozivi), s.Bin(BinaryOp.Add, s.Ref(pozivi), s.Int(1), i)),
+            s.IfElse(13,
+                [s.Branch(13, s.Bin(BinaryOp.Le, N(), s.Int(1), l), s.Assign(14, F(), s.Int(1)))],
+                s.Assign(16, F(), s.Bin(BinaryOp.Mul, N(), recursiveCall, i))),
+        ], [], s.Line(9));
+        var faktorijel = s.DeclareProcedure(faktorijelNode);
+        s.BindAll(n, s.Declare(faktorijel, "n", i, VariableKind.Dummy, Intent.In));
+        s.BindAll(f, s.Declare(faktorijel, "f", i, VariableKind.FunctionResult, null));
+        s.BindAll([recursiveCall], faktorijel);
+
+        // odbrojavanje
+        var m = new List<Expr>();
+        Expr M() { var e = s.Unbound("n", i); m.Add(e); return e; }
+        var recursiveCallStmt = new CallStmt("odbrojavanje", [s.Bin(BinaryOp.Sub, M(), s.Int(1), i)], s.Line(24));
+        var odbrojavanjeNode = new Subroutine("odbrojavanje", ["n"], [],
+        [
+            s.If(22, s.Bin(BinaryOp.Eq, M(), s.Int(0), l), s.Return(22)),
+            s.Print(23, s.Str("ulaz"), M()),
+            recursiveCallStmt,
+            s.Print(25, s.Str("izlaz"), M()),
+        ], [], s.Line(20));
+        var odbrojavanje = s.DeclareProcedure(odbrojavanjeNode);
+        s.BindAll(m, s.Declare(odbrojavanje, "n", i, VariableKind.Dummy, Intent.In));
+        s.BindAll([recursiveCallStmt], odbrojavanje);
+
+        var mainCall = s.UnboundFunctionCall("faktorijel", i, s.Int(5));
+        var mainCallStmt = new CallStmt("odbrojavanje", [s.Int(3)], s.Line(7));
+        s.BindAll([mainCall], faktorijel);
+        s.BindAll([mainCallStmt], odbrojavanje);
+
+        return s.Build("16_rekurzija",
+        [
+            s.Assign(4, s.Ref(pozivi), s.Int(0)),
+            s.Print(5, s.Str("faktorijel(5) ="), mainCall),
+            s.Print(6, s.Str("poziva:"), s.Ref(pozivi)),
+            mainCallStmt,
+        ]);
+    }
+
     private sealed partial class SampleBuilder
     {
         private readonly List<ProcedureBuilder> _procedures = [];
@@ -139,12 +204,46 @@ internal static partial class Phase1Samples
 
         public Stmt Return(int line) => new ReturnStmt(L(line));
 
+        public SourceSpan Line(int line) => L(line);
+
+        // Procedure napravljene sa telom od početka (Rekurzija), redom kao u izvoru
+        private readonly List<Procedure> _declaredProcedures = [];
+
+        /// <summary>Interna procedura nad čvorom koji već ima telo, pa je <c>UnitSymbol.Node</c> pravi čvor.</summary>
+        public UnitSymbol DeclareProcedure(Procedure node)
+        {
+            _declaredProcedures.Add(node);
+            return _model.DeclareUnit(node, _unit);
+        }
+
+        public VariableSymbol Declare(UnitSymbol unit, string name, FortranType type, VariableKind kind, Intent? intent) =>
+            _model.DeclareVariable(unit, name, type, kind, intent);
+
+        /// <summary>Ime sa tipom, bez simbola; vezuje se kasnije preko <see cref="BindAll"/>.</summary>
+        public Expr Unbound(string name, FortranType type) => Typed(new NameExpr(name, L(_line)), type);
+
+        /// <summary>Poziv funkcije bez simbola; vezuje se kasnije preko <see cref="BindAll"/>.</summary>
+        public Expr UnboundFunctionCall(string name, FortranType type, params Expr[] args)
+        {
+            var call = Typed(new NameOrCall(name, [.. args], L(_line)), type);
+            _model.SetKind((NameOrCall)call, NameOrCallKind.FunctionCall);
+            return call;
+        }
+
+        public void BindAll(IEnumerable<Node> nodes, Symbol symbol)
+        {
+            foreach (var node in nodes)
+                _model.Bind(node, symbol);
+        }
+
         public Stmt Stop(int line, Expr? code) => new StopStmt(code, L(line));
     }
 
     /// <summary>
     /// Interna procedura: simbol se deklariše nad čvorom bez tela (parametri su već u njemu), a
     /// <c>Build</c> programa uzima čvor sa telom.
+    /// <c>UnitSymbol.Node</c> zato ostaje čvor bez tela, pa <c>HostVariableAnalyzer</c> ne vidi host promenljive
+    /// koje procedura koristi. Za proceduru sa host promenljivama koristi <see cref="SampleBuilder.DeclareProcedure"/>.
     /// </summary>
     private sealed class ProcedureBuilder(SemanticModelBuilder model, UnitSymbol symbol, Procedure placeholder)
     {

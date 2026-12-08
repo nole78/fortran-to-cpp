@@ -9,9 +9,9 @@ internal sealed record SampleAst(string Name, CompilationUnit Unit, SemanticMode
 
 /// <summary>
 /// Uzorci iz kriterijuma prihvatanja issue-a #14 (<c>01_hello</c>, <c>02_aritmetika</c>, <c>07_tipovi</c>,
-/// <c>15_pravougaonik</c>) i #15 (<c>03_if</c>, <c>06_logika</c>, <c>13_veliko_malo</c>, <c>14_zbir</c>, u
-/// <c>Phase1Samples.ControlFlow.cs</c>) i #16 (<c>08_nizovi</c>, u <c>Phase1Samples.Arrays.cs</c>) i #17 (<c>09</c>–<c>12</c>, u
-/// <c>Phase1Samples.Procedures.cs</c>), bez parsera. Svaki izraz ima tip u modelu (ugovor #6), a tip međurezultata je
+/// <c>15_pravougaonik</c>) i #15 (<c>03_if</c>, <c>04_do</c>, <c>05_do_while</c>, <c>06_logika</c>, <c>13_veliko_malo</c>,
+/// <c>14_zbir</c>, u <c>Phase1Samples.ControlFlow.cs</c>) i #16 (<c>08_nizovi</c>, u <c>Phase1Samples.Arrays.cs</c>) i #17
+/// (<c>09</c>–<c>12</c> i <c>16_rekurzija</c>, u <c>Phase1Samples.Procedures.cs</c>), bez parsera. Svaki izraz ima tip u modelu (ugovor #6), a tip međurezultata je
 /// onaj koji bi dao SemanticAnalyzer (promocija u širi tip, ugovor #11). Brojevi linija prate
 /// <c>samples/free-form/</c>.
 /// Koriste ih snapshot testovi u <see cref="CodeGeneratorTests"/> i E2E testovi u <c>EndToEnd/</c>.
@@ -21,7 +21,7 @@ internal static partial class Phase1Samples
     public static IEnumerable<SampleAst> All() =>
         [
             Hello(), Aritmetika(), Tipovi(), Pravougaonik(), If(), Logika(), VelikoMalo(), Zbir(), Nizovi(),
-            Potprogram(), Funkcija(), Stop(), Nastavak(),
+            Potprogram(), Funkcija(), Stop(), Nastavak(), Do(), DoWhile(), Rekurzija(),
         ];
 
     /// <summary>
@@ -254,7 +254,11 @@ internal static partial class Phase1Samples
 
         public SampleAst Build(string sampleName, ImmutableArray<Stmt> body)
         {
-            var program = _placeholder with { Body = body, Contains = [.. _procedures.Select(p => p.Node)] };
+            var program = _placeholder with
+            {
+                Body = body,
+                Contains = [.. _procedures.Select(p => p.Node), .. _declaredProcedures],
+            };
             _model.Bind(program, _unit);
             var unit = new CompilationUnit(_file, [program], L(1));
             return new SampleAst(sampleName, unit, _model.Build());

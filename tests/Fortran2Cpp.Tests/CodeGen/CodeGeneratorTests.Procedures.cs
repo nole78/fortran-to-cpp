@@ -495,4 +495,27 @@ public partial class CodeGeneratorTests
         cpp.ShouldContain("Print() << \"zbir =\" << c << \"gotovo\";");
         return Verify(cpp);
     }
+
+    /// <summary>
+    /// <c>samples/free-form/16_rekurzija.f90</c> (<see cref="Phase1Samples.Rekurzija"/>).
+    /// Rekurzivna funkcija dobija host promenljivu <c>pozivi</c> kao parametar i prosleđuje je sama sebi.
+    /// </summary>
+    [Fact]
+    public Task Generate_Sample16Rekurzija_ShouldMatchSnapshot()
+    {
+        // Arrange
+        var sample = Phase1Samples.Rekurzija();
+
+        // Act
+        var cpp = Generate(sample);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
+        cpp.ShouldContain("int faktorijel(const int& n, int& pozivi);");
+        cpp.ShouldContain("void odbrojavanje(const int& n);");
+        cpp.ShouldContain("faktorijel(n - 1, pozivi)");
+        cpp.ShouldContain("return;");
+        return Verify(cpp);
+    }
 }

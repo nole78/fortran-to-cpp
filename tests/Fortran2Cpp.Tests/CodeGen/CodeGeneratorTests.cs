@@ -380,6 +380,47 @@ public partial class CodeGeneratorTests
     }
 
     /// <summary>
+    /// <c>samples/free-form/04_do.f90</c> (AST u <see cref="Phase1Samples.Do"/>).
+    /// Negativan korak broji naniže, <c>CYCLE</c> je <c>continue</c>, a <c>EXIT</c> je <c>break</c>.
+    /// </summary>
+    [Fact]
+    public Task Generate_Sample04Do_ShouldMatchSnapshot()
+    {
+        // Arrange
+        var sample = Phase1Samples.Do();
+
+        // Act
+        var cpp = Generate(sample);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
+        cpp.ShouldContain("i >= 1");
+        cpp.ShouldContain("continue;");
+        cpp.ShouldContain("break;");
+        return Verify(cpp);
+    }
+
+    /// <summary>
+    /// <c>samples/free-form/05_do_while.f90</c> (AST u <see cref="Phase1Samples.DoWhile"/>).
+    /// </summary>
+    [Fact]
+    public Task Generate_Sample05DoWhile_ShouldMatchSnapshot()
+    {
+        // Arrange
+        var sample = Phase1Samples.DoWhile();
+
+        // Act
+        var cpp = Generate(sample);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
+        cpp.ShouldContain("while (n != 1)");
+        return Verify(cpp);
+    }
+
+    /// <summary>
     /// <c>samples/free-form/06_logika.f90</c> (AST u <see cref="Phase1Samples.Logika"/>).
     /// Logički izrazi i poređenja su u C++-u slabiji od <c>&lt;&lt;</c>, pa stavka PRINT-a ne sme da se
     /// raspadne: <c>Print() &lt;&lt; p &amp;&amp; q</c> bi bio <c>(Print() &lt;&lt; p) &amp;&amp; q</c>.
