@@ -221,10 +221,12 @@ public sealed class Phase1SamplesTests : IDisposable
     }
 
     /// <summary>
-    /// <c>integer :: v(3) = [1, 2]</c> i <c>= [1, 2, 3, 4]</c>. Analizator broj vrednosti ne proverava, pa ga u
+    /// <c>integer :: v(3) = [1]</c>, <c>= [1, 2]</c> i <c>= [1, 2, 3, 4]</c>. Spisak sa jednom vrednošću ne sme da
+    /// popuni ceo niz. Analizator broj vrednosti ne proverava, pa ga u
     /// Debug build-u hvata runtime, kao proveru granica: poruka na stderr i prekid, bez ispisa niza.
     /// </summary>
     [Theory]
+    [InlineData(1)]
     [InlineData(2)]
     [InlineData(4)]
     public async Task Run_ArrayConstructorWithWrongCount_ShouldAbortWithMessage(int values)
