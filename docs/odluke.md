@@ -39,7 +39,7 @@ Fajlovi: `src/Fortran2Cpp.Core/Ast/`, `Diagnostics/`, `Semantics/SemanticModel.c
 
 13. **`DO` bez kontrole:** Poseban čvor `DoInfinite`, a ne `DoWhile` sa `Condition = null`.
 
-14. **`STOP` i `RETURN`:** Oba u fazi 1. `STOP` ide kroz `fortran::stop(...)` u runtime-u i podržava `stop`, `stop <int>` i `stop 'tekst'`. `RETURN` u podprogramu je `return;`, u funkciji `return <rezultat>;`, a u glavnom programu je semantička greška (F2C2xxx).
+14. **`STOP` i `RETURN`:** Oba u fazi 1. `STOP` ide kroz `stop(...)` iz `runtime/f2c/stop.hpp` (bez `f2c::`, „Imena iz runtime-a u generisanom kodu”) i podržava `stop`, `stop <int>` i `stop 'tekst'`. `RETURN` u podprogramu je `return;`, u funkciji `return <rezultat>;`, a u glavnom programu je semantička greška (F2C2xxx).
 *Zašto:* trivijalno i često u korpusu. Verifikacija mora da poredi i kod izlaza procesa (`stop 3` vraća 3), a runtime funkcija drži to ponašanje na jednom mestu.
 
 15. **Obilazak AST-a:** `switch` pattern matching. ANTLR visitor ostaje samo za prelazak sa parse stabla na AST
@@ -477,3 +477,37 @@ Dopuna odluka o runtime-u (2026-11-27, #2) i „Čitljiviji generisani kod” #3
    *Odbačeno:* `v.fill(0)` za `v = 0` (poseban slučaj van obima #16).
 
 *Otvoreno:* analizator ne proverava da li broj vrednosti u konstruktoru odgovara veličini niza. gfortran takav program ne kompajlira, a `convert` ga prevodi i greška se vidi tek pri pokretanju.
+
+## 2026-12-08: Potprogrami i funkcije u CodeGen-u (#17)
+
+1. **Redosled izlaza:** zaglavlje, prototipovi svih procedura (eksternih i internih, redom iz izvora), njihove definicije, pa `int main()`.
+   *Zašto:* međusobni pozivi i rekurzija rade bez obzira na redosled u Fortranu.
+   *Odbačeno:* sortiranje definicija po pozivima (ne rešava cikluse).
+
+2. **Potpis.** Potprogram je `void`, a funkcija vraća tip rezultata. Dummy argument je `T&`, a za `INTENT(IN)` `const T&`; string je `FixedString&`, niz `Array<T, Rank>&`. Rezultat funkcije je lokalna promenljiva (ime funkcije ili ime iz `RESULT`), inicijalizovana na nulu, sa `return` na kraju tela, osim kad se telo već završava sa `RETURN`.
+   *Odbačeno:* prosleđivanje `INTENT(IN)` skalara po vrednosti (potpis zavisi od tipa, a menja ponašanje kad se argument i host promenljiva preklapaju).
+
+3. **Host promenljive** („Čitljiviji generisani kod” #1) računa `HostVariableAnalyzer`. Konstanta programa (`PARAMETER`) je u tom spisku kao i promenljiva, ali kao `const T&`; lokalna konstanta procedure koja od nje zavisi je zato `const`, a ne `constexpr`. Kad procedura ima svoju promenljivu istog imena, a host promenljivu samo prosleđuje dalje, taj parametar se zove `ime_host`.
+
+4. **Argument koji nije promenljiva** (literal, izraz, `(x)`, `PARAMETER`) za parametar bez `INTENT`-a piše se kao `Temporary(vrednost)` (`runtime/f2c/args.hpp`). Za `INTENT(IN)` ide direktno, osim `(x)`, koji ostaje kopija.
+   *Zašto:* C++ ne vezuje privremenu vrednost za `T&`, a pomoćna promenljiva pre naredbe ne radi u uslovu `DO WHILE` i `ELSE IF`, koji se računaju više puta ili samo ponekad.
+   *Odbačeno:* privremene promenljive pre naredbe.
+
+   - `INTENT(IN)` promenljiva prosleđena parametru bez `INTENT`-a piše se sa `const_cast`, jer gfortran prosleđuje istu promenljivu.
+   - Za `INTENT(OUT)` i `INTENT(INOUT)` argument koji ne sme da se menja daje F2C4002 (gfortran to ne kompajlira, a analizator još ne proverava).
+   - Tipovi argumenta i parametra se uvek slažu, jer analizator razliku odbija (F2C2006), pa CodeGen nema `static_cast` za argumente; nesaglasnost je izuzetak.
+   - Potprogram koji menja dummy vezan za literal nije ispravan Fortran (gfortran se tada ruši), a prevod menja privremenu kopiju.
+
+5. **String argumenti.** Literal i `//` se pakuju u `FixedString(dužina, vrednost)`, sa dužinom parametra ili, za `len=*`, vrednosti (u bajtovima, kao gfortran). F2C4002 daju: promenljiva čija dužina nije jednaka fiksnoj dužini parametra, vrednost kraća od parametra i parametar čija dužina nije broj ni `*`.
+   *Zašto:* `FixedString&` nosi dužinu argumenta, pa bi procedura videla više ili manje znakova nego u Fortranu.
+
+6. **`SAVE`.** Lokalna promenljiva procedure sa inicijalizatorom (`VariableSymbol.IsSaved`) je `static`. Atribut i naredba `SAVE` nisu podržani (F2C3001), sada i u internim procedurama.
+
+7. **Deklaracija tipa funkcije** (`integer :: kvadrat` uz eksternu funkciju `kvadrat` koja se poziva) ne daje promenljivu, jer bi u C++-u zaklonila funkciju.
+
+8. **Ostaje F2C4002:** funkcija koja vraća niz, rezultat `character` bez dužine zadate brojem, interna i eksterna procedura sa istim imenom.
+
+9. **Niz kao argument (privremeno).** Dummy niz mora da ima granice iz svoje deklaracije, a `Array&` nosi granice stvarnog argumenta. Dok se ne odluči o rešenju, prevodi se samo ceo niz čije su granice i granice parametra iste konstante; sve ostalo, uključujući `real :: a(n)`, daje F2C4002.
+   *Otvoreno:* pogled u runtime-u koji deli elemente, a ima granice iz deklaracije (predlog), ili da ovo ograničenje ostane.
+
+*Otvoreno:* parser ne poznaje `recursive`, a gfortran bez njega odbija rekurzivan poziv, pa rekurzivne procedure još ne mogu da se prevedu. Imena procedura koja su zauzeta u C++-u spadaju pod otvoreno pitanje iz „Imena iz runtime-a”.
