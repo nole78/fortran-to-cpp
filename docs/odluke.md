@@ -529,4 +529,6 @@ Dopuna odluka o runtime-u (2026-11-27, #2) i „Čitljiviji generisani kod” #3
 
     *Odbačeno:* pamćenje `recursive` u AST-u da bi se odbijala rekurzija bez njega (izmena ugovora za program koji ionako pada na verifikaciji); rezervisana reč u lekseru (promenljiva `recursive` više ne bi mogla da se parsira).
 
+11. **String `PARAMETER`.** Analizator računa string literale i `//`. `ConstantValue` ima tačno deklarisanu dužinu (dopunjen razmacima ili odsečen), a za `len=*` dužina u `FortranType.CharLength` je dužina vrednosti u UTF-8 bajtovima, kao u gfortranu. Ugovor se ne menja.
+
 *Otvoreno:* imena procedura koja su zauzeta u C++-u spadaju pod otvoreno pitanje iz „Imena iz runtime-a”. Sva poznata ograničenja i predlozi za nadogradnju su u [ogranicenja.md](ogranicenja.md).

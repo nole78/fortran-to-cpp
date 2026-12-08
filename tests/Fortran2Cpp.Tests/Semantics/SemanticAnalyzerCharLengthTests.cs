@@ -73,4 +73,66 @@ public class SemanticAnalyzerCharLengthTests
         diagnostic.Code.ShouldBe(DiagnosticCodes.TypeMismatch);
         diagnostic.Severity.ShouldBe(Severity.Error);
     }
+
+    /// <summary>
+    /// Vrednost string <c>PARAMETER</c>-a je dopunjena razmacima ili odsečena na dužinu, a za <c>len=*</c>
+    /// dužina je dužina vrednosti (u bajtovima, kao gfortran).
+    /// </summary>
+    [Theory]
+    [InlineData("character(len=2), parameter :: t = 'ab'", "ab", 2)]
+    [InlineData("character(len=4), parameter :: t = 'ab'", "ab  ", 4)]
+    [InlineData("character(len=1), parameter :: t = 'ab'", "a", 1)]
+    [InlineData("character(len=*), parameter :: t = 'abc'", "abc", 3)]
+    [InlineData("character(len=*), parameter :: t = ''", "", 0)]
+    [InlineData("character(len=*), parameter :: t = 'ab' // 'cd'", "abcd", 4)]
+    [InlineData("character(len=*), parameter :: t = 'č'", "č", 2)]
+    public void Analyze_StringParameter_ShouldStoreValueAndLength(string declaration, string value, long length)
+    {
+        // Arrange
+        var source = $"program p\n{declaration}\nend program p";
+
+        // Act
+        var result = FortranTranspiler.Analyze(source, "test.f90");
+
+        // Assert
+        result.Diagnostics.ShouldBeEmpty();
+        var symbol = result.Model!.Units[0].Lookup("t")!;
+        symbol.ConstantValue.ShouldBe(value);
+        symbol.Type.CharLength.ShouldBe(length);
+    }
+
+    /// <summary>Konstanta u drugoj konstanti nosi razmake do svoje dužine.</summary>
+    [Fact]
+    public void Analyze_ConcatOfStringParameters_ShouldKeepPadding()
+    {
+        // Arrange
+        var source = "program p\ncharacter(len=3), parameter :: a = 'x'\n"
+            + "character(len=*), parameter :: b = a // '|'\nend program p";
+
+        // Act
+        var result = FortranTranspiler.Analyze(source, "test.f90");
+
+        // Assert
+        result.Diagnostics.ShouldBeEmpty();
+        result.Model!.Units[0].Lookup("b")!.ConstantValue.ShouldBe("x  |");
+    }
+
+    /// <summary>Konstanta pogrešnog tipa ostaje greška i kad analizator ume da je izračuna.</summary>
+    [Theory]
+    [InlineData("integer, parameter :: t = 'ab'")]
+    [InlineData("character(len=2), parameter :: t = 5")]
+    [InlineData("character(len=*), parameter :: t = 5")]
+    public void Analyze_ParameterOfWrongType_ShouldReportTypeMismatch(string declaration)
+    {
+        // Arrange
+        var source = $"program p\n{declaration}\nend program p";
+
+        // Act
+        var result = FortranTranspiler.Analyze(source, "test.f90");
+
+        // Assert
+        var diagnostic = result.Diagnostics.ShouldHaveSingleItem();
+        diagnostic.Code.ShouldBe(DiagnosticCodes.TypeMismatch);
+        diagnostic.Severity.ShouldBe(Severity.Error);
+    }
 }

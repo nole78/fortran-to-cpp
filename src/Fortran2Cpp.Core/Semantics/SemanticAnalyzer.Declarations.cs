@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text;
 using Fortran2Cpp.Core.Ast;
 using Fortran2Cpp.Core.Diagnostics;
 
@@ -93,6 +94,15 @@ public sealed partial class SemanticAnalyzer
             if (constant is null)
                 _diagnostic.Error(DiagnosticCodes.NonConstantParameter,
                     $"Constant value '{entity.Name}' isn't a constant expression.", entity.Span);
+        }
+
+        // String konstanta ima tačno deklarisanu dužinu, a za len=* dužinu vrednosti (u bajtovima, kao gfortran)
+        if (type.Base == BaseType.Character && constant is string text)
+        {
+            if (type.CharLength is { } length)
+                constant = FitToLength(text, length);
+            else
+                type = type with { CharLength = Encoding.UTF8.GetByteCount(text) };
         }
 
         var symbol = _model.DeclareVariable(unit, entity.Name, type, kind, intent,
@@ -199,6 +209,14 @@ public sealed partial class SemanticAnalyzer
         }
     }
 
+    // Odseca ili dopunjava razmacima, kao dodela stringu
+    private static string FitToLength(string text, long length)
+    {
+        while (Encoding.UTF8.GetByteCount(text) > length)
+            text = text[..^1];
+        return text + new string(' ', (int)(length - Encoding.UTF8.GetByteCount(text)));
+    }
+
     private object? TryEvalConstant(UnitSymbol unit, Expr e)
     {
         switch (e)
@@ -208,6 +226,11 @@ public sealed partial class SemanticAnalyzer
                 return double.TryParse(r.Text.Replace('d', 'e').Replace('D', 'e'),
                     NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : null;
             case LogicalLiteral l: return l.Value;
+            case StringLiteral s: return s.Value;
+            case BinaryExpr { Op: BinaryOp.Concat } c:
+                return TryEvalConstant(unit, c.Left) is string left && TryEvalConstant(unit, c.Right) is string right
+                    ? left + right
+                    : null;
             case ParenExpr p: return TryEvalConstant(unit, p.Inner);
             case NameExpr n:
                 return ResolveVariable(unit, n.Name) is { Kind: VariableKind.NamedConstant } v ? v.ConstantValue : null;

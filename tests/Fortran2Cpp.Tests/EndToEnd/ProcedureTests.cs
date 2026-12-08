@@ -26,6 +26,34 @@ public sealed class ProcedureTests : IDisposable
     // Svaki slučaj je ceo program
     private static readonly Dictionary<string, string> Cases = new()
     {
+        ["string_parameters"] = """
+            program p
+                implicit none
+                character(len=4), parameter :: padded = 'ab'
+                character(len=1), parameter :: cut = 'xy'
+                character(len=*), parameter :: greeting = 'Zdravo'
+                character(len=*), parameter :: joined = padded // '|' // greeting
+                character(len=*), parameter :: accent = 'čaj'
+                character(len=*), parameter :: quoted = 'it''s'
+                character(len=10) :: copy
+                copy = joined
+                print *, '[', padded, ']', '[', cut, ']', '[', greeting, ']'
+                print *, '[', joined, ']', '[', copy, ']', '[', accent, ']'
+                call show(greeting)
+                call show(quoted)
+                call host()
+                if (padded == 'ab') print *, 'equal'
+            contains
+                subroutine show(text)
+                    character(len=*), intent(in) :: text
+                    print *, '[', text, ']'
+                end subroutine show
+                subroutine host()
+                    character(len=*), parameter :: twice = greeting // greeting
+                    print *, '[', twice, ']', '[', padded, ']'
+                end subroutine host
+            end program p
+            """,
         ["recursion"] = """
             program p
                 implicit none
@@ -464,7 +492,7 @@ public sealed class ProcedureTests : IDisposable
     };
 
     public static TheoryData<string> CaseNames() => new(
-        "recursion", "character_length_from_parameter", "host_variables_transitive", "host_variable_shadowed_by_caller", "save_keeps_value",
+        "string_parameters", "recursion", "character_length_from_parameter", "host_variables_transitive", "host_variable_shadowed_by_caller", "save_keeps_value",
         "arguments_that_are_not_variables", "strings", "intent_in_passed_on", "array_with_same_bounds",
         "loop_bounds_changed_by_calls", "return_and_external_procedures", "dummy_array_bounds_from_declaration",
         "dummy_array_passed_on");
