@@ -8,6 +8,35 @@ namespace Fortran2Cpp.Tests.CodeGen;
 // Standardna zaglavlja koja traže intrinsici (#50, odluka „Intrinsici u CodeGen-u”).
 public partial class CodeGeneratorTests
 {
+    /// <summary>
+    /// <c>samples/free-form/17_intrinsici.f90</c> (<see cref="Phase1Samples.Intrinsici"/>).
+    /// <c>mod</c> je <c>%</c> u zagradama, celobrojni <c>sign</c> je runtime <c>intSign</c>, redukcije su metode niza,
+    /// a zaglavlja su samo ona koja kod koristi.
+    /// </summary>
+    [Fact]
+    public Task Generate_Sample17Intrinsici_ShouldMatchSnapshot()
+    {
+        // Arrange
+        var sample = Phase1Samples.Intrinsici();
+
+        // Act
+        var cpp = Generate(sample);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldNotBeNull();
+        cpp.ShouldContain("#include \"f2c/runtime.hpp\"\n#include <algorithm>\n#include <cmath>\n#include <cstdlib>\n");
+        cpp.ShouldContain("10 * (i % 3)");
+        cpp.ShouldContain("std::fmod(");
+        cpp.ShouldContain("intSign(5, i)");
+        cpp.ShouldContain("static_cast<int>(std::lround(y))");
+        cpp.ShouldContain("k.sum()");
+        cpp.ShouldContain("static_cast<int>(g.size(2))");
+        // runtime mod više ne postoji; jedini "mod(" je u std::fmod
+        cpp.Replace("std::fmod(", "").ShouldNotContain("mod(");
+        return Verify(cpp);
+    }
+
     // print *, <intrinsic>(a)
     private PrintStmt PrintIntrinsic(string name, BaseType type, UnitSymbol unit)
     {
