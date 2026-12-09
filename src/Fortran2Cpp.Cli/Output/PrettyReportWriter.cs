@@ -29,16 +29,17 @@ public sealed class PrettyReportWriter : IReportWriter
     /// <param name="report">izveštaj provere</param>
     /// <param name="reportIsTerminal">isto za izveštaj</param>
     /// <param name="noColor"><c>NO_COLOR</c>: bez boja i na terminalu</param>
-    public PrettyReportWriter(string sourcePath, TextWriter stderr, bool stderrIsTerminal, TextWriter report, bool reportIsTerminal, bool noColor)
+    /// <param name="width">zadata širina konzole (testovi prelamanja); bez nje se uzima širina terminala</param>
+    public PrettyReportWriter(string sourcePath, TextWriter stderr, bool stderrIsTerminal, TextWriter report, bool reportIsTerminal, bool noColor, int? width = null)
     {
         _sourcePath = sourcePath;
-        _stderr = CreateConsole(stderr, stderrIsTerminal && !noColor, stderrIsTerminal);
+        _stderr = CreateConsole(stderr, stderrIsTerminal && !noColor, stderrIsTerminal, width);
         _report = ReferenceEquals(stderr, report)
             ? _stderr
-            : CreateConsole(report, reportIsTerminal && !noColor, reportIsTerminal);
+            : CreateConsole(report, reportIsTerminal && !noColor, reportIsTerminal, width);
     }
 
-    private static IAnsiConsole CreateConsole(TextWriter writer, bool colors, bool isTerminal)
+    private static IAnsiConsole CreateConsole(TextWriter writer, bool colors, bool isTerminal, int? width)
     {
         var console = AnsiConsole.Create(new AnsiConsoleSettings
         {
@@ -46,8 +47,12 @@ public sealed class PrettyReportWriter : IReportWriter
             Ansi = colors ? AnsiSupport.Detect : AnsiSupport.No,
             ColorSystem = colors ? ColorSystemSupport.Detect : ColorSystemSupport.NoColors,
             Interactive = InteractionSupport.No,
+            // Bez dodataka za poznate CI sisteme (npr. GitHub Actions), koji bi uključili ANSI kodove uprkos Ansi = No
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false },
         });
-        if (!isTerminal)
+        if (width is not null)
+            console.Profile.Width = width.Value;
+        else if (!isTerminal)
             console.Profile.Width = NonTerminalWidth;
         return console;
     }
@@ -72,7 +77,7 @@ public sealed class PrettyReportWriter : IReportWriter
         var lineNumber = span.IsNone ? 1 : span.StartLine;
         var margin = new string(' ', lineNumber.ToString().Length + 1);
 
-        console.MarkupLine($"[{color} bold]{severity}[[{Esc(diagnostic.Code)}]][/][bold]: {Esc(diagnostic.Message)}[/]");
+        WriteHanging(console, $"[{color} bold]{severity}[[{Esc(diagnostic.Code)}]][/][bold]: [/]", diagnostic.Message, "bold");
 
         if (!span.IsNone)
             console.MarkupLine($"{margin}[blue]-->[/] {Esc(span.ToString())}");
@@ -85,9 +90,9 @@ public sealed class PrettyReportWriter : IReportWriter
         }
 
         if (explanation?.Help is not null)
-            console.MarkupLine($"{margin} [blue]=[/] [bold]help[/]: {Esc(explanation.Help)}");
+            WriteHanging(console, $"{margin} [blue]=[/] [bold]help[/]: ", explanation.Help);
         if (explanation is not null)
-            console.MarkupLine($"{margin} [blue]=[/] [bold]more[/]: fortran2cpp explain {Esc(diagnostic.Code)}");
+            WriteHanging(console, $"{margin} [blue]=[/] [bold]more[/]: ", $"fortran2cpp explain {diagnostic.Code}");
 
         console.WriteLine();
     }
@@ -165,7 +170,7 @@ public sealed class PrettyReportWriter : IReportWriter
             text += $" (exit code {(int)ExitCode.TranslationFailed}: {Meaning(ExitCode.TranslationFailed)})";
 
         var color = cppGenerated ? (warnings > 0 ? "yellow" : "green") : "red";
-        _stderr.MarkupLine($"[{color} bold]{Esc(text)}[/]");
+        WriteHanging(_stderr, $"[{color} bold]Translation: [/]", text["Translation: ".Length..], $"{color} bold");
     }
 
     // ----- izveštaj provere -----
@@ -187,7 +192,7 @@ public sealed class PrettyReportWriter : IReportWriter
                 _report.MarkupLine($"  [{color}]{symbol}[/] {Esc(label)}  [{color}]{output.Result}[/]");
 
                 foreach (var difference in Differences(output.ComparisonResult))
-                    _report.MarkupLine($"      {Esc(difference)}");
+                    WriteHanging(_report, "      ", difference);
             }
 
             _report.WriteLine();
@@ -202,7 +207,8 @@ public sealed class PrettyReportWriter : IReportWriter
             text += $", build files kept in {keptFolder}";
         text += $" (exit code {(int)exitCode}: {Meaning(exitCode)})";
 
-        _report.MarkupLine($"[{(exitCode == ExitCode.Success ? "green" : "red")} bold]{Esc(text)}[/]");
+        var color = exitCode == ExitCode.Success ? "green" : "red";
+        WriteHanging(_report, $"[{color} bold]Summary: [/]", text["Summary: ".Length..], $"{color} bold");
     }
 
     private static string InputLabel(VerifierOutput output) => output.InputFileName ?? "(no input)";
@@ -251,6 +257,50 @@ public sealed class PrettyReportWriter : IReportWriter
     };
 
     private static string Count(int n, string noun) => $"{n} {noun}{(n == 1 || noun == "unsupported" ? "" : "s")}";
+
+    // Red sa prefiksom: kad tekst ne stane u širinu konzole, prelama se po rečima, a nastavak je uvučen ispod
+    // početka teksta, a ne od kolone 0. Prelamanje radi alat sam (a ne Spectre), da ne ostanu razmaci na kraju reda.
+    private static void WriteHanging(IAnsiConsole console, string prefixMarkup, string text, string? style = null)
+    {
+        var prefixWidth = Markup.Remove(prefixMarkup).Length;
+        var available = Math.Max(console.Profile.Width - prefixWidth, MinWrapWidth);
+        var indent = new string(' ', prefixWidth);
+
+        var first = true;
+        foreach (var line in Wrap(text, available))
+        {
+            var body = Esc(line);
+            if (style is not null && line.Length > 0)
+                body = $"[{style}]{body}[/]";
+            console.MarkupLine((first ? prefixMarkup : indent) + body);
+            first = false;
+        }
+    }
+
+    private const int MinWrapWidth = 20;
+
+    // Redovi teksta koji se već prelama na \n ostaju kakvi jesu; duže se lome na razmaku
+    private static IEnumerable<string> Wrap(string text, int width)
+    {
+        foreach (var paragraph in text.Replace("\r\n", "\n").Split('\n'))
+        {
+            var current = new StringBuilder();
+            foreach (var word in paragraph.Split(' '))
+            {
+                if (current.Length > 0 && current.Length + 1 + word.Length > width)
+                {
+                    yield return current.ToString();
+                    current.Clear();
+                }
+
+                if (current.Length > 0)
+                    current.Append(' ');
+                current.Append(word);
+            }
+
+            yield return current.ToString();
+        }
+    }
 
     private static string Esc(string text) => Markup.Escape(text);
 }

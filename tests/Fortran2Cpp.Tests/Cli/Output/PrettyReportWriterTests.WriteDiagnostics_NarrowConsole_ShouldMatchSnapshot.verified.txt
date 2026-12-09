@@ -1,0 +1,13 @@
+﻿unsupported[F2C3003]: Arrays whose rang is greater that 2
+                      are not supported currently, so the
+                      declaration is skipped
+   = help: Declare arrays with explicit bounds and at most
+           two dimensions, and write array ranges as loops
+           over the elements
+   = more: fortran2cpp explain F2C3003
+
+Translation: 0 errors, 1 unsupported, 0 warnings, no C++
+             generated (exit code 2: translation failed)
+Summary: 0/1 inputs match, build files kept in
+         build/fortran2cpp-abcdefgh/very/long/folder (exit
+         code 3: output differs from gfortran)

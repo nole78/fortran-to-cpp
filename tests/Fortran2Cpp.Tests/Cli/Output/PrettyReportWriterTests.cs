@@ -267,6 +267,69 @@ public sealed class PrettyReportWriterTests : IDisposable
         _stderr.ToString().ShouldContain(" 1 | " + longLine + "\n".TrimEnd());
     }
 
+    // Prelamanje na zadatoj širini: nastavak je uvučen ispod početka teksta
+
+    private PrettyReportWriter NarrowWriter(int width) =>
+        new("nema.f90", _stderr, stderrIsTerminal: false, _report, reportIsTerminal: false, noColor: false, width);
+
+    [Fact]
+    public Task WriteDiagnostics_NarrowConsole_ShouldMatchSnapshot()
+    {
+        // Arrange: dugačak help, poruka sa dva reda i sažetak koji ne staju u 60 kolona
+        var bag = new DiagnosticBag();
+        bag.Unsupported(DiagnosticCodes.UnsupportedArrayShape,
+            "Arrays whose rang is greater that 2 are not supported currently, so the declaration is skipped", SourceSpan.None);
+        var writer = NarrowWriter(60);
+
+        // Act
+        writer.WriteDiagnostics(bag.Ordered());
+        writer.WriteTranslationSummary(bag, cppGenerated: false);
+        writer.WriteVerificationSummary(
+            [Out(VerificationResult.Mismatch)], ExitCode.VerificationFailed, "build/fortran2cpp-abcdefgh/very/long/folder");
+
+        // Assert
+        return Verify(Normalize(_stderr.ToString() + _report));
+    }
+
+    [Fact]
+    public void WriteDiagnostics_HelpLongerThanWidth_ShouldIndentContinuationUnderHelpText()
+    {
+        // Arrange
+        var diagnostic = new Diagnostic(Severity.Unsupported, DiagnosticCodes.UnsupportedArrayShape, "short", SourceSpan.None);
+
+        // Act
+        NarrowWriter(60).WriteDiagnostics([diagnostic]);
+
+        // Assert
+        var lines = Normalize(_stderr.ToString()).Split('\n');
+        var helpIndex = Array.FindIndex(lines, l => l.Contains("= help: "));
+        var textColumn = lines[helpIndex].IndexOf("help: ", StringComparison.Ordinal) + "help: ".Length;
+        lines[helpIndex].Length.ShouldBeLessThanOrEqualTo(60);
+        var continuation = lines[helpIndex + 1];
+        continuation.ShouldStartWith(new string(' ', textColumn));
+        continuation.Trim().ShouldNotBeEmpty();
+        lines.Where(l => l.Length > 0).ShouldAllBe(l => l.Length <= 60);
+    }
+
+    [Fact]
+    public void WriteDiagnostics_ContinuationLineOfEveryRow_ShouldNeverStartAtColumnZero()
+    {
+        // Arrange
+        var bag = new DiagnosticBag();
+        bag.Error(DiagnosticCodes.SyntaxError, "a very long message that is going to be wrapped on a narrow console", SourceSpan.None);
+        var writer = NarrowWriter(40);
+
+        // Act
+        writer.WriteDiagnostics(bag.Ordered());
+        writer.WriteTranslationSummary(bag, cppGenerated: false);
+
+        // Assert: redovi koji počinju od kolone 0 su samo početci (zaglavlje i sažetak)
+        var starts = Normalize(_stderr.ToString()).Split('\n').Where(l => l.Length > 0 && l[0] != ' ').ToArray();
+        starts.Length.ShouldBe(2);
+        starts[0].ShouldStartWith("error[F2C1001]: ");
+        starts[1].ShouldStartWith("Translation: ");
+    }
+
     // Sažetak prevoda
 
     [Fact]

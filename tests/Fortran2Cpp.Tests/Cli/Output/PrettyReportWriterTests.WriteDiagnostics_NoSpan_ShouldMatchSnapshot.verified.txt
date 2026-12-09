@@ -1,5 +1,5 @@
 ﻿error[F2C5002]: x.cpp:1:error: expected ';'
-x.cpp:2:error: oops
+                x.cpp:2:error: oops
    = help: Open the kept build folder and compile the `.cpp` file with `g++ -std=c++20` to see the full error
    = more: fortran2cpp explain F2C5002
 
