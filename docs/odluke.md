@@ -532,3 +532,30 @@ Dopuna odluka o runtime-u (2026-11-27, #2) i „Čitljiviji generisani kod” #3
 11. **String `PARAMETER`.** Analizator računa string literale i `//`. `ConstantValue` ima tačno deklarisanu dužinu (dopunjen razmacima ili odsečen), a za `len=*` dužina u `FortranType.CharLength` je dužina vrednosti u UTF-8 bajtovima, kao u gfortranu. Ugovor se ne menja.
 
 *Otvoreno:* imena procedura koja su zauzeta u C++-u spadaju pod otvoreno pitanje iz „Imena iz runtime-a”. Sva poznata ograničenja i predlozi za nadogradnju su u [ogranicenja.md](ogranicenja.md).
+
+## 2026-12-09: AI predlozi imena (`INameSuggester`, `NameValidator`)
+
+1. **AI samo predlaže imena promenljivih, ne piše C++.** Alat prvo odredi deterministička imena (`CppNameMap`), pa model, ako je uključen, predlaže zamene. Predlog menja samo unos u mapi i to tek kad prođe validaciju.
+   *Odbačeno:* da model generiše C++ (ne može da se garantuje tačnost); petlja sa `verify` dok se ne poklopi (uvek daje `Match` jer izlaz ne zavisi od imena, a svaki krug su dve kompilacije plus model na CPU-u).
+
+2. **Ugovor je `INameSuggester` u `Core`** (`SuggestAsync(model, unit, ct)` vraća `Symbol → ime`). `Core` ne zavisi od `Fortran2Cpp.Ai`; samo `Cli` spaja implementaciju. `SemanticModel` se ne menja.
+
+3. **Šta se preimenuje:** samo lokalne promenljive i argumenti (`VariableKind.Local`, `Dummy`). Ne preimenuju se procedure, rezultati funkcija ni `PARAMETER` konstante. Za interne procedure host promenljive se ne šalju modelu, jer ih vidi kao reference.
+
+4. **Pravila validacije** (`NameValidator`, deterministički, bez modela). Predlog se odbacuje ako:
+   - simbol nije u toj jedinici ili nije dozvoljene vrste (tačka 3),
+   - ime ne odgovara `^[a-z_][a-z0-9_]*$` ili je duže od 40 znakova,
+   - je C++ ključna reč, `main` ili runtime ime (`ipow`, `rpow`, `concat`, `compare`, `stop`; zbog `using namespace f2c;`),
+   - je isto kao ime koje se već koristi u istom stablu jedinica (jedinica, host, interne procedure) ili ime procedure u fajlu,
+   - se sudara sa drugim predlogom iz istog odgovora (odbija se drugi predlog po redosledu).
+
+5. **Fallback je po imenu.** Odbijen predlog ostavlja deterministično ime, ostali prihvaćeni predlozi važe. Modelu se jednom kaže zašto je deo predloga odbijen; posle toga se ne ponavlja.
+
+6. **Odbijeni predlog nije dijagnostika.** Ne ulazi u `DiagnosticBag`, vidi se samo u opcionom ispisu na stderr. Nedostupan model (nije pokrenut, timeout, loš JSON) takođe nije greška.
+
+7. **AI je opcija.** Bez `--ai-names` modul `Ai` se ne učitava, a izlazni kodovi i dijagnostike su isti kao uvek. `verify` nikad ne ide kroz model.
+
+Otvoreno:
+
+- Da li se oba predloga u sukobu odbacuju ili samo drugi (sada drugi).
+- Koliko je 40 znakova razumna granica za imena; proveriti na korpusu.
