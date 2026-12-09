@@ -126,6 +126,20 @@ public sealed class RealDoLoopTests : IDisposable
                 print *, n, x
             end program p
             """,
+        ["end_modified_in_body"] = """
+            program p
+                implicit none
+                real :: x, b
+                integer :: n
+                b = 1.0
+                n = 0
+                do x = 0.0, b, 0.1
+                    b = 0.0
+                    n = n + 1
+                end do
+                print *, n, x, b
+            end program p
+            """,
         ["end_reads_loop_variable"] = """
             program p
                 implicit none

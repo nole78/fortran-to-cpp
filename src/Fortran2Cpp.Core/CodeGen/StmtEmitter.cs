@@ -224,8 +224,10 @@ public class StmtEmitter(
     /// DO petlja sa REAL ili DOUBLE PRECISION promenljivom (#51). Broj prolaza računa <c>f2c::tripCount</c>
     /// po formuli gfortrana, a promenljiva se samo povećava za korak. Oba povećanja su u for-increment-u,
     /// pa ih <c>continue</c> ne preskače, a <c>break</c> ostavlja promenljivu na vrednosti tog prolaza.
-    /// Privremene promenljive (<c>_step</c>, <c>_stop</c>) se prave kao kod INTEGER petlje i računaju
-    /// pre <c>x = start</c>, u bloku, jer <c>long _n</c> i <c>float _step</c> ne mogu u isti for-init.
+    /// Kraj se čita tačno jednom, u <c>tripCount</c> pre prvog prolaza, pa telo ne može da ga promeni i
+    /// <c>_stop</c> treba samo kad kraj čita promenljivu petlje (mora da se računa pre <c>x = start</c>).
+    /// <c>_step</c> treba kad nije stabilan, jer se korak dodaje u svakom prolazu. Privremene promenljive
+    /// se računaju u bloku pre <c>x = start</c>, jer <c>long _n</c> i <c>float _step</c> ne mogu u isti for-init.
     /// </summary>
     private void EmitRealDoLoop(DoLoop doLoop, FortranType variableType)
     {
@@ -236,7 +238,7 @@ public class StmtEmitter(
         var step = doLoop.Step is null ? "1" : EmitConverted(doLoop.Step, variableType, doLoop.Span);
 
         var modified = ModifiedNames(doLoop.Body);
-        var stopIsStable = IsStable(doLoop.End, variable, modified);
+        var stopIsStable = !ReadsVariable(doLoop.End, variable);
         var stepIsStable = doLoop.Step is null || IsStable(doLoop.Step, variable, modified);
         var stopExpr = stopIsStable ? stop : "_stop";
         var stepExpr = stepIsStable ? step : "_step";

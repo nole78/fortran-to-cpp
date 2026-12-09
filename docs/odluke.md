@@ -622,8 +622,9 @@ Nastavlja „Kontrola toka” #5. Petlja čija je promenljiva `REAL` ili `DOUBLE
    ```
    - Brojač i promenljiva se pomeraju u for-increment-u, pa ih `continue` ne preskače, a `break` ostavlja `x` na vrednosti tog prolaza. Podrazumevani korak je `x++`.
    - Start, kraj i korak idu kroz `EmitConverted`, kao kod `INTEGER` promenljive.
-   - Kraj se čita samo jednom (u `tripCount`), pa mu ne treba `_stop` kad je stabilan.
-   - Telo menja kraj ili korak, ili ih računa iz `x` (`do x = 1.0, x + 5.0`): blok oko petlje, u kome se `_step` i `_stop` računaju pre `x = start`. U blok ide jer `long _n` i `float _step` ne mogu u istu for-init deklaraciju.
+   - Kraj se čita tačno jednom, u `tripCount`, pre prvog prolaza, pa telo ne može da ga promeni (ni promenljive iz njega, ni poziv funkcije u njemu). `_stop` zato treba samo kad kraj čita promenljivu petlje (`x + 5.0`, `f(x)`, host promenljiva pozvane funkcije), jer mora da se izračuna pre `x = start`. `INTEGER` oblik i dalje koristi `IsStable`, jer kraj čita u svakom prolazu.
+   - Korak se dodaje u svakom prolazu, pa `_step` treba kad ga telo menja ili čita `x`.
+   - Ako treba `_step` ili `_stop`: blok oko petlje, u kome se računaju pre `x = start`. U blok ide jer `long _n` i `float _step` ne mogu u istu for-init deklaraciju.
 2. **`f2c::tripCount<T>(start, stop, step)`** je u `runtime/f2c/loop.hpp`: `0` za praznu petlju, inače `(long)((stop - start) / step) + 1`, računato u `T`.
 3. **Ime `_n`** za brojač, kao `_step` i `_stop`.
 

@@ -1495,6 +1495,57 @@ public partial class StmtEmitterTests
 
     /// <summary>
     /// <code>
+    /// do x = 0.0, b, 0.1
+    ///     b = 0.0
+    /// end do
+    /// </code>
+    /// Kraj se čita jednom, u <c>tripCount</c> pre prvog prolaza, pa izmena u telu ne utiče na njega:
+    /// ide direktno, bez <c>_stop</c> i bez bloka.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_RealVariableEndModifiedInBody_ShouldPassEndDirectly()
+    {
+        // Arrange
+        var assign = new Assignment(Var("b", FortranType.Real), Real("0.0"), L(3));
+        var loop = RealLoop(FortranType.Real, Real("0.0"), Var("b", FortranType.Real), Real("0.1"), assign);
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        cpp.ShouldContain("f2c::tripCount<float>(x, b, 0.1f)");
+        cpp.ShouldNotContain("_stop");
+        cpp.ShouldNotContain("_step");
+        cpp.TrimStart().ShouldStartWith("x = 0.0f;");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do x = 0.0, f(2.0), 0.1
+    /// </code>
+    /// Poziv funkcije koja ne čita <c>x</c> u kraju takođe ide direktno u <c>tripCount</c>.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_RealVariableEndIsFunctionCall_ShouldPassEndDirectly()
+    {
+        // Arrange
+        var call = new NameOrCall("f", [Real("2.0")], L(2));
+        var function = _builder.DeclareUnit(new Function("f", ["y"], null, "r", [], [], [], L(1)));
+        _builder.DeclareVariable(function, "y", FortranType.Real, VariableKind.Dummy);
+        _builder.Bind(call, function).SetKind(call, NameOrCallKind.FunctionCall).SetType(call, FortranType.Real);
+        var loop = RealLoop(FortranType.Real, Real("0.0"), call, Real("0.1"), new PrintStmt([Int(1)], L(3)));
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        cpp.ShouldContain("f2c::tripCount<float>(x, f(");
+        cpp.ShouldNotContain("_step");
+        cpp.ShouldNotContain("_stop");
+    }
+
+    /// <summary>
+    /// <code>
     /// do x = 1.0, x + 5.0
     /// </code>
     /// Kraj čita promenljivu petlje: računa se sa starom vrednošću, pre <c>x = start</c>.
