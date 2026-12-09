@@ -20,7 +20,7 @@ public sealed class AiOptions
 
     public Option<bool> Names { get; } = new("--ai-names")
     {
-        Description = "Let a local model (Ollama) suggest readable variable names (not implemented yet)"
+        Description = "Let a local model (Ollama) suggest readable variable names"
     };
 
     public Option<string> Model { get; } = new("--ai-model")

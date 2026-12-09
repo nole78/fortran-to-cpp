@@ -10,7 +10,12 @@ namespace Fortran2Cpp.Core;
 
 public sealed record FrontendResult(CompilationUnit? Ast, SemanticModel? Model, DiagnosticBag Diagnostics);
 
-public sealed record TranspileResult(DiagnosticBag Diagnostics, string? Cpp);
+public sealed record AiNameChange(string UnitName, string From, string To);
+
+public sealed record TranspileResult(
+    DiagnosticBag Diagnostics,
+    string? Cpp,
+    IReadOnlyList<AiNameChange>? NameChanges = null);
 
 public sealed class Transpiler
 {
@@ -35,14 +40,45 @@ public sealed class Transpiler
         }
     }
 
-    public static TranspileResult Run(string path)
+    public static TranspileResult Run(string path) =>
+        RunCoreAsync(path, nameSuggester: null, CancellationToken.None).GetAwaiter().GetResult();
+
+    public static Task<TranspileResult> RunAsync(
+        string path, INameSuggester? nameSuggester, CancellationToken cancellationToken = default)
     {
-        var front = Analyze(File.ReadAllText(path), Path.GetFileName(path));
+        return RunCoreAsync(path, nameSuggester, cancellationToken);
+    }
+
+    private static async Task<TranspileResult> RunCoreAsync(
+        string path, INameSuggester? nameSuggester, CancellationToken cancellationToken)
+    {
+        var source = await File.ReadAllTextAsync(path, cancellationToken);
+        var front = Analyze(source, Path.GetFileName(path));
         if (front.Ast is null || front.Model is null)
             return new TranspileResult(front.Diagnostics, null);
 
-        // Deterministička imena. Kasnije (--ai-names) ovde predlozi modela prolaze NameValidator.
         var names = CppNameMap.Build(front.Model);
+        var nameChanges = new List<AiNameChange>();
+
+        if (nameSuggester is not null)
+        {
+            foreach (var unit in front.Model.Units.SelectMany(Flatten))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var suggestions = await nameSuggester.SuggestAsync(front.Model, unit, cancellationToken);
+                var before = new Dictionary<VariableSymbol, string>();
+                foreach (var variable in unit.Variables)
+                    before[variable] = names.Get(variable);
+                NameValidator.Validate(unit, suggestions, names);
+
+                foreach (var variable in unit.Variables)
+                {
+                    var after = names.Get(variable);
+                    if (before[variable] != after)
+                        nameChanges.Add(new AiNameChange(unit.Name, before[variable], after));
+                }
+            }
+        }
 
         string? cpp = null;
         try
@@ -55,7 +91,15 @@ public sealed class Transpiler
             front.Diagnostics.Error(DiagnosticCodes.InternalError, $"Interna greška alata: {ex.Message}", SourceSpan.None);
         }
 
-        return new TranspileResult(front.Diagnostics, cpp);
+        return new TranspileResult(front.Diagnostics, cpp, nameChanges);
+    }
+
+    private static IEnumerable<UnitSymbol> Flatten(UnitSymbol unit)
+    {
+        yield return unit;
+        foreach (var inner in unit.Internal)
+            foreach (var nested in Flatten(inner))
+                yield return nested;
     }
 
     private static Antlr4.Runtime.Tree.IParseTree ParseSource(string source, string file, DiagnosticBag diag)

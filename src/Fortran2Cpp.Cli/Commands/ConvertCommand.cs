@@ -3,6 +3,11 @@ using Fortran2Cpp.Cli.Helpers;
 using Fortran2Cpp.Cli.Options;
 using Fortran2Cpp.Cli.Output;
 using Fortran2Cpp.Core;
+using Fortran2Cpp.Core.Semantics;
+using AiNamePromptFormat = Fortran2Cpp.Ai.NamePromptFormat;
+using AiOptionsModel = Fortran2Cpp.Ai.AiOptions;
+using OllamaNameSuggesterImpl = Fortran2Cpp.Ai.OllamaNameSuggester;
+using OllamaSetupImpl = Fortran2Cpp.Ai.OllamaSetup;
 
 namespace Fortran2Cpp.Cli.Commands;
 
@@ -45,21 +50,46 @@ public static class ConvertCommand
             // Izveštaj provere ide na stderr, kao i sve poruke alata (odluke, „convert sa proverom” #5)
             var writer = ReportWriters.Create(sample.SourcePath, style.Bind(parse), terminal ?? TerminalInfo.None, stderr, report: stderr, reportIsStdout: false);
 
-            // AI podešavanja se čitaju, ali Transpiler ih još ne prima (odluke, „AI opcije u CLI-u”)
             var aiSettings = ai.Bind(parse);
+            INameSuggester? nameSuggester = null;
             if (aiSettings.NamesEnabled)
-                stderr.WriteLine("--ai-names: AI name suggestions are not implemented yet, using deterministic names");
+            {
+                var aiOptions = new AiOptionsModel
+                {
+                    Model = aiSettings.Model,
+                    Endpoint = aiSettings.Endpoint,
+                };
+                var client = OllamaSetupImpl.CreateClient(aiOptions);
+                var unavailable = await OllamaSetupImpl.CheckAsync(client, aiOptions, CancellationToken.None);
+                if (unavailable is not null)
+                {
+                    stderr.WriteLine(unavailable);
+                }
+                else
+                {
+                    var source = await File.ReadAllTextAsync(sample.SourcePath);
+                    nameSuggester = new OllamaNameSuggesterImpl(
+                        client,
+                        new AiNamePromptFormat(source),
+                        aiOptions,
+                        warning => stderr.WriteLine(warning));
+                }
+            }
 
             TranspileResult result;
             try
             {
-                result = Transpiler.Run(sample.SourcePath);
+                result = await Transpiler.RunAsync(sample.SourcePath, nameSuggester);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 stderr.WriteLine($"Cannot read {sample.SourcePath}: {e.Message}");
                 return (int)ExitCode.IncorrectUse;
             }
+
+            // Tacne promene AI imena idu na stderr, da stdout ostane samo C++ (odluke, CLI #2)
+            foreach (var change in result.NameChanges ?? [])
+                stderr.WriteLine($"AI name: {change.From} -> {change.To} (unit {change.UnitName})");
 
             // Dijagnostike idu na stderr, da stdout ostane čist C++ (odluke, CLI #2)
             writer.WriteDiagnostics(result.Diagnostics.Ordered());
