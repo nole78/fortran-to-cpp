@@ -11,10 +11,13 @@ namespace Fortran2Cpp.Core.CodeGen.Generation;
 public sealed class HostVariableAnalyzer
 {
     private readonly Dictionary<UnitSymbol, IReadOnlyList<VariableSymbol>> _hostVariables = [];
+    private readonly CppNameMap _names;
 
     /// <param name="program">Glavni program; <c>null</c> kad ga fajl nema, pa nema ni host promenljivih.</param>
-    public HostVariableAnalyzer(SemanticModel model, UnitSymbol? program)
+    /// <param name="names">C++ imena; bez nje se gradi iz modela (<see cref="CppNameMap.Build"/>).</param>
+    public HostVariableAnalyzer(SemanticModel model, UnitSymbol? program, CppNameMap? names = null)
     {
+        _names = names ?? CppNameMap.Build(model);
         if (program is null)
             return;
 
@@ -53,19 +56,17 @@ public sealed class HostVariableAnalyzer
         _hostVariables.GetValueOrDefault(procedure) ?? [];
 
     /// <summary>
-    /// Pod kojim imenom je host promenljiva dostupna u <paramref name="unit"/>. To je njeno ime, osim kad
-    /// jedinica ima svoju promenljivu istog imena, a host promenljivu samo prosleđuje dalje: tada
-    /// <c>ime_host</c>.
+    /// Pod kojim imenom je host promenljiva dostupna u <paramref name="unit"/>. To je njeno C++ ime iz
+    /// <see cref="CppNameMap"/>, osim kad jedinica ima svoju promenljivu istog imena, a host promenljivu samo
+    /// prosleđuje dalje: tada <c>ime_host</c>, a ako je zauzeto <c>ime_host2</c> (<see cref="CppNameMap.Generated"/>).
     /// </summary>
     public string NameIn(UnitSymbol unit, VariableSymbol hostVariable)
     {
+        var name = _names.Get(hostVariable);
         if (unit == hostVariable.Owner || unit.Lookup(hostVariable.Name) is null)
-            return hostVariable.Name;
+            return name;
 
-        var name = hostVariable.Name + "_host";
-        while (unit.Lookup(name) is not null || hostVariable.Owner.Lookup(name) is not null)
-            name += "_";
-        return name;
+        return _names.Generated(unit, hostVariable, name + "_host");
     }
 
     // Host promenljive koje procedura koristi sama i interne procedure koje poziva

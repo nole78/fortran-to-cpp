@@ -69,7 +69,7 @@ public partial class DeclEmitter(
         
         var type = TypeMapper.ToCppType(decl.Type);
         line.Append(
-            $"{type} {decl.Name} = {GetBasicInitializer(decl, type)};");
+            $"{type} {exprEmitter.NameOf(decl)} = {GetBasicInitializer(decl, type)};");
         
         writer.WriteLine(line.ToString());
     }

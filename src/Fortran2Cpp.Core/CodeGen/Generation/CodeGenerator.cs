@@ -12,7 +12,16 @@ namespace Fortran2Cpp.Core.CodeGen.Generation;
 /// definicije, pa <c>main</c>. Svaki poziv <see cref="Generate"/> počinje sa novim writer-om i emiterima,
 /// pa uzastopni pozivi (npr. za više fajlova) ne dele izlaz.
 /// </summary>
-public partial class CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, CompilationUnit compilationUnit)
+/// <param name="names">
+/// C++ imena promenljivih (<c>Transpiler</c> je gradi, a AI predlozi je mogu promeniti). Imena koja CodeGen sam
+/// uvodi (<c>i_stop</c>, <c>a_host</c>) upisuje u nju preko <see cref="CppNameMap.Generated"/>, pa se ne sudaraju
+/// ni sa jednim imenom iz mape.
+/// </param>
+public partial class CodeGenerator(
+    DiagnosticBag diagnostics,
+    SemanticModel model,
+    CompilationUnit compilationUnit,
+    CppNameMap names)
 {
     private CppWriter _cppWriter = new();
     // Standardna zaglavlja koja je tražio emitovan kod; poznata su tek kad se sve emituje
@@ -31,7 +40,7 @@ public partial class CodeGenerator(DiagnosticBag diagnostics, SemanticModel mode
         // Naredbe se uzimaju iz AST-a, a deklaracije iz simbola (odluka od 2026-12-02 #1)
         var units = compilationUnit.Units;
         var programs = units.OfType<MainProgram>().ToList();
-        var hosts = new HostVariableAnalyzer(model, programs.Select(model.GetUnit).FirstOrDefault());
+        var hosts = new HostVariableAnalyzer(model, programs.Select(model.GetUnit).FirstOrDefault(), names);
         var procedures = units
             .SelectMany(unit => unit is MainProgram ? unit.Contains.AsEnumerable() : [(Procedure)unit])
             .ToList();
@@ -81,7 +90,7 @@ public partial class CodeGenerator(DiagnosticBag diagnostics, SemanticModel mode
         GenerateBody(node, procedure, hosts, variables);
         // RETURN na kraju tela već vraća rezultat
         if (result is not null && node.Body.LastOrDefault() is not ReturnStmt)
-            _cppWriter.WriteLine($"return {result.Name};");
+            _cppWriter.WriteLine($"return {names.Get(result)};");
         _cppWriter.CloseBlock();
     }
 
@@ -89,7 +98,7 @@ public partial class CodeGenerator(DiagnosticBag diagnostics, SemanticModel mode
         IReadOnlyList<VariableSymbol> variables)
     {
         var scope = new ProcedureScope(unit, hosts);
-        var exprEmitter = new ExprEmitter(diagnostics, model, scope);
+        var exprEmitter = new ExprEmitter(diagnostics, model, scope, names);
         var declEmitter = new DeclEmitter(_cppWriter, exprEmitter, diagnostics, model);
         var stmtEmitter = new StmtEmitter(_cppWriter, exprEmitter, diagnostics, model, scope);
 

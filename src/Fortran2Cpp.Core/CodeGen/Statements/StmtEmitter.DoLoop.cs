@@ -12,27 +12,30 @@ public partial class StmtEmitter
     {
         // Start, kraj i korak se pretvaraju u tip promenljive petlje, kao vrednost u dodeli
         // (gfortran: do i = 1.9, 4.9 je do i = 1, 4).
-        var variableType = ((VariableSymbol)model.GetSymbol(doLoop)!).Type;
+        var loopVariable = (VariableSymbol)model.GetSymbol(doLoop)!;
+        var variableType = loopVariable.Type;
         // REAL i DOUBLE PRECISION idu preko broja prolaza (#51, odluka od 2026-12-09)
         if (variableType.Base != BaseType.Integer)
         {
-            EmitRealDoLoop(doLoop, variableType);
+            EmitRealDoLoop(doLoop, loopVariable);
             return;
         }
         var cppType = TypeMapper.ToCppType(variableType);
         var step = doLoop.Step is null? "1" : EmitConverted(doLoop.Step, variableType, doLoop.Span);
         var stop = EmitConverted(doLoop.End, variableType, doLoop.Span);
         var start = EmitConverted(doLoop.Start, variableType, doLoop.Span);
-        var variable = doLoop.Var;
+        // Analiza tela radi sa Fortran imenom, a u kod ide C++ ime iz mape
+        var fortranName = doLoop.Var;
+        var variable = exprEmitter.NameOf(loopVariable);
 
         // Privremene promenljive samo kad su potrebne. Broj prolaza je isti kao kad se kraj
         //  i korak računaju jednom, jer izraz koji ide direktno u for ne može da se
         // promeni dok petlja radi.
         var modified = ModifiedNames(doLoop.Body);
-        var stopIsStable = IsStable(doLoop.End, variable, modified);
-        var stepIsStable = doLoop.Step is null || IsStable(doLoop.Step, variable, modified);
-        var stopExpr = stopIsStable ? stop : "_stop";
-        var stepExpr = stepIsStable ? step : "_step";
+        var stopIsStable = IsStable(doLoop.End, fortranName, modified);
+        var stepIsStable = doLoop.Step is null || IsStable(doLoop.Step, fortranName, modified);
+        var stopExpr = stopIsStable ? stop : Temporary(doLoop, loopVariable, "stop");
+        var stepExpr = stepIsStable ? step : Temporary(doLoop, loopVariable, "step");
         var stepSign = doLoop.Step is null ? 1 : KnownSign(doLoop.Step);
 
         string condition, increment;
@@ -52,9 +55,9 @@ public partial class StmtEmitter
         // Privremene promenljive za kraj i korak koji telo može da promeni
         var temporaries = new List<string>();
         if (!stepIsStable)
-            temporaries.Add($"_step = {step}");
+            temporaries.Add($"{stepExpr} = {step}");
         if (!stopIsStable)
-            temporaries.Add($"_stop = {stop}");
+            temporaries.Add($"{stopExpr} = {stop}");
 
         if (temporaries.Count == 0)
         {
@@ -62,24 +65,23 @@ public partial class StmtEmitter
             return;
         }
 
-        var readsLoopVariable = (!stopIsStable && ReadsVariable(doLoop.End, variable))
-                                || (!stepIsStable && doLoop.Step is not null && ReadsVariable(doLoop.Step, variable));
+        var readsLoopVariable = (!stopIsStable && ReadsVariable(doLoop.End, fortranName))
+                                || (!stepIsStable && doLoop.Step is not null && ReadsVariable(doLoop.Step, fortranName));
         if (!readsLoopVariable)
         {
-            // Promenljiva petlje se postavlja pre for-a, a privremene promenljive se deklarišu u for-init,
-            // pa blok oko petlje nije potreban (odluke, Čitljiviji generisani kod #2 i dopuna od 2026-12-05)
+            // Promenljiva petlje se postavlja pre for-a, a privremene promenljive se deklarišu u for-init
+            // (odluke, Čitljiviji generisani kod #2 i dopuna od 2026-12-05)
             writer.WriteLine($"{variable} = {start};");
             WriteFor($"{cppType} {string.Join(", ", temporaries)}", condition, increment, doLoop.Body);
             return;
         }
 
         // Kraj ili korak čita promenljivu petlje (do i = 1, i + 5): Fortran ih računa sa starom vrednošću,
-        // pre nego što postavi i = start, pa se računaju u bloku pre for-a
-        writer.OpenBlock(null);
+        // pre nego što postavi i = start, pa se računaju pre for-a. Ime je jedinstveno u jedinici (CppNameMap),
+        // pa blok oko petlje ne treba (#75)
         foreach (var temporary in temporaries)
             writer.WriteLine($"{cppType} {temporary};");
         WriteFor($"{variable} = {start}", condition, increment, doLoop.Body);
-        writer.CloseBlock();
     }
 
     /// <summary>
@@ -87,44 +89,46 @@ public partial class StmtEmitter
     /// po formuli gfortrana, a promenljiva se samo povećava za korak. Oba povećanja su u for-increment-u,
     /// pa ih <c>continue</c> ne preskače, a <c>break</c> ostavlja promenljivu na vrednosti tog prolaza.
     /// Kraj se čita tačno jednom, u <c>tripCount</c> pre prvog prolaza, pa telo ne može da ga promeni i
-    /// <c>_stop</c> treba samo kad kraj čita promenljivu petlje (mora da se računa pre <c>x = start</c>).
-    /// <c>_step</c> treba kad nije stabilan, jer se korak dodaje u svakom prolazu. Privremene promenljive
-    /// se računaju u bloku pre <c>x = start</c>, jer <c>long _n</c> i <c>float _step</c> ne mogu u isti for-init.
+    /// <c>x_stop</c> treba samo kad kraj čita promenljivu petlje (mora da se računa pre <c>x = start</c>).
+    /// <c>x_step</c> treba kad nije stabilan, jer se korak dodaje u svakom prolazu. Privremene promenljive
+    /// se računaju pre <c>x = start</c>, bez bloka, jer im je ime jedinstveno u jedinici (#75).
     /// </summary>
-    private void EmitRealDoLoop(DoLoop doLoop, FortranType variableType)
+    private void EmitRealDoLoop(DoLoop doLoop, VariableSymbol loopVariable)
     {
+        var variableType = loopVariable.Type;
         var cppType = TypeMapper.ToCppType(variableType);
-        var variable = doLoop.Var;
+        var fortranName = doLoop.Var;
+        var variable = exprEmitter.NameOf(loopVariable);
         var start = EmitConverted(doLoop.Start, variableType, doLoop.Span);
         var stop = EmitConverted(doLoop.End, variableType, doLoop.Span);
         var step = doLoop.Step is null ? "1" : EmitConverted(doLoop.Step, variableType, doLoop.Span);
 
         var modified = ModifiedNames(doLoop.Body);
-        var stopIsStable = !ReadsVariable(doLoop.End, variable);
-        var stepIsStable = doLoop.Step is null || IsStable(doLoop.Step, variable, modified);
-        var stopExpr = stopIsStable ? stop : "_stop";
-        var stepExpr = stepIsStable ? step : "_step";
+        var stopIsStable = !ReadsVariable(doLoop.End, fortranName);
+        var stepIsStable = doLoop.Step is null || IsStable(doLoop.Step, fortranName, modified);
+        var stopExpr = stopIsStable ? stop : Temporary(doLoop, loopVariable, "stop");
+        var stepExpr = stepIsStable ? step : Temporary(doLoop, loopVariable, "step");
+        var counter = Temporary(doLoop, loopVariable, "n");
 
-        var increment = doLoop.Step is null ? $"_n--, {variable}++" : $"_n--, {variable} += {stepExpr}";
-        var init = $"long _n = f2c::tripCount<{cppType}>({variable}, {stopExpr}, {stepExpr})";
-        var condition = "_n > 0";
+        var increment = doLoop.Step is null ? $"{counter}--, {variable}++" : $"{counter}--, {variable} += {stepExpr}";
+        var init = $"long {counter} = f2c::tripCount<{cppType}>({variable}, {stopExpr}, {stepExpr})";
+        var condition = $"{counter} > 0";
 
-        if (stopIsStable && stepIsStable)
-        {
-            writer.WriteLine($"{variable} = {start};");
-            WriteFor(init, condition, increment, doLoop.Body);
-            return;
-        }
-
-        writer.OpenBlock(null);
         if (!stepIsStable)
-            writer.WriteLine($"{cppType} _step = {step};");
+            writer.WriteLine($"{cppType} {stepExpr} = {step};");
         if (!stopIsStable)
-            writer.WriteLine($"{cppType} _stop = {stop};");
+            writer.WriteLine($"{cppType} {stopExpr} = {stop};");
         writer.WriteLine($"{variable} = {start};");
         WriteFor(init, condition, increment, doLoop.Body);
-        writer.CloseBlock();
     }
+
+    /// <summary>
+    /// Ime privremene promenljive petlje: <c>i_stop</c>, <c>i_step</c> ili <c>x_n</c>, a ako je zauzeto
+    /// <c>i_stop2</c>... (<see cref="CppNameMap.Generated"/>, odluka od 2026-12-09 #75).
+    /// </summary>
+    private string Temporary(DoLoop doLoop, VariableSymbol loopVariable, string suffix) =>
+        exprEmitter.Names.Generated(scope?.Unit ?? loopVariable.Owner, doLoop,
+            $"{exprEmitter.NameOf(loopVariable)}_{suffix}");
     #endregion
 
     #region DoLoop Helpers

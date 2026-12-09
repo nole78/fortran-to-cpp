@@ -8,7 +8,7 @@ namespace Fortran2Cpp.Core.CodeGen.Generation;
 public partial class CodeGenerator
 {
     // Potpis: dummy argumenti po referenci ili kao pogled na niz (const za INTENT(IN)), pa host promenljive
-    private static string Signature(UnitSymbol procedure, HostVariableAnalyzer hosts)
+    private string Signature(UnitSymbol procedure, HostVariableAnalyzer hosts)
     {
         var returnType = procedure.Kind == UnitKind.Function
             ? TypeMapper.ToCppType(ResultOf(procedure).Type)
@@ -17,8 +17,8 @@ public partial class CodeGenerator
         var parameters = procedure.Params
             // Niz ide kao pogled po vrednosti: granice mu daje procedura, a elemente argument
             .Select(p => p.Type.IsArray
-                ? $"{TypeMapper.ToCppViewType(p.Type, p.Intent == Intent.In)} {p.Name}"
-                : Parameter(p.Type, p.Intent == Intent.In, p.Name))
+                ? $"{TypeMapper.ToCppViewType(p.Type, p.Intent == Intent.In)} {names.Get(p)}"
+                : Parameter(p.Type, p.Intent == Intent.In, names.Get(p)))
             .Concat(hosts.Of(procedure).Select(host =>
                 Parameter(host.Type, host.Kind == VariableKind.NamedConstant, hosts.NameIn(procedure, host))));
 

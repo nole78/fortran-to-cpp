@@ -22,7 +22,7 @@ public partial class DeclEmitter
         
         var type = TypeMapper.ToCppType(decl.Type);
         line.Append(
-            $"{type} {decl.Name}({GetStringInitializer(decl)});");
+            $"{type} {exprEmitter.NameOf(decl)}({GetStringInitializer(decl)});");
         writer.WriteLine(line.ToString());
     }
 

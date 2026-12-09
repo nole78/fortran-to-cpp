@@ -14,7 +14,7 @@ public partial class DeclEmitter
     /// <c>a.setBounds({Bounds(1, n)});</c>.
     /// </summary>
     public void EmitDummyBounds(VariableSymbol dummy) =>
-        writer.WriteLine($"{dummy.Name}.setBounds({{{EmitBounds(dummy)}}});");
+        writer.WriteLine($"{exprEmitter.NameOf(dummy)}.setBounds({{{EmitBounds(dummy)}}});");
 
     private string EmitBounds(VariableSymbol decl) => string.Join(", ",
         decl.Type.Dims.Select(dim => $"Bounds({exprEmitter.Emit(dim.Lower)}, {exprEmitter.Emit(dim.Upper)})"));
@@ -63,11 +63,11 @@ public partial class DeclEmitter
         if (!isString && decl.Initializer is null && decl.Type.Dims.All(dim => IsOne(dim.Lower)))
         {
             var lengths = decl.Type.Dims.Select(dim => exprEmitter.Emit(dim.Upper));
-            writer.WriteLine($"{type} {decl.Name}({string.Join(", ", lengths)});");
+            writer.WriteLine($"{type} {exprEmitter.NameOf(decl)}({string.Join(", ", lengths)});");
             return;
         }
 
-        var line = new StringBuilder($"{type} {decl.Name}({{{EmitBounds(decl)}}}");
+        var line = new StringBuilder($"{type} {exprEmitter.NameOf(decl)}({{{EmitBounds(decl)}}}");
 
         // Svaki string element mora da zna svoju dužinu, pa niz stringova uvek dobija početnu vrednost.
         // Brojeve i logičke elemente bez inicijalizatora Array sam postavlja na 0 i false.

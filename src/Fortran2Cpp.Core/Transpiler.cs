@@ -48,7 +48,7 @@ public sealed class Transpiler
         try
         {
             // Generate sam vraća null ako dijagnostike ne dozvoljavaju generisanje
-            cpp = new CodeGenerator(front.Diagnostics, front.Model, front.Ast).Generate();
+            cpp = new CodeGenerator(front.Diagnostics, front.Model, front.Ast, names).Generate();
         }
         catch (InvalidOperationException ex)   // model nije saglasan sa AST-om: greška u alatu, ne u korisnikovom kodu
         {

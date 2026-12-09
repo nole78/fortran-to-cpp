@@ -27,7 +27,7 @@ public partial class StmtEmitter
         var line = scope?.Unit switch
         {
             { Kind: UnitKind.Subroutine } => "return;",
-            { Kind: UnitKind.Function, Result: { } result } => $"return {result.Name};",
+            { Kind: UnitKind.Function, Result: { } result } => $"return {exprEmitter.NameOf(result)};",
             _ => throw new InvalidOperationException($"RETURN na {stmt.Span} nije u proceduri."),
         };
         writer.WriteLine(line);

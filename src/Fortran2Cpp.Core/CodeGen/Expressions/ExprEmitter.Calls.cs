@@ -136,10 +136,10 @@ public partial class ExprEmitter
                 $"dužina elementa niza '{variable.Name}' nije jednaka dužini parametra '{parameter.Name}' ({expected})");
 
         if (variable.Intent != Intent.In || parameter.Intent == Intent.In)
-            return variable.Name;
+            return NameOf(variable);
 
         return parameter.Intent is null
-            ? $"{variable.Name}.asMutable()"
+            ? $"{NameOf(variable)}.asMutable()"
             : UnsupportedArgument(argument, $"parametar '{parameter.Name}' menja INTENT(IN) niz");
     }
 
