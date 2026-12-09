@@ -216,8 +216,10 @@ U nedelji 3, lokalni model (Ollama, preko `Microsoft.Extensions.AI`) predlaže �
 ```bash
 dotnet build
 
-# prevođenje fajla ili foldera uzorka u projekat (<ime>.cpp + f2c/); bez -o C++ ide na stdout
+# prevođenje fajla ili foldera uzorka u projekat (<ime>.cpp + f2c/), pa provera prevoda; bez -o C++ ide na stdout
+# izveštaj provere ide na stderr; --no-verify samo prevodi (bez gfortrana i g++)
 dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/14_zbir -o out/14_zbir
+dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/14_zbir --no-verify > 14_zbir.cpp
 
 # verifikacija prevoda: Fortran i C++ na istim ulazima (inputs/ uzorka ili --inputs) + izveštaj
 dotnet run --project src/Fortran2Cpp.Cli -- verify samples/free-form/14_zbir out/14_zbir/14_zbir.cpp
@@ -269,7 +271,7 @@ dotnet tool uninstall --global Fortran2Cpp.Cli
 
 #### Verzija
 
-Verzija alata je `<Version>` u `src/Fortran2Cpp.Cli/Fortran2Cpp.Cli.csproj` (sada `0.1.0`). `update` uzima novi paket samo ako je njegova verzija veća od instalirane, pa se pre `dotnet pack` verzija diže:
+Verzija alata je `<Version>` u `src/Fortran2Cpp.Cli/Fortran2Cpp.Cli.csproj` (sada `0.2.0`). `update` uzima novi paket samo ako je njegova verzija veća od instalirane, pa se pre `dotnet pack` verzija diže:
 
 - `PATCH` (`0.1.0` → `0.1.1`): ispravka greške, komande se ponašaju isto;
 - `MINOR` (`0.1.1` → `0.2.0`): nova mogućnost, npr. nova opcija ili novi podržan konstrukt;

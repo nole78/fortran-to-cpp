@@ -500,6 +500,22 @@ public sealed class VerifyCommandTests : IDisposable
         Directory.Exists(output).ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData("--ai-names")]
+    [InlineData("--no-verify")]
+    public async Task Verify_ConvertOnlyOption_ShouldReturnIncorrectUse(string option)
+    {
+        // Arrange: verify nikad ne ide kroz model (AI predlozi imena #7), a --no-verify postoji samo u convert-u
+        var cpp = WriteFile("prazan.cpp", EmptyCpp);
+
+        // Act
+        var result = await Run("verify", Sample("01_hello.f90"), cpp, option);
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.IncorrectUse);
+        result.AllOutput.ShouldNotContain(MatchMarker);
+    }
+
     [Fact]
     public async Task Verify_CompilersNotOnPath_ShouldReturnIncorrectUseAndNameMissingTool()
     {
