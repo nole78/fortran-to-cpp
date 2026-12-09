@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using CliWrap;
 using CliWrap.Buffered;
 using Fortran2Cpp.Core.Diagnostics;
@@ -42,6 +43,20 @@ public sealed class CompilerRunnerTests : IDisposable
     private const string InvalidCpp = """
         int main() { return missing; }
         """;
+
+    // Program koji koristi runtime, pa i iostream iz libstdc++
+    private const string RuntimeCpp = """
+        #include "f2c/runtime.hpp"
+        int main()
+        {
+            f2c::Print() << "ok";
+            return 0;
+        }
+        """;
+
+    // Ime deljene biblioteke u izvršnom fajlu: libstdc++.so.6 na Linux-u, libstdc++-6.dll na Windows-u
+    private static readonly Regex SharedLibstdcpp = new(@"libstdc\+\+(\.so|-\d+\.dll)");
+    private static readonly Regex SharedLibgfortran = new(@"libgfortran(\.so|-\d+\.dll)");
 
     private static readonly string RepoRoot = FindRepoRoot();
     private static readonly string RuntimePath = Path.Combine(RepoRoot, "runtime");
@@ -491,6 +506,126 @@ public sealed class CompilerRunnerTests : IDisposable
         ShouldContainSingleError(DiagnosticCodes.OutputDirectoryFailed);
     }
 
+    // Statičko linkovanje (odluke, Verifikacija #10)
+
+    [Fact]
+    public async Task RunFortranCompiler_StaticLinking_ShouldNotReferenceSharedLibgfortran()
+    {
+        // Arrange
+        var source = WriteSource("ok.f90", ValidFortran);
+        var executable = ExecutablePath("fortran");
+
+        // Act
+        var success = await CreateRunner(staticLinking: true).RunFortranCompiler(source, executable);
+
+        // Assert
+        success.ShouldBeTrue();
+        (await ReferencesLibrary(executable, SharedLibgfortran)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RunFortranCompiler_DynamicLinking_ShouldReferenceSharedLibgfortran()
+    {
+        // Arrange: kontrola da provera iznad zaista vidi deljenu biblioteku
+        var source = WriteSource("ok.f90", ValidFortran);
+        var executable = ExecutablePath("fortran");
+
+        // Act
+        await CreateRunner(staticLinking: false).RunFortranCompiler(source, executable);
+
+        // Assert
+        (await ReferencesLibrary(executable, SharedLibgfortran)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RunCppCompiler_StaticLinking_ShouldNotReferenceSharedLibstdcpp()
+    {
+        // Arrange
+        var source = WriteSource("ok.cpp", RuntimeCpp);
+        var executable = ExecutablePath("cpp");
+
+        // Act
+        var success = await CreateRunner(staticLinking: true).RunCppCompiler(source, executable);
+
+        // Assert
+        success.ShouldBeTrue();
+        (await ReferencesLibrary(executable, SharedLibstdcpp)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RunCppCompiler_DynamicLinking_ShouldReferenceSharedLibstdcpp()
+    {
+        // Arrange: kontrola da provera iznad zaista vidi deljenu biblioteku
+        var source = WriteSource("ok.cpp", RuntimeCpp);
+        var executable = ExecutablePath("cpp");
+
+        // Act
+        await CreateRunner(staticLinking: false).RunCppCompiler(source, executable);
+
+        // Assert
+        (await ReferencesLibrary(executable, SharedLibstdcpp)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RunFortranCompiler_DefaultOptions_ShouldLinkStaticallyOnlyOnWindows()
+    {
+        // Arrange
+        var source = WriteSource("ok.f90", ValidFortran);
+        var executable = ExecutablePath("fortran");
+
+        // Act
+        await CreateRunner().RunFortranCompiler(source, executable);
+
+        // Assert
+        (await ReferencesLibrary(executable, SharedLibgfortran)).ShouldBe(!OperatingSystem.IsWindows());
+    }
+
+    [Fact]
+    public async Task RunCppCompiler_DefaultOptions_ShouldLinkStaticallyOnlyOnWindows()
+    {
+        // Arrange
+        var source = WriteSource("ok.cpp", RuntimeCpp);
+        var executable = ExecutablePath("cpp");
+
+        // Act
+        await CreateRunner().RunCppCompiler(source, executable);
+
+        // Assert
+        (await ReferencesLibrary(executable, SharedLibstdcpp)).ShouldBe(!OperatingSystem.IsWindows());
+    }
+
+    [Fact]
+    public async Task RunFortranCompiler_ExecutableStartedWithoutCompilerOnPath_ShouldRun()
+    {
+        // Arrange: na Windows-u se DLL-ovi traže preko PATH-a, pa program ne sme da zavisi od njega
+        var source = WriteSource("ok.f90", ValidFortran);
+        var executable = ExecutablePath("fortran");
+        await CreateRunner().RunFortranCompiler(source, executable);
+
+        // Act
+        var run = await Run(executable, EmptyPathDirectory());
+
+        // Assert
+        run.ExitCode.ShouldBe(0);
+        run.StandardOutput.Trim().ShouldBe("ok");
+    }
+
+    [Fact]
+    public async Task RunCppCompiler_ExecutableStartedWithoutCompilerOnPath_ShouldRun()
+    {
+        // Arrange: na Windows-u se DLL-ovi traže preko PATH-a, pa program ne sme da zavisi od njega
+        var source = WriteSource("ok.cpp", RuntimeCpp);
+        var executable = ExecutablePath("cpp");
+        await CreateRunner().RunCppCompiler(source, executable);
+
+        // Act
+        var run = await Run(executable, EmptyPathDirectory());
+
+        // Assert
+        run.ExitCode.ShouldBe(0);
+        run.StandardOutput.Trim().ShouldBe("ok");
+    }
+
     // Zajednički DiagnosticBag
 
     [Fact]
@@ -510,8 +645,8 @@ public sealed class CompilerRunnerTests : IDisposable
             [DiagnosticCodes.FortranCompileFailed, DiagnosticCodes.CppCompileFailed]);
     }
 
-    private CompilerRunner CreateRunner(string? runtimePath = null) =>
-        new(_diagnostics, runtimePath ?? RuntimePath);
+    private CompilerRunner CreateRunner(string? runtimePath = null, bool? staticLinking = null) =>
+        new(_diagnostics, runtimePath ?? RuntimePath, staticLinking);
 
     private string WriteSource(string relativePath, string code)
     {
@@ -531,15 +666,25 @@ public sealed class CompilerRunnerTests : IDisposable
         diagnostic.Severity.ShouldBe(Severity.Error);
     }
 
-    private static async Task<BufferedCommandResult> Run(string executable)
+    private static async Task<BufferedCommandResult> Run(string executable, string? path = null)
     {
         // Timeout: pogrešno preveden program ne sme da zaglavi testove
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
-        return await CliWrap.Cli.Wrap(executable)
-            .WithValidation(CommandResultValidation.None)
-            .ExecuteBufferedAsync(timeout.Token);
+        var command = CliWrap.Cli.Wrap(executable)
+            .WithValidation(CommandResultValidation.None);
+        if (path is not null)
+            command = command.WithEnvironmentVariables(env => env.Set("PATH", path));
+
+        return await command.ExecuteBufferedAsync(timeout.Token);
     }
+
+    // Ime deljene biblioteke je u izvršnom fajlu kao tekst (.dynstr na Linux-u, tabela importa na Windows-u)
+    private static async Task<bool> ReferencesLibrary(string executable, Regex library) =>
+        library.IsMatch(Encoding.Latin1.GetString(await File.ReadAllBytesAsync(executable)));
+
+    private string EmptyPathDirectory() =>
+        Directory.CreateDirectory(Path.Combine(_workDir, "prazan-path")).FullName;
 
     private async Task<T> WithEmptyPath<T>(Func<Task<T>> action)
     {

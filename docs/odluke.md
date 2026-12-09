@@ -120,6 +120,7 @@ Fajlovi: `Verifying/` (`Verifier`), `Running/` (`CompilerRunner`, `ProgramRunner
    *Odbačeno:* `System.Diagnostics.Process` (jedan string argumenata i mogućnost deadlock-a pri čitanju izlaza).
 
 2. **Komande za build:** `gfortran -g` i `g++ -std=c++20 -g -Wall -Wextra -I <runtime>`, bez `-DNDEBUG` (runtime #5). Uspeh se određuje po izlaznom kodu, pa upozorenja nisu greška. Putanju do runtime-a i izlaznog fajla zadaje pozivalac.
+   *Napomena (2026-12-09):* na Windows-u se obema komandama dodaje `-static` (odluka 10 ispod).
 
 3. **Neuspesi idu u `DiagnosticBag`, ne bacaju se:**
 
@@ -151,6 +152,10 @@ Fajlovi: `Verifying/` (`Verifier`), `Running/` (`CompilerRunner`, `ProgramRunner
 
 9. **Ime uzorka** je ime `.f90` fajla bez ekstenzije, a za `main.f90` ime njegovog foldera. Izvršni fajlovi idu u `<izlazni folder>/<ime uzorka>/fortran` i `cpp` (na Windows-u sa `.exe`) i ne brišu se posle verifikacije. Izlazni folder, putanju do runtime-a i timeout zadaje pozivalac.
    *Zašto:* uzorci u folderima se svi zovu `main.f90`, pa bi se inače prepisivali. Sačuvani programi pomažu pri istraživanju razlike.
+
+10. **Na Windows-u se oba programa linkuju statički (`-static`)** (2026-12-09). `CompilerRunner` dodaje `-static` i `gfortran`-u i `g++`-u kad radi na Windows-u; na Linux-u i macOS-u komande ostaju kao u #2. Konstruktor ima opcioni `staticLinking`, koji to menja (testovi).
+    *Zašto:* MinGW program po default-u učitava `libstdc++-6.dll` i `libgfortran-5.dll`, a Windows ih traži u folderu programa, u `System32`, pa redom kroz PATH. Ako se pre MinGW-a na PATH-u nađe DLL iz drugog paketa (Git, Strawberry Perl, Anaconda, drugi MinGW), program može da se sruši pre prvog ispisa (`0xC0000005`, izlazni kod `-1073741819`), pa svaka provera prijavi `Mismatch` iako je prevod dobar. Statički program ne zavisi od PATH-a.
+    *Odbačeno:* `-static-libstdc++ -static-libgcc` (ne pokriva `libgfortran`, a `winpthread` i dalje ide kao DLL); kopiranje DLL-ova iz foldera kompajlera pored programa (treba tražiti koji su potrebni); `-static` i na Linux-u (glibc ne preporučuje statički link, macOS ga ne podržava, a problem tamo ne postoji).
 
 Otvoreno:
 
