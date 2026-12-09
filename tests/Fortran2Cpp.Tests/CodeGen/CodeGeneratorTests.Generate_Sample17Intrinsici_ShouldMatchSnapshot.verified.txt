@@ -1,0 +1,67 @@
+﻿#include "f2c/runtime.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+using namespace f2c;
+
+void report(ArrayView<const int, 1> v, const int& n);
+
+void report(ArrayView<const int, 1> v, const int& n)
+{
+	v.setBounds({Bounds(1, n)});
+
+	Print() << static_cast<int>(v.size()) << static_cast<int>(v.size(1)) << v.sum() << v.maxval() << v.minval();
+}
+
+int main()
+{
+	int i = 0;
+	Array<int, 1> k({Bounds(0, 4)});
+	Array<int, 2> g({Bounds(1, 2), Bounds(-1, 1)});
+	Array<int, 1> none(0);
+	float x = 0;
+	float y = 0;
+	Array<float, 1> r(3);
+	float zero = 0;
+	Array<float, 1> empty(0);
+	double d = 0;
+	FixedString name(6);
+
+	x = 2.0f;
+	d = 2.0e0;
+	Print() << std::sqrt(x) << std::exp(x) << std::log(x) << std::log10(x);
+	Print() << std::sin(x) << std::cos(x) << std::tan(x);
+	y = 0.5f;
+	Print() << std::asin(y) << std::acos(y) << std::atan(y) << std::atan2(y, -y);
+	Print() << std::sinh(y) << std::cosh(y) << std::tanh(y);
+	Print() << std::sqrt(d) << std::exp(d) << std::atan2(d, -d);
+	i = -7;
+	x = -7.5f;
+	zero = 0.0f;
+	Print() << std::abs(i) << std::abs(x);
+	Print() << (i % 3) << (7 % (-3)) << std::fmod(x, 2.0f) << std::fmod(7.5e0, -d);
+	Print() << 10 * (i % 3) << ((i + 1) % 4);
+	Print() << intSign(5, i) << intSign(i, 0) << intSign(i, 2);
+	Print() << std::copysign(std::abs(2.0f), x) << std::copysign(std::abs(x), zero) << std::copysign(std::abs(2.0f), -zero);
+	Print() << std::max(i, 3) << std::min(i, 3) << std::max({1, i, 9, 4}) << std::min({1, i, 9, 4});
+	Print() << std::max({x, y, zero}) << std::min(x, y) << std::max(static_cast<double>(1.0f), d);
+	Print() << static_cast<float>(i) << static_cast<double>(i) << static_cast<int>(x) << static_cast<int>(2.9f) << static_cast<int>(-2.9f);
+	y = 2.5f;
+	Print() << static_cast<int>(std::lround(y)) << static_cast<int>(std::lround(-y)) << static_cast<int>(std::floor(y)) << static_cast<int>(std::floor(-y)) << static_cast<int>(std::ceil(y)) << static_cast<int>(std::ceil(-y));
+	for (i = 0; i <= 4; i++)
+	{
+		k(i) = (i * i) - 3;
+	}
+	Print() << static_cast<int>(k.size()) << static_cast<int>(g.size()) << static_cast<int>(g.size(1)) << static_cast<int>(g.size(2));
+	Print() << k.sum() << k.maxval() << k.minval();
+	r(1) = 1.5f;
+	r(2) = -2.25f;
+	r(3) = 0.1f;
+	Print() << r.sum() << r.maxval() << r.minval();
+	Print() << none.sum() << none.maxval() << none.minval();
+	Print() << empty.sum() << empty.maxval() << empty.minval();
+	report(k, static_cast<int>(k.size()));
+	name = "Ana";
+	Print() << static_cast<int>(name.length()) << 4;
+}

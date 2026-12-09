@@ -19,7 +19,7 @@ int main()
 	}
 	for (i = 1; i <= 100; i++)
 	{
-		if (mod(i, 2) == 0)
+		if ((i % 2) == 0)
 		{
 			continue;
 		}

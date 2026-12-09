@@ -396,6 +396,7 @@ public partial class CodeGeneratorTests
         _diagnostics.ShouldBeEmpty();
         cpp.ShouldNotBeNull();
         cpp.ShouldContain("i >= 1");
+        cpp.ShouldContain("if ((i % 2) == 0)");
         cpp.ShouldContain("continue;");
         cpp.ShouldContain("break;");
         return Verify(cpp);
@@ -417,6 +418,7 @@ public partial class CodeGeneratorTests
         _diagnostics.ShouldBeEmpty();
         cpp.ShouldNotBeNull();
         cpp.ShouldContain("while (n != 1)");
+        cpp.ShouldContain("if ((n % 2) == 0)");
         return Verify(cpp);
     }
 
