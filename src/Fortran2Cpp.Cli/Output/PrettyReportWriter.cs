@@ -16,7 +16,7 @@ namespace Fortran2Cpp.Cli.Output;
 public sealed class PrettyReportWriter : IReportWriter
 {
     // Širina za izlaz koji nije terminal (testovi, preusmeren izlaz uz --style pretty): bez prelamanja isečka koda
-    private const int NonTerminalWidth = 240;
+    private const int NonTerminalWidth = 10_000;
 
     private readonly IAnsiConsole _stderr;
     private readonly IAnsiConsole _report;

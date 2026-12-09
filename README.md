@@ -224,6 +224,12 @@ dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/14_zbir --
 # verifikacija prevoda: Fortran i C++ na istim ulazima (inputs/ uzorka ili --inputs) + izveštaj
 dotnet run --project src/Fortran2Cpp.Cli -- verify samples/free-form/14_zbir out/14_zbir/14_zbir.cpp
 
+# objašnjenje šifre dijagnostike (bez argumenta: spisak svih šifara); ne traži kompajlere
+dotnet run --project src/Fortran2Cpp.Cli -- explain F2C3003
+
+# ispis: --style auto (podrazumevano: lep ispis kad je izlaz terminal), pretty ili plain
+dotnet run --project src/Fortran2Cpp.Cli -- convert samples/negative/array_section.f90 --style pretty
+
 # testovi (bez E2E testova kojima trebaju kompajleri)
 dotnet test --filter "Category!=E2E"
 
@@ -263,6 +269,12 @@ fortran2cpp convert samples/free-form/14_zbir -o out/14_zbir
 fortran2cpp verify samples/free-form/14_zbir out/14_zbir/14_zbir.cpp
 ```
 
+```bash
+fortran2cpp explain F2C3003
+```
+
+Na terminalu `convert` i `verify` ispisuju isečak koda sa `^` ispod mesta greške, savet i sažetak, a kad se izlaz preusmeri (skripta, CI, agent) ispis je jedan red po dijagnostici i po ulazu. Stil se zadaje sa `--style auto|pretty|plain`; `NO_COLOR` isključuje boje. Objašnjenja šifara su u [docs/diagnostics/](docs/diagnostics/).
+
 Uklanjanje:
 
 ```bash
@@ -271,7 +283,7 @@ dotnet tool uninstall --global Fortran2Cpp.Cli
 
 #### Verzija
 
-Verzija alata je `<Version>` u `src/Fortran2Cpp.Cli/Fortran2Cpp.Cli.csproj` (sada `0.2.0`). `update` uzima novi paket samo ako je njegova verzija veća od instalirane, pa se pre `dotnet pack` verzija diže:
+Verzija alata je `<Version>` u `src/Fortran2Cpp.Cli/Fortran2Cpp.Cli.csproj` (sada `0.3.0`). `update` uzima novi paket samo ako je njegova verzija veća od instalirane, pa se pre `dotnet pack` verzija diže:
 
 - `PATCH` (`0.1.0` → `0.1.1`): ispravka greške, komande se ponašaju isto;
 - `MINOR` (`0.1.1` → `0.2.0`): nova mogućnost, npr. nova opcija ili novi podržan konstrukt;
@@ -314,7 +326,7 @@ Fortran2Cpp/
 ├── runtime/f2c/                runtime, array, strings, io, ops, stop [1]
 ├── samples/                    free-form/ [1], negative/, multi-file/ [kasnije], fixed-form/ [kasnije]
 ├── tests/Fortran2Cpp.Tests/    Parsing/, Semantics/, CodeGen/, Verification/, EndToEnd/
-└── docs/                       analiza.md, odluke.md
+└── docs/                       analiza.md, odluke.md, diagnostics/ (objašnjenja šifara)
 ```
 
 ## Tim
