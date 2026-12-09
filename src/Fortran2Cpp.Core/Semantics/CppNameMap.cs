@@ -1,4 +1,6 @@
-﻿namespace Fortran2Cpp.Core.Semantics;
+﻿using System.Runtime.CompilerServices;
+
+namespace Fortran2Cpp.Core.Semantics;
 
 public sealed class CppNameMap
 {
@@ -27,6 +29,11 @@ public sealed class CppNameMap
 
     private readonly Dictionary<Symbol, string> _names = [];
     private readonly Dictionary<Symbol, HashSet<string>> _scopeOf = [];   // zauzeta imena stabla jedinica
+    private readonly Dictionary<UnitSymbol, HashSet<string>> _unitScope = [];   // isti skup, po jedinici
+    // Vlasnik se poredi po referenci, kao čvor u SemanticModel-u (ugovor #3): dve petlje istog sadržaja
+    // su i dalje dve petlje, iako su jednaki record-i
+    private readonly Dictionary<(UnitSymbol Unit, object Owner, string BaseName), string> _generated =
+        new(new GeneratedKeyComparer());
     private readonly HashSet<string> _procedureNames = new(StringComparer.OrdinalIgnoreCase);
 
     private CppNameMap() { }
@@ -68,6 +75,31 @@ public sealed class CppNameMap
         if (_scopeOf.TryGetValue(symbol, out var scope)) scope.Add(newName);
     }
 
+    /// <summary>
+    /// Ime koje CodeGen sam uvodi (privremena promenljiva <c>DO</c> petlje, alias host promenljive):
+    /// <paramref name="baseName"/>, a ako je zauzeto <c>baseName2</c>, <c>baseName3</c>... Ime se upisuje kao
+    /// zauzeto u stablu jedinica kojem <paramref name="unit"/> pripada, pa ga ne dobija ni sledeće uvedeno ime ni
+    /// zamena (<see cref="IsTaken"/>). Isti <paramref name="owner"/> i <paramref name="baseName"/> uvek vraćaju
+    /// isto ime, pa ponovljeno generisanje istog čvora daje isti kod.
+    /// </summary>
+    /// <param name="owner">Ono čemu ime pripada, npr. čvor <c>DoLoop</c>; poredi se po referenci.</param>
+    /// <exception cref="InvalidOperationException">Jedinica nije u mapi (greška u pozivaocu).</exception>
+    public string Generated(UnitSymbol unit, object owner, string baseName)
+    {
+        if (_generated.TryGetValue((unit, owner, baseName), out var existing))
+            return existing;
+        if (!_unitScope.TryGetValue(unit, out var scope))
+            throw new InvalidOperationException($"Jedinica '{unit.Name}' nije u CppNameMap.");
+
+        var candidate = baseName;
+        for (var i = 2; IsReserved(candidate) || _procedureNames.Contains(candidate) || scope.Contains(candidate); i++)
+            candidate = $"{baseName}{i}";
+
+        scope.Add(candidate);
+        _generated[(unit, owner, baseName)] = candidate;
+        return candidate;
+    }
+
     /// <summary>Deterministička imena za sve promenljive iz modela.</summary>
     public static CppNameMap Build(SemanticModel model)
     {
@@ -105,6 +137,8 @@ public sealed class CppNameMap
 
         // Prvo se rezervišu sva originalna Fortran imena, da zamena nikad ne zauzme tuđe ime.
         var scope = new HashSet<string>(variables.Select(v => v.Name), StringComparer.OrdinalIgnoreCase);
+        foreach (var unit in units)
+            _unitScope[unit] = scope;
 
         foreach (var v in variables)
         {
@@ -130,5 +164,14 @@ public sealed class CppNameMap
 
         scope.Add(candidate);
         return candidate;
+    }
+
+    private sealed class GeneratedKeyComparer : IEqualityComparer<(UnitSymbol Unit, object Owner, string BaseName)>
+    {
+        public bool Equals((UnitSymbol Unit, object Owner, string BaseName) x, (UnitSymbol Unit, object Owner, string BaseName) y) =>
+            ReferenceEquals(x.Unit, y.Unit) && ReferenceEquals(x.Owner, y.Owner) && x.BaseName == y.BaseName;
+
+        public int GetHashCode((UnitSymbol Unit, object Owner, string BaseName) key) =>
+            HashCode.Combine(RuntimeHelpers.GetHashCode(key.Unit), RuntimeHelpers.GetHashCode(key.Owner), key.BaseName);
     }
 }

@@ -1,10 +1,10 @@
 ﻿using Antlr4.Runtime;
-using Fortran2Cpp.Core.Grammar;
 using Fortran2Cpp.Core.Ast;
+using Fortran2Cpp.Core.CodeGen.Generation;
 using Fortran2Cpp.Core.Diagnostics;
+using Fortran2Cpp.Core.Grammar;
 using Fortran2Cpp.Core.Parsing;
 using Fortran2Cpp.Core.Semantics;
-using Fortran2Cpp.Core.CodeGen;
 
 namespace Fortran2Cpp.Core;
 
@@ -48,7 +48,7 @@ public sealed class Transpiler
         try
         {
             // Generate sam vraća null ako dijagnostike ne dozvoljavaju generisanje
-            cpp = new CodeGenerator(front.Diagnostics, front.Model, front.Ast).Generate();
+            cpp = new CodeGenerator(front.Diagnostics, front.Model, front.Ast, names).Generate();
         }
         catch (InvalidOperationException ex)   // model nije saglasan sa AST-om: greška u alatu, ne u korisnikovom kodu
         {

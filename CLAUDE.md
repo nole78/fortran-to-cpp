@@ -26,7 +26,8 @@ AI u ovom repou piše testove, dokumentaciju i komentare, a kad zadatak to traž
 - `Core` ne zavisi ni od čega. `Verification` i `Ai` zavise samo od `Core`. Samo `Cli` spaja sve.
 - `CodeGen` koristi samo `Ast`, `Diagnostics` i `SemanticModel`, nikad `Parsing` ni ANTLR tipove.
 - Alat mora da radi bez `Fortran2Cpp.Ai` i bez pokrenutog modela. AI se uključuje opcijom i nikad ne menja izlazne kodove ni dijagnostike.
-- Namespace prati folder: `src/Fortran2Cpp.Core/CodeGen/` → `Fortran2Cpp.Core.CodeGen`.
+- Namespace prati folder: `src/Fortran2Cpp.Core/CodeGen/Statements/` → `Fortran2Cpp.Core.CodeGen.Statements`.
+- `CodeGen/` ima foldere `Generation/` (`CodeGenerator`, `CppWriter`, `TypeMapper` i ostalo što dele emiteri), `Statements/`, `Declarations/` i `Expressions/` (emiteri). Veliki emiter se deli na `partial` fajlove po temi (`StmtEmitter.DoLoop.cs`).
 
 ### Ugovor (AST, `SemanticModel`, dijagnostike)
 
@@ -68,7 +69,7 @@ Implementaciju čitaj samo da vidiš imena i potpise. Kad se kod i specifikacija
 
 - xUnit (`[Fact]`, `[Theory]` sa `[InlineData]`/`[MemberData]` za varijante), Shouldly za provere, Verify za snapshot-ove.
 - Jedna test klasa po klasi koja se testira: `ExprEmitter` → `ExprEmitterTests`.
-- Folder i namespace prate `src/`: `src/Fortran2Cpp.Core/CodeGen/ExprEmitter.cs` → `tests/Fortran2Cpp.Tests/CodeGen/ExprEmitterTests.cs`, `namespace Fortran2Cpp.Tests.CodeGen;`. Testovi za `Fortran2Cpp.Verification` idu u `Verification/`.
+- Folder i namespace prate `src/`: `src/Fortran2Cpp.Core/CodeGen/Expressions/ExprEmitter.cs` → `tests/Fortran2Cpp.Tests/CodeGen/Expressions/ExprEmitterTests.cs`, `namespace Fortran2Cpp.Tests.CodeGen.Expressions;`. Testovi za `Fortran2Cpp.Verification` idu u `Verification/`.
 - Ime testa: `Akcija_Uslov_OčekivaniRezultat`, na engleskom, bez dijakritika. Primeri: `CanGenerate_UnsupportedDiagnostic_ShouldBeFalse`, `EmitDoLoop_NegativeStep_ShouldCountDown`.
 - Telo testa je podeljeno komentarima `// Arrange`, `// Act`, `// Assert`.
 - Iznad testa koji gradi AST ide `/// <summary>` sa Fortran kodom koji taj AST predstavlja.

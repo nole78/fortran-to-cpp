@@ -39,8 +39,8 @@ double precision function sqrt(a)   ! interna funkcija
 - **Nadogradnja:**
   - parser i AST su spremni (`Contains` se puni);
   - analizator: ukloniti prijavu u `SemanticAnalyzer.Declarations.cs` i tražiti imena u domaćinu koji je procedura;
-  - `CodeGen/HostVariableAnalyzer.cs`: sada prima samo program kao domaćina; dummy argumenti domaćina bi takođe bili host promenljive;
-  - `CodeGen/CodeGenerator.cs`: `Check` za ovaj slučaj baca izuzetak, a prototipovi se skupljaju samo iz programa i eksternih procedura. Dve interne procedure istog imena u različitim domaćinima traže različita C++ imena.
+  - `CodeGen/Generation/HostVariableAnalyzer.cs`: sada prima samo program kao domaćina; dummy argumenti domaćina bi takođe bili host promenljive;
+  - `CodeGen/Generation/CodeGenerator.cs`: `Check` za ovaj slučaj baca izuzetak, a prototipovi se skupljaju samo iz programa i eksternih procedura. Dve interne procedure istog imena u različitim domaćinima traže različita C++ imena.
 
 ## Argumenti
 
