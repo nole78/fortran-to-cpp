@@ -1,0 +1,5 @@
+﻿info[F2C2003]: 'x' is implicitly typed.
+  --> p.f90:2:5
+   = help: Add `implicit none` and declare the variable, so a misspelled name is reported as an error instead of becoming a new variable
+   = more: fortran2cpp explain F2C2003
+

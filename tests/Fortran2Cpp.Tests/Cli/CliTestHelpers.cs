@@ -1,4 +1,5 @@
 using Fortran2Cpp.Cli;
+using Fortran2Cpp.Cli.Output;
 using Shouldly;
 
 namespace Fortran2Cpp.Tests.Cli;
@@ -62,6 +63,17 @@ internal static class CliTestHelpers
         var stderr = new StringWriter();
 
         var exitCode = await CliApp.StartCli(args, stdout, stderr);
+
+        return new CliRunResult(exitCode, stdout.ToString(), stderr.ToString());
+    }
+
+    /// <summary>Isto što <see cref="Run"/>, ali sa zadatim stanjem terminala (za <c>--style auto</c>).</summary>
+    public static async Task<CliRunResult> RunOn(TerminalInfo terminal, params string[] args)
+    {
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+
+        var exitCode = await CliApp.StartCli(args, stdout, stderr, terminal);
 
         return new CliRunResult(exitCode, stdout.ToString(), stderr.ToString());
     }

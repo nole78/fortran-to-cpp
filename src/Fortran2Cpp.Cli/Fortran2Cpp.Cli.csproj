@@ -15,6 +15,11 @@
     <None Include="..\..\runtime\f2c\**\*" LinkBase="f2c" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Objašnjenja šifara (docs/diagnostics/<šifra>.md) se ugrađuju kao resursi za explain i pretty ispis -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\docs\diagnostics\*.md" LogicalName="diagnostics/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
@@ -28,7 +33,7 @@
     <ToolCommandName>fortran2cpp</ToolCommandName>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <!-- Diže se pri izmenama, inače dotnet tool update ne vidi novu verziju (README, „Instalacija kao alat”) -->
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
   </PropertyGroup>
 
   <!-- README iz korena repoa ide u paket kao opis paketa -->

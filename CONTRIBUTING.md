@@ -141,7 +141,7 @@ Svaka važna tehnička odluka ide u `docs/odluke.md`, uz datum, šta je odlučen
 - Namespace prati folder (`Verification/Comparison/` → `Fortran2Cpp.Verification.Comparison`).
 - Spoljni programi se pokreću preko CliWrap-a, a argumenti se zadaju kao lista, ne kao jedan string (putanje mogu da imaju razmake).
 - Greške se ne bacaju kao izuzeci, nego se upisuju u `DiagnosticBag`. Izuzetak je samo za greške u samom alatu.
-- Šifre dijagnostika su stabilne (npr. `F2C1001`) i navode se u `docs/analiza.md`.
+- Šifre dijagnostika su stabilne (npr. `F2C1001`) i navode se u `docs/diagnostics/` (jedan fajl po šifri).
 - Za obilazak AST-a se jednom odlučuje između visitora i `switch` pattern matching-a. Odluka ide u `odluke.md`.
 
 ### Testovi

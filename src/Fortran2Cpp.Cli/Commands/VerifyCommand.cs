@@ -1,6 +1,7 @@
 using System.CommandLine;
 using Fortran2Cpp.Cli.Helpers;
 using Fortran2Cpp.Cli.Options;
+using Fortran2Cpp.Cli.Output;
 
 namespace Fortran2Cpp.Cli.Commands;
 
@@ -8,14 +9,17 @@ public static class VerifyCommand
 {
     static readonly string[] AllowedExtensions = [".cpp", ".cc", ".cxx"];
 
-    public static Command Create()
+    /// <param name="terminal">da li su stdout i stderr terminal, za <c>--style auto</c></param>
+    public static Command Create(TerminalInfo? terminal = null)
     {
         var fortranInputArg = new Argument<string>("fortran") { Description = "Fortran source file (.f90) or sample folder containing main.f90" };
         var cppInputArg = new Argument<FileInfo>("cpp") { Description = "C++ translation to verify (.cpp, .cc or .cxx)" };
         var verification = new VerificationOptions();
+        var style = new OutputOptions();
 
         var verify = new Command("verify", "Verify Fortran to C++ translation") { fortranInputArg, cppInputArg };
         verification.AddTo(verify);
+        style.AddTo(verify);
 
         verify.SetAction(async parse =>
         {
@@ -37,7 +41,8 @@ public static class VerifyCommand
                 return (int)ExitCode.IncorrectUse;
 
             // Izveštaj ide na stdout: verify ne piše ništa drugo tamo
-            return (int)await run.RunAsync(sample, cppFilePath, report: stdout);
+            var writer = ReportWriters.Create(sample.SourcePath, style.Bind(parse), terminal ?? TerminalInfo.None, stderr, report: stdout, reportIsStdout: true);
+            return (int)await run.RunAsync(sample, cppFilePath, writer);
         });
         return verify;
     }

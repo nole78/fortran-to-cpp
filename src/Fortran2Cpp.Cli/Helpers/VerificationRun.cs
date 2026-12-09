@@ -1,7 +1,7 @@
 using Fortran2Cpp.Cli.Commands;
 using Fortran2Cpp.Cli.Options;
+using Fortran2Cpp.Cli.Output;
 using Fortran2Cpp.Core.Diagnostics;
-using Fortran2Cpp.Verification.Report;
 using Fortran2Cpp.Verification.Verifying;
 
 namespace Fortran2Cpp.Cli.Helpers;
@@ -60,14 +60,14 @@ public sealed class VerificationRun
     /// <summary>Proverava <c>.cpp</c> koji već postoji na disku; on ostaje gde jeste (CLI #7).</summary>
     /// <param name="sample">Fortran fajl i ime uzorka</param>
     /// <param name="cppPath">apsolutna putanja do prevoda</param>
-    /// <param name="report">izlaz za izveštaj (<c>verify</c>: stdout, <c>convert</c>: stderr)</param>
-    public async Task<ExitCode> RunAsync(SampleSource sample, string cppPath, TextWriter report)
+    /// <param name="writer">ispis izveštaja (<c>verify</c>: stdout, <c>convert</c>: stderr) i dijagnostika provere</param>
+    public async Task<ExitCode> RunAsync(SampleSource sample, string cppPath, IReportWriter writer)
     {
         var tempDirPath = CreateTempFolder();
         if (tempDirPath is null)
             return ExitCode.IncorrectUse;
 
-        return await VerifyInAsync(tempDirPath, sample, cppPath, report);
+        return await VerifyInAsync(tempDirPath, sample, cppPath, writer);
     }
 
     /// <summary>
@@ -76,8 +76,8 @@ public sealed class VerificationRun
     /// </summary>
     /// <param name="sample">Fortran fajl i ime uzorka</param>
     /// <param name="cpp">generisani C++ kod</param>
-    /// <param name="report">izlaz za izveštaj</param>
-    public async Task<ExitCode> RunGeneratedAsync(SampleSource sample, string cpp, TextWriter report)
+    /// <param name="writer">ispis izveštaja i dijagnostika provere</param>
+    public async Task<ExitCode> RunGeneratedAsync(SampleSource sample, string cpp, IReportWriter writer)
     {
         var tempDirPath = CreateTempFolder();
         if (tempDirPath is null)
@@ -95,22 +95,19 @@ public sealed class VerificationRun
             return ExitCode.IncorrectUse;
         }
 
-        return await VerifyInAsync(tempDirPath, sample, cppPath, report);
+        return await VerifyInAsync(tempDirPath, sample, cppPath, writer);
     }
 
-    private async Task<ExitCode> VerifyInAsync(string tempDirPath, SampleSource sample, string cppPath, TextWriter report)
+    private async Task<ExitCode> VerifyInAsync(string tempDirPath, SampleSource sample, string cppPath, IReportWriter writer)
     {
         var diagnostics = new DiagnosticBag();
         var verifier = new Verifier(diagnostics, _timeout, _runtimePath, tempDirPath);
-        var reporter = new ConsoleReporter(report);
         var result = await verifier.VerifyMigration(sample.SourcePath, cppPath, _inputs);
 
-        foreach (var output in result)
-            reporter.Report(output);
+        writer.WriteVerification(result);
 
         // Dijagnostike idu na stderr
-        foreach (var d in diagnostics.Ordered())
-            _stderr.WriteLine(d);
+        writer.WriteDiagnostics(diagnostics.Ordered());
 
         // Kod više ulaza vraća se najveći kod (odluke, CLI #1)
         var exitCode = result
@@ -121,8 +118,8 @@ public sealed class VerificationRun
         // Temp folder se briše samo ako su svi ulazi Match, inače ostaje za pregled (odluke, CLI #7)
         if (exitCode == ExitCode.Success)
             TryDeleteTempFolder(tempDirPath);
-        else
-            _stderr.WriteLine($"Build files kept in: {tempDirPath}");
+
+        writer.WriteVerificationSummary(result, exitCode, exitCode == ExitCode.Success ? null : tempDirPath);
 
         return exitCode;
     }

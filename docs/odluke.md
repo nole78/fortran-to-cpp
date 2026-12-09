@@ -408,7 +408,8 @@ Status: **otvoreno**, dogovoren pravac, a ne implementacija. Mentori su predlož
 
 *Zašto:* deterministički deo daje najveći deo vrednosti i uvek je tačan. Model dodaje ono što tabela ne može (objašnjenje za konkretan kod), ali može da pogreši liniju ili uzrok, pa ne sme da zameni originalni ispis.
 *Odbačeno:* AI tekst umesto originalnih dijagnostika (izmišljen uzrok ili pogrešna linija ne bi mogli da se prepoznaju, a ispis više ne bi bio stabilan za skripte).
-*Otvoreno:* ime opcije; da li deterministički ispis ide pre AI preimenovanja ili posle.
+*Otvoreno:* ime opcije za AI objašnjenje (ne sme da bude `--explain`, da se ne meša sa komandom `explain`).
+*Zamenjeno (2026-12-09, „Čitljiv ispis i `explain` (#79)”):* deo 1 (deterministički ispis) je rešen tamo. Delovi 2–4 ostaju otvoreni.
 ## 2026-12-05: `DO` petlja bez bloka i kad postoje privremene promenljive
 
 Dopuna odluke „Čitljiviji generisani kod” #2 (2026-12-04) i odgovor na njeno otvoreno pitanje o bloku oko petlje. Kad su privremene promenljive potrebne (telo menja kraj ili korak), blok `{ }` oko petlje se uklanja:
@@ -699,6 +700,43 @@ Rešava „Otvoreno” iz CLI #9.
    *Odbačeno:* skrivene opcije dok ne rade (korisnik ne zna da postoje, a ponašanje je isto); greška za `--ai-names` dok ne radi (nedostupan model nije greška, AI predlozi imena #6).
 
 *Otvoreno:* timeout za model (#69).
+## 2026-12-09: Čitljiv ispis i `explain` (#79)
+
+Rešava deo 1 odeljka „Ispis dijagnostika i izveštaja” i njegova otvorena pitanja. Zavisi od „`convert` sa proverom”.
+
+1. **Dva oblika ispisa, `plain` i `pretty`, i opcija `--style auto|pretty|plain`** za `convert` i `verify` (podrazumevano `auto`; vrednost se čita bez obzira na velika i mala slova, nepoznata je greška upotrebe, kod 1).
+   - `plain` je ispis kakav je bio pre ovog odeljka, bajt-za-bajt: `Diagnostic.ToString()` po `Ordered()`, `ConsoleReporter` za izveštaj provere, pa `Build files kept in: …`. To je ugovor za skripte, CI i agente (CLI #2).
+   - `pretty` piše zaglavlje `severity[šifra]: poruka`, `--> fajl:linija:kolona`, isečak linije sa `^` (od `StartColumn` do `EndColumn`, a kad span prelazi više linija jedan `^`), `= help:` i `= more: fortran2cpp explain <šifra>`; izveštaj provere kao jedan red po ulazu (simbol i boja po rezultatu, prva razlika uvučena ispod); sažetak prevoda i provere.
+   - Kanali se ne menjaju: dijagnostike i poruke alata idu na stderr, izveštaj provere kao i do sada (`verify` stdout, `convert` stderr). Nema log fajla.
+   *Zašto:* čitljiv ispis treba čoveku u terminalu, a plain ostaje stabilan za mašine. Ime `--style` ne smeta komandi `explain` ni budućoj AI opciji.
+   *Odbačeno:* `--pretty`/`--no-pretty` (dva oblika nisu logička vrednost, a `auto` bi ostao bez imena); log fajl (CI i agenti čitaju stderr direktno).
+
+2. **`auto` gleda izlaz na koji ide taj deo ispisa.** `Program.cs` daje `CliApp.StartCli` stanje terminala (`TerminalInfo`: `!Console.IsOutputRedirected`, `!Console.IsErrorRedirected`, `NO_COLOR`); bez njega (testovi sa `StringWriter`) je `auto` uvek `plain`. Dijagnostike i sažetak prevoda zavise od stderr-a, izveštaj provere i njegov sažetak od izlaza izveštaja. Kad su ta dva različita (npr. `verify > izvestaj.txt`), svaki deo bira za sebe (`SplitReportWriter`). `--style pretty` na izlazu koji nije terminal piše isti ispis bez boja i bez prelamanja po širini.
+   *Boje:* samo na terminalu i kad `NO_COLOR` nije postavljena ni prazna (no-color.org); sa `NO_COLOR` ispis je `pretty` bez boja. Boje daje Spectre.Console (`IAnsiConsole` nad writer-om iz poziva), pa se ne mešaju sa C++ izlazom.
+   *Odbačeno:* `auto` prema samo stdout-u (`convert > x.cpp` bi ostavio ružan plain na terminalu, a stderr je tu terminal); jedan pisac za oba izlaza (mešani slučaj bi dao pretty u fajl).
+
+3. **Naslov šifre je u `Core`, objašnjenje u `docs/diagnostics/<šifra>.md`.**
+   - `[Description("…")]` iznad svake konstante u `DiagnosticCodes` je kratak engleski naslov, uz `DiagnosticCodes.All()` (refleksijom, sortirano po šifri) i `TryGetTitle`. Ovo dodaje metapodatke u `Diagnostics/` (deo ugovora) i ne menja ponašanje.
+   - Fajl objašnjenja ima fiksan oblik: `# ŠIFRA: naslov` (isti kao `[Description]`), tekst, pa opcioni `## Help`. Prva rečenica tog odeljka je red `help:` u `pretty` ispisu. Fajlovi se ugrađuju u `Fortran2Cpp.Cli` kao resursi, a isti tekst se čita i na GitHub-u. Test traži fajl za svaku šifru i šifru za svaki fajl, i isti naslov na oba mesta.
+   - Pisani su na engleskom (to ispisuje alat) iz mesta gde se šifra prijavljuje, a F2C1002 je rezervisana i ne prijavljuje se nigde.
+   *Zašto:* naslov je deo značenja šifre, pa stoji uz nju; objašnjenje je duže i ide u dokumentaciju. Jedan spisak (kod + fajlovi) zamenjuje `docs/analiza.md`, kog nema.
+   *Odbačeno:* tabela objašnjenja u kodu (nečitljiva na GitHub-u, dva mesta za izmenu); naslov samo u `.md` (`explain` bez argumenta bi zavisio od resursa).
+   *Format odeljka:* issue je predviđao „How to rewrite”; uzet je `## Help`, jer prva rečenica mora da stane u jedan red, a ne uvek znači prepisivanje (npr. F2C9001).
+
+4. **`Info` u `pretty` ispisu** (npr. F2C2003) dobija zaglavlje, `-->`, `help` i `more`, ali bez isečka koda. Ne računa se u sažetak prevoda.
+   *Zašto:* implicitni tip je obaveštenje, ne greška, pa ne treba da zauzima po pet redova; `help` kaže šta da se uradi (`implicit none`).
+   *Odbačeno:* sažimanje svih `Info` u jedan red uz opciju za detalje (još jedna opcija za malo koristi).
+
+5. **`ConsoleReporter` više ne boji.** Postavljao je `Console.ForegroundColor`, tj. bojio je pravu konzolu, a ne writer kome piše (kod `convert`-a boje su mogle da završe oko C++ izlaza). Tekst je isti. Boje sada daje samo `pretty`.
+
+6. **Sažetak.** Prevod: `Translation: 1 error, 0 unsupported, 0 warnings, no C++ generated (exit code 2: translation failed)`; ne ispisuje se kad nema grešaka, nepodržanih konstrukata ni upozorenja. Provera: `Summary: 1/2 inputs match, build files kept in <folder> (exit code 3: output differs from gfortran)`. U `pretty` režimu zadržani folder je u sažetku, a ne u posebnom redu.
+   *Odbačeno:* sažetak koji ponavlja svaku dijagnostiku (ispis bi se udvostručio).
+
+7. **`explain [šifra]`.** Bez argumenta ispisuje na stdout šifru i naslov za svaku šifru, a sa šifrom (bez obzira na velika i mala slova) ceo tekst objašnjenja (naslov bez `#`). Nepoznata šifra: poruka na stderr, kod 1. Radi bez kompajlera i bez ulaznog fajla.
+   *Odbačeno:* severity u spisku (severity ne pripada šifri nego `Diagnostic`-u, pa ga spisak šifara nema odakle da uzme; issue ga je pominjao).
+
+*Otvoreno:* AI objašnjenje (odeljak „Ispis dijagnostika i izveštaja”, delovi 2–4).
+
 ## 2026-12-09: Imena iz `CppNameMap` u CodeGen-u (#75)
 
 Nastavak #66. `Transpiler` je već gradio `CppNameMap`, ali je CodeGen pisao Fortran imena, pa je `integer :: new` davao `int new` (ne kompajlira se).
