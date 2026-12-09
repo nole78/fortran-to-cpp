@@ -58,6 +58,7 @@ Fajlovi: `array.hpp`, `strings.hpp`, `ops.hpp`, `io.hpp`, `stop.hpp`, `runtime.h
 1. **Runtime je C++20, samo headeri, bez spoljnih zavisnosti.** Generisani `CMakeLists.txt` postavlja `CMAKE_CXX_STANDARD 20`; potreban je g++ 11 ili noviji.
    *Zašto:* `requires`/concepts, `operator<=>` i `std::from_chars` skraćuju runtime (jedna klasa niza umesto dve, jedan `operator>>` za sve brojeve, poređenje stringova bez 12 operatora).
    *Odbačeno:* C++17 (probano: ~20% više koda, dve klase nizova i ručni overload-i); C++23 `std::mdspan` (nema ga u g++ 14, a indeksi su mu ionako od 0).
+   *Zamenjeno (2026-12-09, „Build generisanog projekta bez CMake-a”):* `CMakeLists.txt` se ne generiše; C++20 se zadaje sa `-std=c++20` u `g++` pozivu.
 
 2. **Jedan generički niz `f2c::Array<T, Rank>`**, sa indeksima od donje granice (podrazumevano 1) i rasporedom po kolonama. Pristup je `a(i)` / `m(i, j)`, kao u Fortranu, a broj indeksa se proverava pri kompajliranju (`m(1)` na 2D nizu je greška).
    *Odbačeno:* dve klase `Array1D`/`Array2D` (više koda); `vector<vector<T>>` (memorija nije u komadu, nije column-major, a `a(i, j)` bi postao `a(j)(i)`).
@@ -304,6 +305,7 @@ Otvoreno:
 2. **`-o <folder>` je folder generisanog projekta.** `convert` u njega upisuje `<ime uzorka>.cpp` i kopiju runtime-a (`f2c/`), a kasnije i `CMakeLists.txt` (#52). Bez `-o` samo C++ ide na stdout, a runtime se ne kopira. Dijagnostike i poruke alata uvek idu na stderr.
    *Zašto:* bez `-o` stdout ostaje čist C++, pa radi brz pregled i preusmeravanje (`convert x.f90 > x.cpp`); kad je potreban projekat koji se build-uje, zadaje se folder.
    *Odbačeno:* podrazumevani folder (`out/<ime uzorka>/`) bez `-o` (nema brzog pregleda); `-o` kao putanja do jednog `.cpp` fajla (runtime nema gde da se kopira).
+   *Zamenjeno (2026-12-09, „Build generisanog projekta bez CMake-a”):* `CMakeLists.txt` se ne upisuje; u `-o` su samo `<ime uzorka>.cpp` i `f2c/`.
 
 3. **Generisani fajl je `<ime uzorka>.cpp`.** Ime uzorka se određuje kao u Verifier-u (Verifikacija #9): ime `.f90` fajla bez ekstenzije, a za `main.f90` ime njegovog foldera (`14_zbir/main.f90` → `14_zbir.cpp`).
    *Odbačeno:* uvek `main.cpp` (svi prevodi bi imali isto ime, pa se lako pomešaju).
@@ -323,6 +325,7 @@ Otvoreno:
 
 6. **Alati se proveravaju pre pokretanja `Verifier`-a**, preko PATH-a: `gfortran` i `g++` (i `cmake`, kad build pređe na CMake, #52). Ako neki fali, alat ispisuje koji i vraća 1, bez stack trace-a.
    *Zašto:* `CompilerRunner` danas pretvara `Win32Exception` u F2C5001/F2C5002 sa porukom sistema, što izgleda kao greška u kompajliranju, a ne kao alat koji nije instaliran.
+   *Zamenjeno (2026-12-09, „Build generisanog projekta bez CMake-a”):* `cmake` se ne proverava; build ostaje direktan `g++` poziv.
 
 7. **`verify` piše izvršne fajlove u privremeni folder i nema `-o`.** Fortran i C++ program se kompajliraju u novi folder pod sistemskim privremenim folderom (`Path.GetTempPath()`), poseban za svako pokretanje. Zadati `.cpp` ostaje gde jeste i ne kopira se. Kao runtime (`-I` za g++) se prosleđuje folder pored alata koji sadrži `f2c/` (#4), pa se kompajlira i `.cpp` pored kog nema `f2c/`. Kad su svi ulazi `Match`, privremeni folder se briše na kraju. Kad nešto ne prođe, folder ostaje, a njegova putanja se ispisuje na stderr.
    *Zašto:* `verify` proverava, a ne pravi fajlove za korisnika, pa ne treba da ostavlja ništa u radnom folderu ni pored ulaza. Izvršni fajlovi koji ostanu posle neuspeha mogu da se pokrenu i pogledaju, kao što Verifikacija #9 i predviđa.
@@ -763,3 +766,12 @@ Nastavak #66. `Transpiler` je već gradio `CppNameMap`, ali je CodeGen pisao For
 *Zašto:* jedinstveno ime u jedinici je ono što je blok obezbeđivao (da se dve privremene promenljive istog imena ne sudare), a kod nema dodatni nivo uvlačenja. Ime sa promenljivom petlje kaže čemu pripada (`i_stop`), za razliku od `_stop`. Jedna tabela imena za sve što CodeGen piše sprečava sudar privremenog imena sa promenljivom iz Fortrana (`integer :: i_stop`) ili sa AI predlogom.
 *Odbačeno:* blok oko petlje (prethodni oblik); fiksna imena `_stop`, `_step`, `_n` (sudar bez bloka); brojač po petlji (`_stop1`, `_stop2`), jer ne kaže kojoj promenljivoj pripada; vlasnik poređen sa `Equals` (dve petlje istog sadržaja bi dobile isto ime).
 *Otvoreno:* imena procedura koja su C++ ključne reči ili `main` (`subroutine delete`) i dalje daju C++ koji se ne kompajlira; za to `CppNameMap` treba da mapira i procedure.
+
+## 2026-12-09: Build generisanog projekta bez CMake-a (#52)
+
+1. **Generisani projekat (`convert -o`) je `<ime uzorka>.cpp` i `f2c/`, bez `CMakeLists.txt`.** Build-uje se jednim pozivom, kao što to radi i provera (CLI #7): `g++ -std=c++20 -I <folder> <folder>/<ime uzorka>.cpp -o <program>`, gde je `<folder>` onaj u kom je `f2c/`. Alat ne traži `cmake`, ni za `convert` ni za `verify`. Primer je u README-u („Korišćenje”).
+   *Zašto:* projekat je jedan `.cpp` fajl i runtime koji je samo od headera, pa CMake ne dodaje ništa što `-std=c++20` i `-I` ne pokrivaju, a traži još jedan alat na mašini. Više fajlova i moduli su van obima („Obim za poslednju nedelju” #2), a tek uz njih bi build sistem imao smisla.
+   *Odbačeno:* `CMakeLists.txt` u `convert -o` i provera `cmake`-a pre `verify` (prvobitni plan #52; ispao iz plana sa mentorima).
+
+2. **CLI E2E testovi idu nad celim `samples/free-form/`.** Spisak uzoraka se čita iz foldera (svaki `.f90` i svaki folder sa `main.f90`), a ne piše ručno, pa nov uzorak ulazi u `convert` i `verify` testove sam. Za uzorke sa `inputs/` provera mora da prijavi `Match` za svaki ulaz.
+   *Odbačeno:* ručni spisak podržanih uzoraka (bio je potreban dok CodeGen nije pokrivao ceo korpus, #39).

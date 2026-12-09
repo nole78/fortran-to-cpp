@@ -17,7 +17,7 @@ Fortran izvor → preprocesiranje → ANTLR (CST) → AstBuilder (AST)
 1. **Preprocesiranje.** Spajanje linija nastavljenih sa `&`. Dijagnostike pokazuju originalni fajl i liniju.
 2. **Parsiranje.** ANTLR gramatika daje CST (parse tree). `AstBuilder` od njega pravi naš AST: čiste, nepromenljive C# record-e nezavisne od gramatike. Ako se gramatika promeni, menja se samo `AstBuilder`.
 3. **Semantička analiza.** `SemanticAnalyzer` pravi tabelu simbola, određuje tipove (uključujući implicitne: imena koja počinju sa I–N su `INTEGER`) i razrešava dvosmislenosti, npr. da li je `a(i)` element niza ili poziv funkcije. Rezultat je `SemanticModel`, koji za svaki čvor kaže na koji simbol se odnosi i kog je tipa. Nepodržani konstrukti (`GOTO`, `COMMON`...) dobijaju dijagnostiku, a ne pogrešan kod.
-4. **Generisanje koda.** Emiteri prevode AST u C++. `PROGRAM` postaje `main()`, `SUBROUTINE` postaje `void` funkcija sa argumentima po referenci, a `INTENT(IN)` postaje `const T&`. Uz kod se generiše `CMakeLists.txt` i kopira runtime.
+4. **Generisanje koda.** Emiteri prevode AST u C++. `PROGRAM` postaje `main()`, `SUBROUTINE` postaje `void` funkcija sa argumentima po referenci, a `INTENT(IN)` postaje `const T&`. Uz kod se kopira runtime (`f2c/`), pa se projekat build-uje jednim `g++` pozivom.
 5. **Verifikacija.** Originalni program se kompajlira sa `gfortran`, a prevod sa `g++` (Debug, da radi provera granica nizova). Oba se pokreću na istim ulazima, uz vremensko ograničenje, i porede se izlaz, izlazni kod i `STOP` poruka.
 6. **Izveštaj.** Sve faze upisuju dijagnostike u zajednički `DiagnosticBag`, a iz njega nastaje izveštaj (konzola, JSON, HTML) sa mapiranjem Fortran linija na C++ linije.
 
@@ -38,7 +38,7 @@ flowchart LR
         PAR["Parsing<br/>ANTLR CST → AST"]
         SEM["Semantics<br/>simboli, tipovi"]
         CON["Ast + Diagnostics<br/>(ugovor)"]
-        GEN["CodeGen<br/>C++ emiter, CMake"]
+        GEN["CodeGen<br/>C++ emiter"]
     end
 
     RT["runtime/f2c<br/>C++ headeri"]
@@ -206,7 +206,7 @@ U nedelji 3, lokalni model (Ollama, preko `Microsoft.Extensions.AI`) predlaže �
 ## Zahtevi
 
 - .NET 10 SDK
-- `gfortran`, `g++` 11 ili noviji (generisani kod je C++20), `cmake`
+- `gfortran`, `g++` 11 ili noviji (generisani kod je C++20)
 - (opciono, nedelja 3) [Ollama](https://ollama.com) sa lokalnim modelom
 
 ## Korišćenje
@@ -229,6 +229,10 @@ dotnet run --project src/Fortran2Cpp.Cli -- explain F2C3003
 
 # ispis: --style auto (podrazumevano: lep ispis kad je izlaz terminal), pretty ili plain
 dotnet run --project src/Fortran2Cpp.Cli -- convert samples/negative/array_section.f90 --style pretty
+
+# build generisanog projekta bez alata: samo g++, -I do foldera u kom je f2c/
+g++ -std=c++20 -I out/14_zbir out/14_zbir/14_zbir.cpp -o out/14_zbir/14_zbir
+./out/14_zbir/14_zbir < samples/free-form/14_zbir/inputs/01_tipican.txt
 
 # testovi (bez E2E testova kojima trebaju kompajleri)
 dotnet test --filter "Category!=E2E"
@@ -314,7 +318,7 @@ Fortran2Cpp/
 │   │   │                       Intrinsics [3], ModuleGraph [kasnije]
 │   │   ├── CodeGen/            Generation/ (CodeGenerator, CppWriter, TypeMapper) [1],
 │   │   │                       Statements/, Declarations/, Expressions/ (emiteri) [1],
-│   │   │                       CMakeGenerator, HeaderGenerator [kasnije]
+│   │   │                       HeaderGenerator [kasnije]
 │   │   └── Transpiler.cs                                                         [1]
 │   ├── Fortran2Cpp.Verification/
 │   │   ├── Running/            CompilerRunner, ProgramRunner                     [1]
