@@ -25,19 +25,31 @@ internal static class CliTestHelpers
 {
     public static readonly string RepoRoot = FindRepoRoot();
 
-    /// <summary>Uzorci koje CodeGen na <c>main</c> podržava (kriterijumi #14, #15 i #16), kriterijum prihvatanja #39.</summary>
-    public static TheoryData<string> SupportedSamples() =>
-    [
-        "01_hello.f90",
-        "02_aritmetika.f90",
-        "03_if.f90",
-        "06_logika.f90",
-        "07_tipovi.f90",
-        "08_nizovi.f90",
-        "13_veliko_malo.f90",
-        "14_zbir",
-        "15_pravougaonik",
-    ];
+    /// <summary>
+    /// Ceo korpus <c>samples/free-form/</c> (kriterijum prihvatanja #52): svaki <c>.f90</c> fajl i svaki folder
+    /// uzorka sa <c>main.f90</c>. Spisak se čita iz foldera, pa nov uzorak ulazi u testove sam.
+    /// </summary>
+    public static TheoryData<string> FreeFormSamples()
+    {
+        var root = Path.Combine(RepoRoot, "samples", "free-form");
+        var files = Directory.GetFiles(root, "*.f90").Select(Path.GetFileName);
+        var folders = Directory.GetDirectories(root)
+            .Where(dir => File.Exists(Path.Combine(dir, "main.f90")))
+            .Select(Path.GetFileName);
+
+        return new(files.Concat(folders).Order(StringComparer.Ordinal).Cast<string>());
+    }
+
+    /// <summary>
+    /// Koliko puta provera pokreće uzorak (CLI #5): po jednom za svaki <c>.txt</c> u <c>inputs/</c> foldera uzorka,
+    /// a jednom (prazan stdin) za fajl ili prazan <c>inputs/</c>.
+    /// </summary>
+    public static int ExpectedRunCount(string sample)
+    {
+        var inputs = Path.Combine(Sample(sample), "inputs");
+        var count = Directory.Exists(inputs) ? Directory.GetFiles(inputs, "*.txt").Length : 0;
+        return Math.Max(count, 1);
+    }
 
     public static string Sample(string relativePath) =>
         Path.Combine(RepoRoot, "samples", "free-form", relativePath);

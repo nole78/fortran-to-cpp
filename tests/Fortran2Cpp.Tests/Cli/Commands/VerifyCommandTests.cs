@@ -83,8 +83,8 @@ public sealed class VerifyCommandTests : IDisposable
 
     [Theory]
     [Trait("Category", "E2E")]
-    [MemberData(nameof(SupportedSamples), MemberType = typeof(CliTestHelpers))]
-    public async Task Verify_SupportedSampleWithItsTranslation_ShouldReturnSuccessAndReportMatch(string sample)
+    [MemberData(nameof(FreeFormSamples), MemberType = typeof(CliTestHelpers))]
+    public async Task Verify_FreeFormSampleWithItsTranslation_ShouldReturnSuccessAndReportMatch(string sample)
     {
         // Arrange
         var cpp = Translate(sample);
@@ -95,6 +95,48 @@ public sealed class VerifyCommandTests : IDisposable
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.Success, result.AllOutput);
         result.AllOutput.ShouldContain(MatchMarker);
+    }
+
+    // #52: projekat iz convert -o se proverava komandom verify, za ceo korpus
+
+    [Theory]
+    [Trait("Category", "E2E")]
+    [MemberData(nameof(FreeFormSamples), MemberType = typeof(CliTestHelpers))]
+    public async Task Verify_ConvertOutputForFreeFormSample_ShouldReturnSuccessForEveryInput(string sample)
+    {
+        // Arrange: kriterijum prihvatanja #52, prevod iz convert -o, uzorci sa inputs/ sa svim ulazima
+        var project = Path.Combine(_workDir, "projekat");
+        var convert = await Run("convert", Sample(sample), "-o", project, "--no-verify");
+        convert.ExitCode.ShouldBe(ExpectedExitCode.Success, convert.AllOutput);
+        var cpp = Path.Combine(project, Path.GetFileNameWithoutExtension(sample) + ".cpp");
+
+        // Act
+        var result = await Run("verify", Sample(sample), cpp);
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.Success, result.AllOutput);
+        result.AllOutput.CountOf(MatchMarker).ShouldBe(ExpectedRunCount(sample));
+    }
+
+    [Theory]
+    [Trait("Category", "E2E")]
+    [InlineData("01_hello.f90", "pozdrav.f90")]
+    [InlineData("14_zbir", "zbir van repoa")]
+    public async Task Verify_ConvertOutputForSampleOutsideRepo_ShouldReturnSuccessForEveryInput(string sample, string newName)
+    {
+        // Arrange: kriterijum prihvatanja #52, proizvoljan .f90 fajl (ili folder uzorka) van repoa
+        var fortran = CopySample(sample, Path.Combine(_workDir, "van repoa"), newName);
+        var project = Path.Combine(_workDir, "projekat");
+        var convert = await Run("convert", fortran, "-o", project, "--no-verify");
+        convert.ExitCode.ShouldBe(ExpectedExitCode.Success, convert.AllOutput);
+        var cpp = Path.Combine(project, Path.GetFileNameWithoutExtension(newName) + ".cpp");
+
+        // Act
+        var result = await Run("verify", fortran, cpp);
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.Success, result.AllOutput);
+        result.AllOutput.CountOf(MatchMarker).ShouldBe(ExpectedRunCount(sample));
     }
 
     [Fact]

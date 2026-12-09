@@ -299,8 +299,8 @@ public sealed class ConvertCommandTests : IDisposable
 
     [Theory]
     [Trait("Category", "E2E")]
-    [MemberData(nameof(SupportedSamples), MemberType = typeof(CliTestHelpers))]
-    public async Task Convert_SupportedSample_GeneratedProjectShouldCompileWithCopiedRuntime(string sample)
+    [MemberData(nameof(FreeFormSamples), MemberType = typeof(CliTestHelpers))]
+    public async Task Convert_FreeFormSample_GeneratedProjectShouldCompileWithCopiedRuntime(string sample)
     {
         // Arrange
         var cppName = Path.GetFileNameWithoutExtension(sample) + ".cpp";
@@ -321,8 +321,8 @@ public sealed class ConvertCommandTests : IDisposable
 
     [Theory]
     [Trait("Category", "E2E")]
-    [MemberData(nameof(SupportedSamples), MemberType = typeof(CliTestHelpers))]
-    public async Task Convert_SupportedSampleWithoutOutput_ShouldVerifyAndKeepStdoutCleanCpp(string sample)
+    [MemberData(nameof(FreeFormSamples), MemberType = typeof(CliTestHelpers))]
+    public async Task Convert_FreeFormSampleWithoutOutput_ShouldVerifyAndKeepStdoutCleanCpp(string sample)
     {
         // Arrange
         var path = Sample(sample);
@@ -335,6 +335,20 @@ public sealed class ConvertCommandTests : IDisposable
         result.Stdout.ShouldBe(Fortran2Cpp.Core.Transpiler.Run(SampleSourcePath(path)).Cpp);
         result.Stderr.ShouldContain(MatchMarker);
         result.Stdout.ShouldNotContain(MatchMarker);
+    }
+
+    [Theory]
+    [Trait("Category", "E2E")]
+    [MemberData(nameof(FreeFormSamples), MemberType = typeof(CliTestHelpers))]
+    public async Task Convert_FreeFormSampleWithOutput_ShouldReturnSuccessForEveryInput(string sample)
+    {
+        // Act: kriterijum prihvatanja #52, convert -o sa podrazumevanom proverom nad svim ulazima uzorka
+        var result = await Run("convert", Sample(sample), "-o", OutputDirectory);
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.Success, result.AllOutput);
+        File.Exists(Path.Combine(OutputDirectory, Path.GetFileNameWithoutExtension(sample) + ".cpp")).ShouldBeTrue();
+        result.Stderr.CountOf(MatchMarker).ShouldBe(ExpectedRunCount(sample));
     }
 
     [Fact]
