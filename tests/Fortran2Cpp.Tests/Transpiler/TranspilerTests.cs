@@ -1,4 +1,5 @@
 ﻿using Fortran2Cpp.Core;
+using Fortran2Cpp.Core.Semantics;
 using Shouldly;
 using Xunit;
 
@@ -6,6 +7,20 @@ namespace Fortran2Cpp.Tests.Transpiler;
 
 public class TranspilerTests
 {
+    private sealed class FixedNameSuggester : INameSuggester
+    {
+        public Task<IReadOnlyDictionary<Symbol, string>> SuggestAsync(
+            SemanticModel model, UnitSymbol unit, CppNameMap names, CancellationToken ct)
+        {
+            var n = unit.Lookup("n")!;
+            IReadOnlyDictionary<Symbol, string> suggestions = new Dictionary<Symbol, string>
+            {
+                [n] = "counter",
+            };
+            return Task.FromResult(suggestions);
+        }
+    }
+
     [Fact]
     public void Hello_produces_cpp()
     {
@@ -40,6 +55,31 @@ public class TranspilerTests
             // Assert
             result.Cpp.ShouldNotBeNull();
             result.Cpp.ShouldContain("Array<int, 1> v({Bounds(1, 3)}, {1, 2, 3});");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_AiSuggestion_ShouldApplyValidNameToGeneratedCpp()
+    {
+        // Arrange
+        var path = Path.Combine(Path.GetTempPath(), $"f2c_{Guid.NewGuid():N}.f90");
+        File.WriteAllText(path, "program p\nimplicit none\ninteger :: n\nn = 1\nend program p\n");
+
+        try
+        {
+            // Act
+            var result = await Fortran2Cpp.Core.Transpiler.RunAsync(path, new FixedNameSuggester());
+
+            // Assert
+            result.Cpp.ShouldNotBeNull();
+            result.Cpp.ShouldContain("counter");
+            result.Cpp.ShouldNotContain("int n = 0;");
+            result.NameChanges.ShouldNotBeNull();
+            result.NameChanges.ShouldContain(change => change.From == "n" && change.To == "counter");
         }
         finally
         {

@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\Fortran2Cpp.Ai\Fortran2Cpp.Ai.csproj" />
     <ProjectReference Include="..\Fortran2Cpp.Core\Fortran2Cpp.Core.csproj" />
     <ProjectReference Include="..\Fortran2Cpp.Verification\Fortran2Cpp.Verification.csproj" />
   </ItemGroup>

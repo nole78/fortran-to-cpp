@@ -3,13 +3,21 @@ using Fortran2Cpp.Cli.Helpers;
 using Fortran2Cpp.Cli.Options;
 using Fortran2Cpp.Cli.Output;
 using Fortran2Cpp.Core;
+using Fortran2Cpp.Core.Semantics;
+using AiNamePromptFormat = Fortran2Cpp.Ai.NamePromptFormat;
+using AiOptionsModel = Fortran2Cpp.Ai.AiOptions;
+using OllamaNameSuggesterImpl = Fortran2Cpp.Ai.OllamaNameSuggester;
+using OllamaSetupImpl = Fortran2Cpp.Ai.OllamaSetup;
 
 namespace Fortran2Cpp.Cli.Commands;
 
 public static class ConvertCommand
 {
     /// <param name="terminal">da li su stdout i stderr terminal, za <c>--style auto</c></param>
-    public static Command Create(TerminalInfo? terminal = null)
+    /// <param name="aiNameSuggesterFactory">opciona zamena za Ollama, prvenstveno za testove</param>
+    public static Command Create(
+        TerminalInfo? terminal = null,
+        Func<AiSettings, INameSuggester?>? aiNameSuggesterFactory = null)
     {
         var inputArg = new Argument<string>("input") { Description = "Fortran source file (.f90) or sample folder containing main.f90" };
         var outOpt = new Option<DirectoryInfo?>("--output", "-o") { Description = "Folder for the generated project (<sample>.cpp and f2c/). Without it, only the C++ code is written to stdout" };
@@ -45,21 +53,54 @@ public static class ConvertCommand
             // Izveštaj provere ide na stderr, kao i sve poruke alata (odluke, „convert sa proverom” #5)
             var writer = ReportWriters.Create(sample.SourcePath, style.Bind(parse), terminal ?? TerminalInfo.None, stderr, report: stderr, reportIsStdout: false);
 
-            // AI podešavanja se čitaju, ali Transpiler ih još ne prima (odluke, „AI opcije u CLI-u”)
             var aiSettings = ai.Bind(parse);
-            if (aiSettings.NamesEnabled)
-                stderr.WriteLine("--ai-names: AI name suggestions are not implemented yet, using deterministic names");
-
             TranspileResult result;
             try
             {
-                result = Transpiler.Run(sample.SourcePath);
+                var source = await File.ReadAllTextAsync(sample.SourcePath);
+                INameSuggester? nameSuggester = null;
+                if (aiSettings.NamesEnabled)
+                {
+                    if (aiNameSuggesterFactory is not null)
+                    {
+                        nameSuggester = aiNameSuggesterFactory(aiSettings);
+                    }
+                    else
+                    {
+                        var aiOptions = new AiOptionsModel
+                        {
+                            Model = aiSettings.Model,
+                            Endpoint = aiSettings.Endpoint,
+                        };
+                        var client = OllamaSetupImpl.CreateClient(aiOptions);
+                        var unavailable = await OllamaSetupImpl.CheckAsync(client, aiOptions, CancellationToken.None);
+                        if (unavailable is not null)
+                        {
+                            stderr.WriteLine(unavailable);
+                        }
+                        else
+                        {
+                            nameSuggester = new OllamaNameSuggesterImpl(
+                                client,
+                                new AiNamePromptFormat(source),
+                                aiOptions,
+                                warning => stderr.WriteLine(warning));
+                        }
+                    }
+                }
+
+                result = await Transpiler.RunAsync(
+                    source, Path.GetFileName(sample.SourcePath), nameSuggester);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 stderr.WriteLine($"Cannot read {sample.SourcePath}: {e.Message}");
                 return (int)ExitCode.IncorrectUse;
             }
+
+            // Tacne promene AI imena idu na stderr, da stdout ostane samo C++ (odluke, CLI #2)
+            foreach (var change in result.NameChanges ?? [])
+                stderr.WriteLine($"AI name: {change.From} -> {change.To} (unit {change.UnitName})");
 
             // Dijagnostike idu na stderr, da stdout ostane čist C++ (odluke, CLI #2)
             writer.WriteDiagnostics(result.Diagnostics.Ordered());

@@ -1,5 +1,6 @@
 using CliWrap.Buffered;
 using Fortran2Cpp.Core;
+using Fortran2Cpp.Core.Semantics;
 using Shouldly;
 using static Fortran2Cpp.Tests.Cli.CliTestHelpers;
 
@@ -18,6 +19,19 @@ namespace Fortran2Cpp.Tests.Cli.Commands;
 [Collection(ProcessPathCollection.Name)]
 public sealed class ConvertCommandTests : IDisposable
 {
+    private sealed class FixedNameSuggester : INameSuggester
+    {
+        public Task<IReadOnlyDictionary<Symbol, string>> SuggestAsync(
+            SemanticModel model, UnitSymbol unit, CppNameMap names, CancellationToken ct)
+        {
+            IReadOnlyDictionary<Symbol, string> suggestions = new Dictionary<Symbol, string>
+            {
+                [unit.Lookup("n")!] = "counter",
+            };
+            return Task.FromResult(suggestions);
+        }
+    }
+
     // Format reda ConsoleReporter-a: "[Match] ime | input: ulaz.txt"
     private const string MatchMarker = "[Match]";
 
@@ -499,7 +513,29 @@ public sealed class ConvertCommandTests : IDisposable
         result.ExitCode.ShouldBe(ExpectedExitCode.TranslationFailed);
     }
 
-    // AI opcije (još ne rade, ali ne smeju da promene prevod ni izlazni kod)
+    [Fact]
+    public async Task Convert_AiNamesWithInjectedSuggester_ShouldApplyAndReportChange()
+    {
+        // Arrange
+        var path = WriteFile("ai_names.f90", "program p\nimplicit none\ninteger :: n\nn = 1\nprint *, n\nend program p\n");
+
+        // Act
+        var result = await RunWithAiNameSuggester(
+            settings =>
+            {
+                settings.NamesEnabled.ShouldBeTrue();
+                return new FixedNameSuggester();
+            },
+            "convert", path, "--no-verify", "--ai-names");
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.Success, result.AllOutput);
+        result.Stdout.ShouldContain("counter");
+        result.Stderr.ShouldContain("AI name: n -> counter");
+        result.ShouldNotContainStackTrace();
+    }
+
+    // AI opcije ne smeju da promene prevod ni izlazni kod kad nema promenljivih ili Ollama nije dostupna
 
     [Theory]
     [InlineData("--ai-names")]

@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.Extensions.AI" Version="10.8.0" />
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="10.8.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="Shouldly" Version="4.3.0" />
     <PackageReference Include="Verify.Xunit" Version="31.12.5" />
@@ -21,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Fortran2Cpp.Ai\Fortran2Cpp.Ai.csproj" />
     <ProjectReference Include="..\..\src\Fortran2Cpp.Core\Fortran2Cpp.Core.csproj" />
     <ProjectReference Include="..\..\src\Fortran2Cpp.Verification\Fortran2Cpp.Verification.csproj" />
     <ProjectReference Include="..\..\src\Fortran2Cpp.Cli\Fortran2Cpp.Cli.csproj" />
