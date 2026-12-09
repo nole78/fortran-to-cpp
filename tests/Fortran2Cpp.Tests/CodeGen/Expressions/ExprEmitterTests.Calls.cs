@@ -1,10 +1,10 @@
 using Fortran2Cpp.Core.Ast;
-using Fortran2Cpp.Core.CodeGen;
+using Fortran2Cpp.Core.CodeGen.Expressions;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Core.Semantics;
 using Shouldly;
 
-namespace Fortran2Cpp.Tests.CodeGen;
+namespace Fortran2Cpp.Tests.CodeGen.Expressions;
 
 /// <summary>
 /// Issue #17: poziv funkcije i argumenti. Argument koji nije promenljiva mora da se kompajlira i kad je

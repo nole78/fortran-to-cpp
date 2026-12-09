@@ -1,10 +1,10 @@
 using Fortran2Cpp.Core.Ast;
-using Fortran2Cpp.Core.CodeGen;
+using Fortran2Cpp.Core.CodeGen.Generation;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Core.Semantics;
 using Shouldly;
 
-namespace Fortran2Cpp.Tests.CodeGen;
+namespace Fortran2Cpp.Tests.CodeGen.Generation;
 
 /// <summary>
 /// Testovi za CodeGenerator: kada se CodeGen pokreće (ugovor #8), kostur izlaza
@@ -33,7 +33,8 @@ public partial class CodeGeneratorTests
     private string? Generate(params ProgramUnit[] units)
     {
         var compilationUnit = new CompilationUnit("test.f90", [.. units], L(1));
-        var generator = new CodeGenerator(_diagnostics, _builder.Build(), compilationUnit);
+        var model = _builder.Build();
+        var generator = new CodeGenerator(_diagnostics, model, compilationUnit, CppNameMap.Build(model));
         return generator.Generate();
     }
 
@@ -245,7 +246,7 @@ public partial class CodeGeneratorTests
     // ---------------------------------------------------------------------
 
     private string? Generate(SampleAst sample) =>
-        new CodeGenerator(_diagnostics, sample.Model, sample.Unit).Generate();
+        new CodeGenerator(_diagnostics, sample.Model, sample.Unit, CppNameMap.Build(sample.Model)).Generate();
 
     /// <summary>
     /// <c>samples/free-form/01_hello.f90</c> (AST u <see cref="Phase1Samples.Hello"/>).
@@ -278,7 +279,7 @@ public partial class CodeGeneratorTests
     {
         // Arrange
         var sample = Phase1Samples.Aritmetika();
-        var generator = new CodeGenerator(_diagnostics, sample.Model, sample.Unit);
+        var generator = new CodeGenerator(_diagnostics, sample.Model, sample.Unit, CppNameMap.Build(sample.Model));
 
         // Act
         var first = generator.Generate();

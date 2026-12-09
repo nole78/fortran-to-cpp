@@ -1,8 +1,9 @@
 using Fortran2Cpp.Core.Ast;
+using Fortran2Cpp.Core.CodeGen.Generation;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Core.Semantics;
 
-namespace Fortran2Cpp.Core.CodeGen;
+namespace Fortran2Cpp.Core.CodeGen.Expressions;
 
 // Intrinsici: tabela emitera po imenu (odluke.md, „Intrinsici” #3 i „Intrinsici u CodeGen-u”).
 // Broj i tipove argumenata je već proverio analizator.

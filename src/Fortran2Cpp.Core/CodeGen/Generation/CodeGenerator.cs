@@ -1,15 +1,27 @@
 using Fortran2Cpp.Core.Ast;
+using Fortran2Cpp.Core.CodeGen.Declarations;
+using Fortran2Cpp.Core.CodeGen.Expressions;
+using Fortran2Cpp.Core.CodeGen.Statements;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Core.Semantics;
 
-namespace Fortran2Cpp.Core.CodeGen;
+namespace Fortran2Cpp.Core.CodeGen.Generation;
 
 /// <summary>
 /// Prevodi AST i <see cref="SemanticModel"/> u C++: zaglavlje, prototipovi svih procedura, njihove
 /// definicije, pa <c>main</c>. Svaki poziv <see cref="Generate"/> počinje sa novim writer-om i emiterima,
 /// pa uzastopni pozivi (npr. za više fajlova) ne dele izlaz.
 /// </summary>
-public class CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, CompilationUnit compilationUnit)
+/// <param name="names">
+/// C++ imena promenljivih (<c>Transpiler</c> je gradi, a AI predlozi je mogu promeniti). Imena koja CodeGen sam
+/// uvodi (<c>i_stop</c>, <c>a_host</c>) upisuje u nju preko <see cref="CppNameMap.Generated"/>, pa se ne sudaraju
+/// ni sa jednim imenom iz mape.
+/// </param>
+public partial class CodeGenerator(
+    DiagnosticBag diagnostics,
+    SemanticModel model,
+    CompilationUnit compilationUnit,
+    CppNameMap names)
 {
     private CppWriter _cppWriter = new();
     // Standardna zaglavlja koja je tražio emitovan kod; poznata su tek kad se sve emituje
@@ -28,7 +40,7 @@ public class CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, Compi
         // Naredbe se uzimaju iz AST-a, a deklaracije iz simbola (odluka od 2026-12-02 #1)
         var units = compilationUnit.Units;
         var programs = units.OfType<MainProgram>().ToList();
-        var hosts = new HostVariableAnalyzer(model, programs.Select(model.GetUnit).FirstOrDefault());
+        var hosts = new HostVariableAnalyzer(model, programs.Select(model.GetUnit).FirstOrDefault(), names);
         var procedures = units
             .SelectMany(unit => unit is MainProgram ? unit.Contains.AsEnumerable() : [(Procedure)unit])
             .ToList();
@@ -78,7 +90,7 @@ public class CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, Compi
         GenerateBody(node, procedure, hosts, variables);
         // RETURN na kraju tela već vraća rezultat
         if (result is not null && node.Body.LastOrDefault() is not ReturnStmt)
-            _cppWriter.WriteLine($"return {result.Name};");
+            _cppWriter.WriteLine($"return {names.Get(result)};");
         _cppWriter.CloseBlock();
     }
 
@@ -86,7 +98,7 @@ public class CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, Compi
         IReadOnlyList<VariableSymbol> variables)
     {
         var scope = new ProcedureScope(unit, hosts);
-        var exprEmitter = new ExprEmitter(diagnostics, model, scope);
+        var exprEmitter = new ExprEmitter(diagnostics, model, scope, names);
         var declEmitter = new DeclEmitter(_cppWriter, exprEmitter, diagnostics, model);
         var stmtEmitter = new StmtEmitter(_cppWriter, exprEmitter, diagnostics, model, scope);
 
@@ -130,70 +142,6 @@ public class CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, Compi
                                  && variable.Initializer is null && calledFunctions.Contains(variable.Name)))
             .ToList();
     }
-
-    // Potpis: dummy argumenti po referenci ili kao pogled na niz (const za INTENT(IN)), pa host promenljive
-    private static string Signature(UnitSymbol procedure, HostVariableAnalyzer hosts)
-    {
-        var returnType = procedure.Kind == UnitKind.Function
-            ? TypeMapper.ToCppType(ResultOf(procedure).Type)
-            : "void";
-
-        var parameters = procedure.Params
-            // Niz ide kao pogled po vrednosti: granice mu daje procedura, a elemente argument
-            .Select(p => p.Type.IsArray
-                ? $"{TypeMapper.ToCppViewType(p.Type, p.Intent == Intent.In)} {p.Name}"
-                : Parameter(p.Type, p.Intent == Intent.In, p.Name))
-            .Concat(hosts.Of(procedure).Select(host =>
-                Parameter(host.Type, host.Kind == VariableKind.NamedConstant, hosts.NameIn(procedure, host))));
-
-        return $"{returnType} {procedure.Name}({string.Join(", ", parameters)})";
-    }
-
-    private static string Parameter(FortranType type, bool isConst, string name) =>
-        $"{(isConst ? "const " : "")}{TypeMapper.ToCppType(type)}& {name}";
-
-    private static VariableSymbol ResultOf(UnitSymbol function) =>
-        function.Result
-        ?? throw new InvalidOperationException($"Funkcija '{function.Name}' nema promenljivu rezultata u modelu.");
-
-    private static bool IsStringWithoutLength(VariableSymbol variable) =>
-        variable.Type is { Base: BaseType.Character, CharLength: null };
-
-    /// <summary>Ispravan Fortran u zaglavlju procedure koji se ne može tačno prevesti (F2C4002).</summary>
-    private void Check(UnitSymbol procedure, IReadOnlyList<ProgramUnit> topLevel)
-    {
-        if (procedure.Internal.Count > 0)
-            throw new InvalidOperationException(
-                $"'{procedure.Name}' ima CONTAINS, što je analizator morao da odbije.");
-
-        if (procedure.Host is not null && topLevel.Any(unit => unit.Name == procedure.Name))
-            Unsupported(procedure, "interna i eksterna procedura sa istim imenom");
-
-        if (procedure.Kind == UnitKind.Function)
-        {
-            var result = ResultOf(procedure);
-            if (result.Type.IsArray)
-                Unsupported(procedure, "funkcija koja vraća niz");
-            if (IsStringWithoutLength(result))
-                Unsupported(procedure, "rezultat funkcije mora da ima dužinu zadatu brojem");
-        }
-
-        // Model za len=n (n je PARAMETER) i len=* daje isto (bez dužine), pa se razlika vidi samo u AST-u
-        foreach (var parameter in procedure.Params.Where(IsStringWithoutLength))
-        {
-            if (!IsAssumedLength(procedure.Node, parameter.Name))
-                Unsupported(procedure, $"dužina parametra '{parameter.Name}' mora da bude broj ili *");
-        }
-    }
-
-    private static bool IsAssumedLength(ProgramUnit node, string name) =>
-        node.Decls.OfType<TypeDecl>()
-            .SelectMany(decl => decl.Entities, (decl, entity) => (decl, entity))
-            .Any(pair => pair.entity.Name == name && (pair.entity.Length ?? pair.decl.Type.Length) is { IsAssumed: true });
-
-    private void Unsupported(UnitSymbol procedure, string reason) =>
-        diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
-            $"'{procedure.Name}' nije podržan u CodeGen-u: {reason}", procedure.Node.Span);
 
     // Runtime, pa standardna zaglavlja koja kod koristi (odluke.md, „Intrinsici u CodeGen-u”)
     private string Preamble()

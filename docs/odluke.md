@@ -177,6 +177,7 @@ Otvoreno:
 
 - **Fortran imena koja su u C++-u zauzeta.** Fortran nema rezervisane reči, pa je `integer :: new, class, int, this` ispravan Fortran, a `int new = 0;` se ne kompajlira. Isto važi za ostale C++ ključne reči (`delete`, `template`, `switch`, `case`, `default`, `char`, `long`, `auto`...) i za `main`. Drugi slučaj su runtime funkcije sa malim slovima (`ipow`, `rpow`, `concat`, `compare`, `stop`): zbog `using namespace f2c;` promenljiva `ipow` čini poziv `ipow(...)` dvosmislenim. Imena sa velikim slovom (`Print`, `Read`, `Array`, `FixedString`, `Bounds`) nisu problem, jer su Fortran imena u AST-u uvek mala slova (ugovor #2).
   Moguća rešenja: preimenovanje u CodeGen-u (npr. `new` → `new_`, uz proveru da novo ime nije već zauzeto), dijagnostika `F2C4xxx` koja odbija takav program, ili `f2c::` ispred runtime funkcija (rešava samo drugi slučaj). Uzorci za fazu 1 nemaju takva imena, pa se ovo ne rešava sada.
+  *Rešeno (2026-12-09, Imena iz `CppNameMap` u CodeGen-u #1) za promenljive:* `CppNameMap` daje `new_`, a CodeGen piše ime iz mape. Imena procedura se i dalje ne menjaju.
 
 ## 2026-12-02: Greške u CodeGen-u (`ExprEmitter`, `TypeMapper`)
 
@@ -378,6 +379,7 @@ Posle prezentacije mentorima: generisani C++ je tačan, ali ne liči na kod koji
    *Zašto:* većina petlji ima literal ili promenljivu koja se u telu ne menja, pa privremena promenljiva samo ponavlja vrednost. Broj prolaza je isti, jer se kraj ne može promeniti dok petlja radi.
    *Odbačeno:* privremene promenljive uvek (sadašnji oblik, tačan ali težak za čitanje).
    *Otvoreno:* kako da se zovu privremene promenljive i da li blok može da se ukloni i kad one postoje (npr. jedinstvenim imenom po petlji). Imena može kasnije da predloži i AI.
+   *Rešeno (2026-12-09, Imena iz `CppNameMap` u CodeGen-u #3 i #4):* `i_stop`, `i_step`, `x_n`, jedinstveni u jedinici, pa bloka nema.
 
 3. **Nizovi ostaju `f2c::Array`.** Ne prevode se u `int[]` ni `std::array`, a indeksi se ne pomeraju na 0.
    *Zašto:* `Array` pokriva donje granice različite od 1, ispis celog niza i preseke (`v(2:4)`), raspored po kolonama i nizove kao argumente. Pomeranje indeksa daje `v[i - 1]` na svakom pristupu, a pomeranje cele petlje na 0 traži analizu svih upotreba promenljive petlje i njene vrednosti posle petlje. To je skupo i rizično za kraj prakse.
@@ -423,10 +425,11 @@ Dopuna odluke „Čitljiviji generisani kod” #2 (2026-12-04) i odgovor na njen
        int _stop = i + 5;
        for (i = 1; i <= _stop; i++)
    ```
+   *Zamenjeno (2026-12-09, Imena iz `CppNameMap` u CodeGen-u #4):* privremena promenljiva se i dalje računa pre `for`-a, ali bez bloka, jer joj je ime jedinstveno u jedinici (`int i_stop = i + 5;`).
 
 *Zašto:* privremene promenljive i dalje žive samo u petlji (for-init ih ograničava kao i blok), broj prolaza i vrednost posle petlje su isti, a kod nema dodatni nivo uvlačenja. U izuzetku bi `i = 1` pre `for`-a promenio vrednost od koje se računa kraj (gfortran za `i = 3` i `do i = 1, i + 5` ima 8 prolaza, a takav prevod 6).
 *Odbačeno:* blok uvek kad postoje privremene promenljive (prethodni oblik); for-init i za izuzetak (pogrešan broj prolaza).
-*Otvoreno:* imena `_step` i `_stop` (i dalje, kao u #2).
+*Otvoreno:* imena `_step` i `_stop` (i dalje, kao u #2). *Rešeno (2026-12-09, Imena iz `CppNameMap` u CodeGen-u #3):* `i_step` i `i_stop`.
 
 ## 2026-12-05: Intrinsici (`Semantics/Intrinsics`, `ExprEmitter`, #50)
 
@@ -627,12 +630,13 @@ Nastavlja „Kontrola toka” #5. Petlja čija je promenljiva `REAL` ili `DOUBLE
    - Kraj se čita tačno jednom, u `tripCount`, pre prvog prolaza, pa telo ne može da ga promeni (ni promenljive iz njega, ni poziv funkcije u njemu). `_stop` zato treba samo kad kraj čita promenljivu petlje (`x + 5.0`, `f(x)`, host promenljiva pozvane funkcije), jer mora da se izračuna pre `x = start`. `INTEGER` oblik i dalje koristi `IsStable`, jer kraj čita u svakom prolazu.
    - Korak se dodaje u svakom prolazu, pa `_step` treba kad ga telo menja ili čita `x`.
    - Ako treba `_step` ili `_stop`: blok oko petlje, u kome se računaju pre `x = start`. U blok ide jer `long _n` i `float _step` ne mogu u istu for-init deklaraciju.
+     *Zamenjeno (2026-12-09, Imena iz `CppNameMap` u CodeGen-u #4):* računaju se pre `x = start`, bez bloka.
 2. **`f2c::tripCount<T>(start, stop, step)`** je u `runtime/f2c/loop.hpp`: `0` za praznu petlju, inače `(long)((stop - start) / step) + 1`, računato u `T`.
 3. **Ime `_n`** za brojač, kao `_step` i `_stop`.
 
 *Zašto:* helper računa svaki argument jednom (kraj sa pozivom funkcije se ne računa dva puta), kod je kraći i bez zagrada i cast-ova, a C++ nema brojanu petlju koja se ponaša kao gfortran („Čitljiviji generisani kod” #4: runtime funkcija kad C++ nema isto ponašanje).
 *Odbačeno:* formula iz issue-a `max(int((kraj - start + korak)/korak), 0)` (pogrešan broj prolaza kod realnih petlji zbog zaokruživanja, npr. `-2.0, -1.2, 0.1` i `-2.0, -0.5, 0.3`, koji u gfortranu imaju 8 i 6 prolaza); izraz upisan inline u svaku petlju (ponavlja kraj i korak, traži cast-ove); `for` sa uslovom `x <= kraj` (pogrešan broj prolaza); isti oblik i za `INTEGER` (nema potrebe, formule su iste, a postojeći oblik je čitljiviji).
-*Otvoreno:* ime `_n` (kao `_step` i `_stop`).
+*Otvoreno:* ime `_n` (kao `_step` i `_stop`). *Rešeno (2026-12-09, Imena iz `CppNameMap` u CodeGen-u #3):* `x_n`.
 ## 2026-12-09: AI predlozi imena (`INameSuggester`, `NameValidator`)
 
 1. **AI samo predlaže imena promenljivih, ne piše C++.** Alat prvo odredi deterministička imena (`CppNameMap`), pa model, ako je uključen, predlaže zamene. Predlog menja samo unos u mapi i to tek kad prođe validaciju.
@@ -695,3 +699,29 @@ Rešava „Otvoreno” iz CLI #9.
    *Odbačeno:* skrivene opcije dok ne rade (korisnik ne zna da postoje, a ponašanje je isto); greška za `--ai-names` dok ne radi (nedostupan model nije greška, AI predlozi imena #6).
 
 *Otvoreno:* timeout za model (#69).
+## 2026-12-09: Imena iz `CppNameMap` u CodeGen-u (#75)
+
+Nastavak #66. `Transpiler` je već gradio `CppNameMap`, ali je CodeGen pisao Fortran imena, pa je `integer :: new` davao `int new` (ne kompajlira se).
+
+1. **`CodeGenerator` dobija `CppNameMap` kroz konstruktor, a svi emiteri pišu ime promenljive iz mape:** deklaracije, izraze, element niza, potpis procedure, `return` rezultata, promenljivu `DO` petlje i host promenljive. Imena procedura nisu u mapi i ostaju Fortran imena. `SemanticModel` se ne menja.
+   - Emiter napravljen bez mape (unit testovi emitera) gradi je iz modela (`CppNameMap.Build`), pa dobija ista imena kao `Transpiler` bez AI predloga.
+   - Čvor koji nije vezan za promenljivu ostaje sa Fortran imenom. U pravom toku do toga ne dolazi, jer analizator vezuje svako ime; dešava se samo u ručno pravljenom AST-u u testu.
+
+2. **`CppNameMap.Generated(jedinica, vlasnik, osnova)` daje ime koje CodeGen sam uvodi:** `osnova`, a ako je zauzeta `osnova2`, `osnova3`... Zauzeto je ime iz Fortrana u istom stablu jedinica, ključna reč, runtime ime, ime procedure u fajlu i ime koje je `Generated` već dao. Novo ime se upisuje kao zauzeto, pa ga ne dobija ni AI zamena (`IsTaken`). Isti vlasnik i osnova uvek vraćaju isto ime, pa dva poziva `Generate` daju isti kod. Vlasnik se poredi po referenci, kao čvor u `SemanticModel`-u (ugovor #3): dve petlje istog sadržaja su jednaki `record`-i, ali dobijaju različita imena.
+
+3. **Imena privremenih promenljivih su `{promenljiva}_stop`, `{promenljiva}_step` i `{promenljiva}_n`** (C++ ime promenljive petlje), a alias host promenljive je `{ime}_host`. Druga petlja sa istom promenljivom dobija `i_stop2`.
+
+4. **`DO` petlja nema blok `{ }` ni kad su privremene promenljive potrebne:**
+   ```cpp
+   int i_stop = i + 5;               // kraj čita promenljivu petlje
+   for (i = 1; i <= i_stop; i++)
+
+   float x_step = s;                 // REAL petlja
+   x = 0.0f;
+   for (long x_n = f2c::tripCount<float>(x, 1.0f, x_step); x_n > 0; x_n--, x += x_step)
+   ```
+   Privremene promenljive se i dalje računaju pre `i = start` (Fortran računa kraj i korak sa starom vrednošću). Oblik sa for-init (`i = 1; for (int i_stop = n; ...)`) za `INTEGER` petlju čiji kraj ne čita promenljivu petlje se ne menja.
+
+*Zašto:* jedinstveno ime u jedinici je ono što je blok obezbeđivao (da se dve privremene promenljive istog imena ne sudare), a kod nema dodatni nivo uvlačenja. Ime sa promenljivom petlje kaže čemu pripada (`i_stop`), za razliku od `_stop`. Jedna tabela imena za sve što CodeGen piše sprečava sudar privremenog imena sa promenljivom iz Fortrana (`integer :: i_stop`) ili sa AI predlogom.
+*Odbačeno:* blok oko petlje (prethodni oblik); fiksna imena `_stop`, `_step`, `_n` (sudar bez bloka); brojač po petlji (`_stop1`, `_stop2`), jer ne kaže kojoj promenljivoj pripada; vlasnik poređen sa `Equals` (dve petlje istog sadržaja bi dobile isto ime).
+*Otvoreno:* imena procedura koja su C++ ključne reči ili `main` (`subroutine delete`) i dalje daju C++ koji se ne kompajlira; za to `CppNameMap` treba da mapira i procedure.

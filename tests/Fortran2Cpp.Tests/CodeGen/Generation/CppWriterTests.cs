@@ -1,7 +1,7 @@
-using Fortran2Cpp.Core.CodeGen;
+using Fortran2Cpp.Core.CodeGen.Generation;
 using Shouldly;
 
-namespace Fortran2Cpp.Tests.CodeGen;
+namespace Fortran2Cpp.Tests.CodeGen.Generation;
 
 public class CppWriterTests
 {

@@ -1,6 +1,6 @@
 using Fortran2Cpp.Core.Ast;
 
-namespace Fortran2Cpp.Core.CodeGen;
+namespace Fortran2Cpp.Core.CodeGen.Generation;
 
 /// <summary>Obilazak naredbi i izraza za analize u CodeGen-u (host promenljive, šta telo petlje menja).</summary>
 internal static class AstWalker

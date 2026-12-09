@@ -4,7 +4,7 @@ using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Core.Semantics;
 using Shouldly;
 
-namespace Fortran2Cpp.Tests.CodeGen;
+namespace Fortran2Cpp.Tests.CodeGen.Generation;
 
 /// <summary>
 /// Issue #17: struktura izlaza sa procedurama, potpisi, rezultat funkcije, host parametri i deklaracije u

@@ -1,9 +1,9 @@
 using Fortran2Cpp.Core.Ast;
-using Fortran2Cpp.Core.CodeGen;
+using Fortran2Cpp.Core.CodeGen.Generation;
 using Fortran2Cpp.Core.Semantics;
 using Shouldly;
 
-namespace Fortran2Cpp.Tests.CodeGen;
+namespace Fortran2Cpp.Tests.CodeGen.Generation;
 
 // Standardna zaglavlja koja traže intrinsici (#50, odluka „Intrinsici u CodeGen-u”).
 public partial class CodeGeneratorTests
@@ -93,8 +93,9 @@ public partial class CodeGeneratorTests
         var unit = _builder.DeclareUnit(declared);
         var sub = declared with { Body = [PrintIntrinsic("abs", BaseType.Integer, unit)] };
         _builder.Bind(sub, unit);
-        var generator = new CodeGenerator(_diagnostics, _builder.Build(),
-            new CompilationUnit("test.f90", [sub], L(1)));
+        var model = _builder.Build();
+        var generator = new CodeGenerator(_diagnostics, model,
+            new CompilationUnit("test.f90", [sub], L(1)), CppNameMap.Build(model));
 
         // Act
         var first = generator.Generate();

@@ -1,11 +1,11 @@
 using System.Runtime.CompilerServices;
 using Fortran2Cpp.Core.Ast;
-using Fortran2Cpp.Core.CodeGen;
+using Fortran2Cpp.Core.CodeGen.Expressions;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Core.Semantics;
 using Shouldly;
 
-namespace Fortran2Cpp.Tests.CodeGen;
+namespace Fortran2Cpp.Tests.CodeGen.Expressions;
 
 public partial class ExprEmitterTests
 {

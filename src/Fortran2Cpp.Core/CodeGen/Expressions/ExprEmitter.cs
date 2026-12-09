@@ -1,15 +1,36 @@
 using Fortran2Cpp.Core.Ast;
+using Fortran2Cpp.Core.CodeGen.Generation;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Core.Semantics;
 
-namespace Fortran2Cpp.Core.CodeGen;
+namespace Fortran2Cpp.Core.CodeGen.Expressions;
 
+/// <param name="names">
+/// C++ imena promenljivih (#75). Bez nje se mapa gradi iz modela (<see cref="CppNameMap.Build"/>), sa istim
+/// imenima koja daje <c>Transpiler</c> bez AI predloga.
+/// </param>
 public partial class ExprEmitter(
     DiagnosticBag diagnostics,
     SemanticModel? model = null,
-    ProcedureScope? scope = null)
+    ProcedureScope? scope = null,
+    CppNameMap? names = null)
 {
     private const string Unsupported = "/* unsupported */";
+    private CppNameMap? _names = names;
+
+    /// <summary>Mapa C++ imena koju koriste i <c>StmtEmitter</c> i <c>DeclEmitter</c> sa ovim emiterom.</summary>
+    /// <exception cref="InvalidOperationException">Emiter nema ni mapu ni <see cref="SemanticModel"/>.</exception>
+    public CppNameMap Names => _names ??= CppNameMap.Build(
+        model ?? throw new InvalidOperationException("ExprEmitter nema ni CppNameMap ni SemanticModel, a traži se ime promenljive."));
+
+    /// <summary>C++ ime promenljive iz <see cref="CppNameMap"/>, nikad direktno Fortran ime (#66).</summary>
+    /// <exception cref="InvalidOperationException">Promenljiva nema ime u mapi (greška u alatu).</exception>
+    public string NameOf(VariableSymbol variable) => Names.Get(variable);
+
+    // Čvor vezan za promenljivu daje ime iz mape. Bez simbola (samo ručno pravljen AST u testu, analizator
+    // vezuje svako ime) ostaje Fortran ime.
+    private string NameOf(Node node, string fortranName) =>
+        model?.GetSymbol(node) is VariableSymbol variable ? NameOf(variable) : fortranName;
 
     /// <summary>
     /// Pretvara izraz u C++ izraz. Čvor koji emiter ne poznaje (npr. <c>RangeExpr</c>)
@@ -103,7 +124,7 @@ public partial class ExprEmitter(
 
     private string Emit(NameExpr expr)
     {
-        return expr.Name;
+        return NameOf(expr, expr.Name);
     }
 
     private string Emit(NameOrCall expr)
@@ -112,7 +133,7 @@ public partial class ExprEmitter(
             return EmitIntrinsic(model, expr);
 
         if (model is not null && model.GetNameOrCallKind(expr) == NameOrCallKind.ArrayElement)
-            return $"{expr.Name}({string.Join(", ", expr.Args.Select(Emit))})";
+            return $"{NameOf(expr, expr.Name)}({string.Join(", ", expr.Args.Select(Emit))})";
 
         if (model is not null && model.GetNameOrCallKind(expr) == NameOrCallKind.FunctionCall)
         {

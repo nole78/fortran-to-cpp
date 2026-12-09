@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Fortran2Cpp.Core.CodeGen;
+namespace Fortran2Cpp.Core.CodeGen.Generation;
 
 public class CppWriter
 {

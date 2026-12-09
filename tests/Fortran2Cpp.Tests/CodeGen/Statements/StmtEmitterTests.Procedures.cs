@@ -1,9 +1,11 @@
 using Fortran2Cpp.Core.Ast;
-using Fortran2Cpp.Core.CodeGen;
+using Fortran2Cpp.Core.CodeGen.Expressions;
+using Fortran2Cpp.Core.CodeGen.Generation;
+using Fortran2Cpp.Core.CodeGen.Statements;
 using Fortran2Cpp.Core.Semantics;
 using Shouldly;
 
-namespace Fortran2Cpp.Tests.CodeGen;
+namespace Fortran2Cpp.Tests.CodeGen.Statements;
 
 /// <summary>Issue #17: CALL, RETURN, STOP i DO petlja čije granice poziv može da promeni.</summary>
 public partial class StmtEmitterTests

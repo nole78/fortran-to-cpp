@@ -160,4 +160,120 @@ public class CppNameMapTests
     [InlineData("total", false)]
     public void IsReserved_KnownNames_ReturnsExpected(string name, bool expected) =>
         CppNameMap.IsReserved(name).ShouldBe(expected);
+
+    // ---------------------------------------------------------------------
+    // Imena koja uvodi CodeGen (Generated, #75)
+    // ---------------------------------------------------------------------
+
+    private const string LoopProgram = "program p\nimplicit none\ninteger :: i, n\nn = 1\nend program p";
+
+    [Fact]
+    public void Generated_FreeName_ShouldReturnBaseName()
+    {
+        // Arrange
+        var (model, map) = Build(LoopProgram);
+
+        // Act
+        var name = map.Generated(model.Units[0], new object(), "i_stop");
+
+        // Assert
+        name.ShouldBe("i_stop");
+    }
+
+    [Fact]
+    public void Generated_SameBaseForDifferentOwners_ShouldNumberNextName()
+    {
+        // Arrange
+        var (model, map) = Build(LoopProgram);
+        var unit = model.Units[0];
+
+        // Act
+        var first = map.Generated(unit, new object(), "i_stop");
+        var second = map.Generated(unit, new object(), "i_stop");
+        var third = map.Generated(unit, new object(), "i_stop");
+
+        // Assert
+        (first, second, third).ShouldBe(("i_stop", "i_stop2", "i_stop3"));
+    }
+
+    [Fact]
+    public void Generated_SameOwnerAndBase_ShouldReturnSameName()
+    {
+        // Arrange
+        var (model, map) = Build(LoopProgram);
+        var owner = new object();
+
+        // Act
+        var first = map.Generated(model.Units[0], owner, "i_stop");
+        var again = map.Generated(model.Units[0], owner, "i_stop");
+
+        // Assert
+        again.ShouldBe(first);
+    }
+
+    [Theory]
+    [InlineData("n", "n2")]            // promenljiva iz Fortrana
+    [InlineData("int", "int2")]        // C++ ključna reč
+    [InlineData("s", "s2")]            // ime procedure u fajlu
+    public void Generated_TakenBaseName_ShouldPickNextFreeName(string baseName, string expected)
+    {
+        // Arrange
+        var (model, map) = Build(LoopProgram.Replace("end program p", "contains\nsubroutine s()\nend subroutine s\nend program p"));
+
+        // Act
+        var name = map.Generated(model.Units[0], new object(), baseName);
+
+        // Assert
+        name.ShouldBe(expected);
+    }
+
+    [Fact]
+    public void Generated_Name_ShouldBeTakenForReplace()
+    {
+        // Arrange
+        var (model, map) = Build(LoopProgram);
+        var n = model.Units[0].Lookup("n")!;
+
+        // Act
+        map.Generated(model.Units[0], new object(), "i_stop");
+
+        // Assert
+        map.IsTaken(n, "i_stop").ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Generated_InInternalProcedure_ShouldShareScopeWithHost()
+    {
+        // Arrange
+        var (model, map) = Build(
+            "program p\nimplicit none\ninteger :: i\ni = 1\ncontains\nsubroutine s()\ninteger :: k\nk = 1\nend subroutine s\nend program p");
+        var program = model.Units[0];
+        var internalProcedure = program.Internal[0];
+
+        // Act
+        var inHost = map.Generated(program, new object(), "k_stop");
+        var inInternal = map.Generated(internalProcedure, new object(), "k_stop");
+
+        // Assert
+        (inHost, inInternal).ShouldBe(("k_stop", "k_stop2"));
+    }
+
+    /// <summary>Dva čvora istog sadržaja (jednaki record-i) su dva vlasnika, kao u <c>SemanticModel</c>-u (ugovor #3).</summary>
+    [Fact]
+    public void Generated_EqualRecordOwners_ShouldGetDifferentNames()
+    {
+        // Arrange
+        var (model, map) = Build(LoopProgram);
+        var span = new SourceSpan("test.f90", 2, 1, 2, 1);
+        var first = new IntLiteral(1, "1", span);
+        var second = new IntLiteral(1, "1", span);
+
+        // Act
+        var a = map.Generated(model.Units[0], first, "i_stop");
+        var b = map.Generated(model.Units[0], second, "i_stop");
+
+        // Assert
+        first.ShouldBe(second);
+        (a, b).ShouldBe(("i_stop", "i_stop2"));
+    }
 }
