@@ -1,0 +1,11 @@
+﻿Verification: 14_zbir
+  ✔ 01_tipican.txt   Match
+  ✘ 02_los_unos.txt  Mismatch
+      stdout, token 3: expected "5", actual "6"
+      exit code: expected 0, actual 1
+      stop message: expected "done", actual (none)
+  ✘ 03_build.txt     BuildFailed
+  ! 04_spor.txt      Timeout
+  ✘ 05_pad.txt       RunFailed
+  ✔ (no input)       Match
+
