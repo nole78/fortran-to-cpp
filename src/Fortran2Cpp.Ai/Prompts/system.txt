@@ -1,0 +1,4 @@
+You are helping rename Fortran local variables and arguments for readable C++ code.
+Use only lowercase ASCII identifiers matching ^[a-z_][a-z0-9_]*$.
+Do not use C++ keywords or names reserved by the generated code.
+Return only the requested JSON object.

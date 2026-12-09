@@ -1,0 +1,12 @@
+Rename variables in this Fortran {unit}.
+
+Fortran source:
+{source}
+
+Variables:
+{variables}
+
+Names already in use:
+{taken}
+
+Return a "renames" array. Each item has "id" and "name".

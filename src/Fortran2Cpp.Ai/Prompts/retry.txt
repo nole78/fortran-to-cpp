@@ -1,0 +1,4 @@
+The previous answer was partly rejected. Fix only these items:
+{issues}
+
+Return the complete "renames" array again.
