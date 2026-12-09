@@ -6,10 +6,21 @@ using Fortran2Cpp.Core.Diagnostics;
 
 namespace Fortran2Cpp.Verification.Running;
 
+/// <summary>
+/// Kompajlira Fortran (<c>gfortran</c>) i C++ (<c>g++</c>) program za proveru (odluke, Verifikacija #2).
+/// </summary>
+/// <param name="diagnostics">kesa za greške kompajliranja</param>
+/// <param name="runtimeLibraryPath">folder koji sadrži <c>f2c/</c>, za <c>-I</c></param>
+/// <param name="staticLinking">
+/// Da li se dodaje <c>-static</c>. Podrazumevano samo na Windows-u, gde bi program inače učitao
+/// <c>libstdc++-6.dll</c>/<c>libgfortran-5.dll</c> sa PATH-a, koji ne mora da bude iz istog MinGW-a (Verifikacija #10).
+/// </param>
 public class CompilerRunner(
     DiagnosticBag diagnostics,
-    string runtimeLibraryPath)
+    string runtimeLibraryPath,
+    bool? staticLinking = null)
 {
+    private readonly bool _staticLinking = staticLinking ?? OperatingSystem.IsWindows();
 
     public async Task<bool> RunFortranCompiler(string sourceFilePath, string destinationFilePath)
     {
@@ -21,7 +32,8 @@ public class CompilerRunner(
                 .Add(sourceFilePath)
                 .Add("-g")
                 .Add("-o")
-                .Add(destinationFilePath))
+                .Add(destinationFilePath)
+                .Add(StaticLinkingArguments))
             .WithValidation(CommandResultValidation.None);
 
         
@@ -54,7 +66,8 @@ public class CompilerRunner(
                 .Add(runtimeLibraryPath)
                 .Add(sourceFilePath)
                 .Add("-o")
-                .Add(destinationFilePath))
+                .Add(destinationFilePath)
+                .Add(StaticLinkingArguments))
             .WithValidation(CommandResultValidation.None);
         
         try
@@ -72,6 +85,8 @@ public class CompilerRunner(
         return false;
     }
     
+    private string[] StaticLinkingArguments => _staticLinking ? ["-static"] : [];
+
     private bool CreateParentDirectory(string filePath)
     {
         var directory = Path.GetDirectoryName(filePath);
