@@ -121,6 +121,11 @@ dotnet test --filter "FullyQualifiedName~CodeGen"
 
 Pre kraja pokreni testove i u izveštaju navedi: koje testove si dodao, koji prolaze, koji padaju i zašto (npr. "pada jer `ExprEmitter` još ne postoji"). Kad menjaš CodeGen, runtime ili verifikaciju, pokreni i E2E testove (`dotnet test` bez filtera); ako ne mogu da se pokrenu (fale `gfortran` ili `g++`), reci to. Navedi i koje odluke si dodao ili izmenio u `odluke.md`.
 
+## Release
+
+- Ne pravi i ne push-uj git tagove i ne pokreći release (`.github/workflows/release.yml` se pokreće na tag `v*`). Release radi čovek.
+- Ne menjaj `<Version>` u `.csproj` fajlovima, osim ako to zadatak izričito traži.
+
 ## PR-ovi
 
 Opis PR-a prati [.github/pull_request_template.md](.github/pull_request_template.md): iste sekcije, istim redom, sve popunjene. `gh pr create --body` ne učitava template sam, pa ga popuni ručno.
