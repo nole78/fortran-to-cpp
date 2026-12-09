@@ -1337,15 +1337,13 @@ public partial class StmtEmitterTests
     ///     print *, 1
     /// end do
     /// </code>
-    /// i isto sa <c>double precision :: x</c>. Vrednosti granica nisu bitne, bitan je tip promenljive. Promenljiva petlje koja nije INTEGER se podržava preko broja
-    /// prolaza (#51), a oblik sa <c>x &lt;= kraj</c> daje jedan prolaz manje od gfortrana. Do #51 CodeGen
-    /// takvu petlju prijavljuje kao F2C4002 na mestu petlje, umesto da tiho generiše pogrešan kod
-    /// (odluka od 2026-12-03 #5). Kad se #51 uradi, ovaj test se menja u proveru da nema dijagnostika.
+    /// i isto sa <c>double precision :: x</c>. Promenljiva petlje koja nije INTEGER se podržava preko broja
+    /// prolaza (#51, odluka od 2026-12-09), pa CodeGen ne prijavljuje dijagnostike.
     /// </summary>
     [Theory]
     [InlineData(BaseType.Real)]
     [InlineData(BaseType.DoublePrecision)]
-    public void EmitDoLoop_NonIntegerVariable_ShouldReportCodeGenUnsupported(BaseType variableType)
+    public void EmitDoLoop_NonIntegerVariable_ShouldNotReportDiagnostics(BaseType variableType)
     {
         // Arrange
         var type = TypeOf(variableType);
@@ -1358,7 +1356,165 @@ public partial class StmtEmitterTests
         Emit(loop);
 
         // Assert
-        ShouldReportSingleCodeGenUnsupported(L(2));
+        _diagnostics.ShouldBeEmpty();
+    }
+
+    // DO petlja sa REAL ili DOUBLE PRECISION promenljivom (#51)
+
+    private DoLoop RealLoop(FortranType type, Expr start, Expr end, Expr? step, params Stmt[] body)
+    {
+        Var("x", type);
+        var loop = new DoLoop(null, "x", start, end, step, [.. body], L(2));
+        _builder.Bind(loop, _program.Lookup("x")!);
+        return loop;
+    }
+
+    /// <summary>
+    /// <code>
+    /// do x = 0.0, 1.0, 0.1
+    /// </code>
+    /// i isto sa <c>double precision</c>. Broj prolaza računa <c>f2c::tripCount</c> u tipu promenljive.
+    /// </summary>
+    [Theory]
+    [InlineData(BaseType.Real, "float")]
+    [InlineData(BaseType.DoublePrecision, "double")]
+    public void EmitDoLoop_RealVariable_ShouldCountTripsInVariableType(BaseType variableType, string cppType)
+    {
+        // Arrange
+        var loop = RealLoop(TypeOf(variableType), LiteralOf(variableType), LiteralOf(variableType),
+            LiteralOf(variableType), new PrintStmt([Int(1)], L(3)));
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldContain($"f2c::tripCount<{cppType}>(x, ");
+        cpp.ShouldContain("_n > 0");
+        cpp.ShouldContain("_n--, x += ");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do x = 0.0, 1.0, 0.1
+    /// </code>
+    /// Uslov <c>x &lt;= kraj</c> gomila grešku zaokruživanja i daje drugačiji broj prolaza od gfortrana.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_RealVariable_ShouldNotCompareVariableWithEnd()
+    {
+        // Arrange
+        var loop = RealLoop(FortranType.Real, Real("0.0"), Real("1.0"), Real("0.1"), new PrintStmt([Int(1)], L(3)));
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        cpp.ShouldNotContain("x <=");
+        cpp.ShouldNotContain("x >=");
+        cpp.ShouldNotContain("_stop");
+        cpp.ShouldNotContain("_step");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do x = 0.0, 1.0, 0.1
+    ///     cycle
+    /// end do
+    /// </code>
+    /// Brojač i promenljiva se pomeraju u for-increment-u, pa ih <c>continue</c> ne preskače.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_RealVariableWithCycle_ShouldAdvanceInForIncrement()
+    {
+        // Arrange
+        var loop = RealLoop(FortranType.Real, Real("0.0"), Real("1.0"), Real("0.1"), new CycleStmt(null, L(3)));
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        cpp.ShouldContain("continue;");
+        cpp.ShouldContain("; _n--, x += ");
+        var body = cpp[(cpp.IndexOf("continue;", StringComparison.Ordinal))..];
+        body.ShouldNotContain("x +=");
+        body.ShouldNotContain("_n--");
+    }
+
+    /// <summary>
+    /// <code>
+    /// real :: x
+    /// do x = 1, 3, 1.5d0    ! integer start, double korak
+    /// </code>
+    /// Granice drugog tipa se pretvaraju u tip promenljive kao u dodeli: <c>Cast</c> (integer u real,
+    /// real u double) je <c>static_cast</c> bez F2C4001.
+    /// </summary>
+    [Theory]
+    [InlineData(BaseType.Integer, BaseType.Real, "static_cast<float>(")]
+    [InlineData(BaseType.DoublePrecision, BaseType.Real, "static_cast<float>(")]
+    [InlineData(BaseType.Integer, BaseType.DoublePrecision, "static_cast<double>(")]
+    public void EmitDoLoop_RealVariableIntegerBounds_ShouldConvertToVariableType(
+        BaseType boundType, BaseType variableType, string expectedCast)
+    {
+        // Arrange
+        var loop = RealLoop(TypeOf(variableType), LiteralOf(boundType), LiteralOf(boundType),
+            LiteralOf(boundType), new PrintStmt([Int(1)], L(3)));
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        cpp.ShouldContain(expectedCast);
+        _diagnostics.Where(d => d.Code == DiagnosticCodes.LossyConversion).ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// <code>
+    /// do x = 0.0, 1.0, s
+    ///     s = 1.0
+    /// end do
+    /// </code>
+    /// Telo menja korak, pa se on računa jednom u <c>_step</c>, u bloku oko petlje.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_RealVariableStepModifiedInBody_ShouldUseStepTemporary()
+    {
+        // Arrange
+        var assign = new Assignment(Var("s", FortranType.Real), Real("1.0"), L(3));
+        var loop = RealLoop(FortranType.Real, Real("0.0"), Real("1.0"), Var("s", FortranType.Real), assign);
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldContain("float _step = s;");
+        cpp.ShouldContain("f2c::tripCount<float>(x, 1.0f, _step)");
+        cpp.ShouldContain("x += _step");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do x = 1.0, x + 5.0
+    /// </code>
+    /// Kraj čita promenljivu petlje: računa se sa starom vrednošću, pre <c>x = start</c>.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_RealVariableBoundReadsLoopVariable_ShouldComputeBeforeSettingVariable()
+    {
+        // Arrange
+        var end = Bin(BinaryOp.Add, Var("x", FortranType.Real), Real("5.0"), FortranType.Real);
+        var loop = RealLoop(FortranType.Real, Real("1.0"), end, null, new PrintStmt([Int(1)], L(3)));
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        var stopAt = cpp.IndexOf("float _stop = x + 5.0f;", StringComparison.Ordinal);
+        var startAt = cpp.IndexOf("x = 1.0f;", StringComparison.Ordinal);
+        stopAt.ShouldBeGreaterThanOrEqualTo(0);
+        startAt.ShouldBeGreaterThan(stopAt);
+        cpp.ShouldContain("f2c::tripCount<float>(x, _stop, 1)");
     }
 
     /// <summary>

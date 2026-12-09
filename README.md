@@ -113,6 +113,7 @@ public sealed record DoLoop(string Var, Expr Start, Expr End, Expr? Step,
 | `array.hpp` | `f2c::Array<T, Rank>`: indeksi od 1 ili od zadate donje granice, column-major raspored, provera granica u debug build-u | `real :: m(2, 3)` → `Array<float, 2> m(2, 3);`<br>`real :: z(0:9)` → `Array<float, 1> z({Bounds(0, 9)});` |
 | `strings.hpp` | `f2c::FixedString` za `CHARACTER(len=n)`: dopunjava razmacima, odseca višak, poredi bez razmaka na kraju | `character(len=5) :: s` → `FixedString s(5);`<br>`s // t` → `concat(s, t)` |
 | `io.hpp` | `PRINT *`, `WRITE(*,*)` i `READ *`, sa formatom brojeva kao kod gfortrana i `T`/`F` za logičke vrednosti | `print *, x, 'a'` → `Print() << x << "a";`<br>`read *, n` → `Read() >> n;` |
+| `loop.hpp` | `f2c::tripCount`: broj prolaza `DO` petlje sa `REAL` ili `DOUBLE PRECISION` promenljivom, po formuli gfortrana | `do x = 0.0, 1.0, 0.1` → `for (long _n = f2c::tripCount<float>(x, 1.0f, 0.1f); _n > 0; _n--, x += 0.1f)` |
 | `ops.hpp` | `**` | `i ** n` → `ipow(i, n)`, `x ** y` → `rpow(x, y)` |
 | `stop.hpp` | `STOP`, sa porukom i izlaznim kodom kao kod gfortrana | `stop 3` → `stop(3);` |
 

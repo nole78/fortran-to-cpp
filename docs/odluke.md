@@ -259,7 +259,7 @@ Otvoreno:
 Ovo su pravila koja prevod mora da poštuje, a ne izbor oblika C++ koda. Oblik bira onaj ko implementira, a testovi proveravaju ponašanje kroz E2E (`EndToEnd/Phase1SamplesTests`, `Phase1Samples.DoLoopCases`). Svaki slučaj je proveren sa gfortranom 14.2.
 
 1. **`DO var = start, kraj[, korak]`**:
-   - Broj prolaza se računa jednom, pre prvog prolaza: `max((kraj - start + korak) / korak, 0)`. Izmena promenljive iz granice u telu (`do i = 1, n` pa `n = 0`) ne menja broj prolaza.
+   - Broj prolaza za `INTEGER` promenljivu se računa jednom, pre prvog prolaza: `max((kraj - start + korak) / korak, 0)`. Za `REAL` ova formula ne važi (#5). Izmena promenljive iz granice u telu (`do i = 1, n` pa `n = 0`) ne menja broj prolaza.
    - Smer se zna tek u toku rada: korak može biti promenljiva (`k = -2`, `do i = 6, 1, k` ide `6 4 2`), pa prevod ne sme da bira `<=` ili `>=` po obliku literala.
    - Posle petlje promenljiva ima vrednost `start + broj_prolaza * korak`: `do i = 10, 1, -3` ostavlja `-2`, `do i = 1, 10, 4` ostavlja `13` (ne `kraj + korak`), a prazna petlja (`do i = 5, 1`, `do i = 1, 5, -1`) ostavlja `start`.
    - `EXIT` ostavlja promenljivu na vrednosti prolaza u kom je izašao. `CYCLE` preskače ostatak tela, ali petlja i dalje napreduje: prevod koji pomera promenljivu na kraju tela ne sme da dozvoli da ga `continue` preskoči.
@@ -273,8 +273,8 @@ Ovo su pravila koja prevod mora da poštuje, a ne izbor oblika C++ koda. Oblik b
 
 5. **`REAL` u `DO` petlji se podržava, ne odbija.** U Fortranu je izbačeno iz standarda, ali ga gfortran prihvata (uz "Deleted feature"), ima ga u legacy kodu, a `SemanticAnalyzer` ga već propušta.
    - **`REAL` granice i korak uz `INTEGER` promenljivu** se pre petlje pretvaraju u tip promenljive odsecanjem, kao vrednost u dodeli (`EmitConverted`, uz F2C4001): korak `2.7` je `2`, a `do i = 1.9, 4.9` je `do i = 1, 4`.
-   - **`REAL` ili `DOUBLE PRECISION` promenljiva petlje** se prevodi preko broja prolaza, računatog u tipu promenljive, sa celobrojnim brojačem; promenljiva se samo povećava za korak (#51). Oblik sa uslovom `x <= kraj` gomila grešku zaokruživanja: `do x = 0.0, 1.0, 0.1` u gfortranu ima 11 prolaza (`x = 1.10000014`), a takav `for` 10 (`x = 1.00000012`). Oblik sa brojem prolaza se poklapa sa gfortranom (provereno i za negativan korak i praznu petlju).
-   - **Do #51** CodeGen petlju čija promenljiva nije `INTEGER` prijavljuje kao F2C4002, umesto da tiho generiše pogrešan kod.
+   - **`REAL` ili `DOUBLE PRECISION` promenljiva petlje** se prevodi preko broja prolaza, računatog u tipu promenljive, sa celobrojnim brojačem; promenljiva se samo povećava za korak (#51, oblik u „2026-12-09: `DO` petlja sa `REAL` promenljivom”). Oblik sa uslovom `x <= kraj` gomila grešku zaokruživanja: `do x = 0.0, 1.0, 0.1` u gfortranu ima 11 prolaza (`x = 1.10000014`), a takav `for` 10 (`x = 1.00000012`).
+   - **Broj prolaza za `REAL`** gfortran računa kao `(unsigned long)((kraj - start) / korak) + 1`, u tipu promenljive, a praznu petlju prepoznaje poređenjem `korak > 0 ? kraj < start : kraj > start`. Formula iz #1 važi samo za `INTEGER`: za `REAL` ne poklapa se sa gfortranom (npr. `-2.0, -1.2, 0.1` ima 8 prolaza u gfortranu).
    *Odbačeno:* odbijanje u analizatoru (legacy kod ne bi mogao da se prevede); `for` sa uslovom (pogrešan broj prolaza).
 
 Otvoreno:
@@ -610,3 +610,23 @@ Ponašanje je provereno sa gfortranom 14.2 (komanda iz Verifikacije #2).
 - `kind` argument (`real(x, 8)`, `int(x, 4)`) je ispravan Fortran, a daje F2C2005.
 - Intrinsik u konstanti (`parameter :: n = max(2, 3)`) daje F2C2007.
 - `mod(i, 0)`, i `int` ili `nint` van opsega `INTEGER`-a: nedefinisano ponašanje u C++-u.
+
+## 2026-12-09: `DO` petlja sa `REAL` promenljivom (#51)
+
+Nastavlja „Kontrola toka” #5. Petlja čija je promenljiva `REAL` ili `DOUBLE PRECISION` više nije F2C4002. `INTEGER` oblik se ne menja.
+
+1. **Oblik koda** (`<double>` za `DOUBLE PRECISION`):
+   ```cpp
+   x = 0.0f;
+   for (long _n = f2c::tripCount<float>(x, 1.0f, 0.1f); _n > 0; _n--, x += 0.1f)
+   ```
+   - Brojač i promenljiva se pomeraju u for-increment-u, pa ih `continue` ne preskače, a `break` ostavlja `x` na vrednosti tog prolaza. Podrazumevani korak je `x++`.
+   - Start, kraj i korak idu kroz `EmitConverted`, kao kod `INTEGER` promenljive.
+   - Kraj se čita samo jednom (u `tripCount`), pa mu ne treba `_stop` kad je stabilan.
+   - Telo menja kraj ili korak, ili ih računa iz `x` (`do x = 1.0, x + 5.0`): blok oko petlje, u kome se `_step` i `_stop` računaju pre `x = start`. U blok ide jer `long _n` i `float _step` ne mogu u istu for-init deklaraciju.
+2. **`f2c::tripCount<T>(start, stop, step)`** je u `runtime/f2c/loop.hpp`: `0` za praznu petlju, inače `(long)((stop - start) / step) + 1`, računato u `T`.
+3. **Ime `_n`** za brojač, kao `_step` i `_stop`.
+
+*Zašto:* helper računa svaki argument jednom (kraj sa pozivom funkcije se ne računa dva puta), kod je kraći i bez zagrada i cast-ova, a C++ nema brojanu petlju koja se ponaša kao gfortran („Čitljiviji generisani kod” #4: runtime funkcija kad C++ nema isto ponašanje).
+*Odbačeno:* formula iz issue-a `max(int((kraj - start + korak)/korak), 0)` (pogrešan broj prolaza kod realnih petlji zbog zaokruživanja, npr. `-2.0, -1.2, 0.1` i `-2.0, -0.5, 0.3`, koji u gfortranu imaju 8 i 6 prolaza); izraz upisan inline u svaku petlju (ponavlja kraj i korak, traži cast-ove); `for` sa uslovom `x <= kraj` (pogrešan broj prolaza); isti oblik i za `INTEGER` (nema potrebe, formule su iste, a postojeći oblik je čitljiviji).
+*Otvoreno:* ime `_n` (kao `_step` i `_stop`).

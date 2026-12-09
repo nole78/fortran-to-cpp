@@ -151,12 +151,10 @@ public class StmtEmitter(
         // Start, kraj i korak se pretvaraju u tip promenljive petlje, kao vrednost u dodeli
         // (gfortran: do i = 1.9, 4.9 je do i = 1, 4).
         var variableType = ((VariableSymbol)model.GetSymbol(doLoop)!).Type;
-        // Promenljiva petlje koja nije INTEGER se prijavljuje dok se ne uradi #51 (odluka od 2026-12-03 #5):
-        // oblik sa uslovom x <= kraj daje drugačiji broj prolaza od gfortrana.
+        // REAL i DOUBLE PRECISION idu preko broja prolaza (#51, odluka od 2026-12-09)
         if (variableType.Base != BaseType.Integer)
         {
-            diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
-                $"DO petlja sa promenljivom tipa {variableType} nije podržana u CodeGen-u (#51)", doLoop.Span);
+            EmitRealDoLoop(doLoop, variableType);
             return;
         }
         var cppType = TypeMapper.ToCppType(variableType);
@@ -219,6 +217,48 @@ public class StmtEmitter(
         foreach (var temporary in temporaries)
             writer.WriteLine($"{cppType} {temporary};");
         WriteFor($"{variable} = {start}", condition, increment, doLoop.Body);
+        writer.CloseBlock();
+    }
+
+    /// <summary>
+    /// DO petlja sa REAL ili DOUBLE PRECISION promenljivom (#51). Broj prolaza računa <c>f2c::tripCount</c>
+    /// po formuli gfortrana, a promenljiva se samo povećava za korak. Oba povećanja su u for-increment-u,
+    /// pa ih <c>continue</c> ne preskače, a <c>break</c> ostavlja promenljivu na vrednosti tog prolaza.
+    /// Privremene promenljive (<c>_step</c>, <c>_stop</c>) se prave kao kod INTEGER petlje i računaju
+    /// pre <c>x = start</c>, u bloku, jer <c>long _n</c> i <c>float _step</c> ne mogu u isti for-init.
+    /// </summary>
+    private void EmitRealDoLoop(DoLoop doLoop, FortranType variableType)
+    {
+        var cppType = TypeMapper.ToCppType(variableType);
+        var variable = doLoop.Var;
+        var start = EmitConverted(doLoop.Start, variableType, doLoop.Span);
+        var stop = EmitConverted(doLoop.End, variableType, doLoop.Span);
+        var step = doLoop.Step is null ? "1" : EmitConverted(doLoop.Step, variableType, doLoop.Span);
+
+        var modified = ModifiedNames(doLoop.Body);
+        var stopIsStable = IsStable(doLoop.End, variable, modified);
+        var stepIsStable = doLoop.Step is null || IsStable(doLoop.Step, variable, modified);
+        var stopExpr = stopIsStable ? stop : "_stop";
+        var stepExpr = stepIsStable ? step : "_step";
+
+        var increment = doLoop.Step is null ? $"_n--, {variable}++" : $"_n--, {variable} += {stepExpr}";
+        var init = $"long _n = f2c::tripCount<{cppType}>({variable}, {stopExpr}, {stepExpr})";
+        var condition = "_n > 0";
+
+        if (stopIsStable && stepIsStable)
+        {
+            writer.WriteLine($"{variable} = {start};");
+            WriteFor(init, condition, increment, doLoop.Body);
+            return;
+        }
+
+        writer.OpenBlock(null);
+        if (!stepIsStable)
+            writer.WriteLine($"{cppType} _step = {step};");
+        if (!stopIsStable)
+            writer.WriteLine($"{cppType} _stop = {stop};");
+        writer.WriteLine($"{variable} = {start};");
+        WriteFor(init, condition, increment, doLoop.Body);
         writer.CloseBlock();
     }
 
