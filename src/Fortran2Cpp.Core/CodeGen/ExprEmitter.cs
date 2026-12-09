@@ -108,13 +108,8 @@ public partial class ExprEmitter(
 
     private string Emit(NameOrCall expr)
     {
-        if (model is not null
-            && model.GetNameOrCallKind(expr) == NameOrCallKind.IntrinsicCall
-            && expr.Name == "mod"
-            && expr.Args.Length == 2)
-        {
-            return $"mod({EmitOperand(expr.Args[0])}, {EmitOperand(expr.Args[1])})";
-        }
+        if (model is not null && model.GetNameOrCallKind(expr) == NameOrCallKind.IntrinsicCall)
+            return EmitIntrinsic(model, expr);
 
         if (model is not null && model.GetNameOrCallKind(expr) == NameOrCallKind.ArrayElement)
             return $"{expr.Name}({string.Join(", ", expr.Args.Select(Emit))})";

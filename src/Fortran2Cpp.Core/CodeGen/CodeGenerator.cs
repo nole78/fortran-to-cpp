@@ -12,6 +12,8 @@ namespace Fortran2Cpp.Core.CodeGen;
 public class CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, CompilationUnit compilationUnit)
 {
     private CppWriter _cppWriter = new();
+    // Standardna zaglavlja koja je tražio emitovan kod; poznata su tek kad se sve emituje
+    private readonly SortedSet<string> _headers = new(StringComparer.Ordinal);
 
     /// <exception cref="InvalidOperationException">
     /// Model nije saglasan sa AST-om (npr. <c>CONTAINS</c> u proceduri, koji analizator odbija).
@@ -22,6 +24,7 @@ public class CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, Compi
             return null;
 
         _cppWriter = new CppWriter();
+        _headers.Clear();
         // Naredbe se uzimaju iz AST-a, a deklaracije iz simbola (odluka od 2026-12-02 #1)
         var units = compilationUnit.Units;
         var programs = units.OfType<MainProgram>().ToList();
@@ -29,8 +32,6 @@ public class CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, Compi
         var procedures = units
             .SelectMany(unit => unit is MainProgram ? unit.Contains.AsEnumerable() : [(Procedure)unit])
             .ToList();
-
-        AddRuntimeLibrary();
 
         // Prototipovi, da redosled definicija ne bude bitan (međusobni pozivi i rekurzija)
         foreach (var procedure in procedures)
@@ -50,7 +51,7 @@ public class CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, Compi
         foreach (var program in programs)
             GenerateProgram(program, hosts);
 
-        return diagnostics.CanGenerate ? _cppWriter.GetCode() : null;
+        return diagnostics.CanGenerate ? Preamble() + _cppWriter.GetCode() : null;
     }
 
     private void GenerateProgram(MainProgram node, HostVariableAnalyzer hosts)
@@ -104,6 +105,8 @@ public class CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, Compi
 
         foreach (var stmt in node.Body)
             stmtEmitter.Emit(stmt);
+
+        _headers.UnionWith(exprEmitter.RequiredHeaders);
     }
 
     /// <summary>
@@ -192,11 +195,16 @@ public class CodeGenerator(DiagnosticBag diagnostics, SemanticModel model, Compi
         diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
             $"'{procedure.Name}' nije podržan u CodeGen-u: {reason}", procedure.Node.Span);
 
-    private void AddRuntimeLibrary()
+    // Runtime, pa standardna zaglavlja koja kod koristi (odluke.md, „Intrinsici u CodeGen-u”)
+    private string Preamble()
     {
-        _cppWriter.WriteLine("#include \"f2c/runtime.hpp\"");
-        _cppWriter.WriteEmptyLine();
-        _cppWriter.WriteLine("using namespace f2c;");
-        _cppWriter.WriteEmptyLine();
+        var writer = new CppWriter();
+        writer.WriteLine("#include \"f2c/runtime.hpp\"");
+        foreach (var header in _headers)
+            writer.WriteLine($"#include <{header}>");
+        writer.WriteEmptyLine();
+        writer.WriteLine("using namespace f2c;");
+        writer.WriteEmptyLine();
+        return writer.GetCode();
     }
 }

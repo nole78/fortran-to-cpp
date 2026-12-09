@@ -4,17 +4,28 @@ namespace Fortran2Cpp.Core.Semantics;
 
 public static class Intrinsics
 {
-    public readonly record struct Result(FortranType? Type, string? Error, bool IsCountError = false);
+    /// <param name="IsUnsupported">
+    /// Ispravan Fortran koji alat ne prevodi (npr. <c>max</c> nad stringovima): <c>Error</c> je razlog,
+    /// a <c>Type</c> je tip rezultata, da analiza nastavi bez lančanih grešaka.
+    /// </param>
+    public readonly record struct Result(
+        FortranType? Type, string? Error, bool IsCountError = false, bool IsUnsupported = false);
 
+    // Koji argumenti su dozvoljeni i koji je tip rezultata; pravila prate gfortran 14.2
     private enum Rule
     {
-        SameAsArg,        // Result is the same as the argument
-        Promoted,         // Result is the type that can "replace" the others without any loses
-        FloatSame,        // Just for real numbers, no integers
-        ToReal,           // Always real
-        ToDouble,         // Always double
-        ToInteger,        // Always integer
-        ElementOfArray,   // Array element
+        Numeric,          // any number, result is the same type
+        SameType,         // all integer or all real; REAL and DOUBLE PRECISION may mix, result is the wider one
+        SameKind,         // all numbers of exactly the same type
+        FloatSame,        // real or double precision, all of exactly the same type
+        ToReal,           // any number, always real
+        ToDouble,         // any number, always double
+        ToInteger,        // any number, always integer
+        Rounding,         // real or double precision, always integer
+        Size,             // array and optional dimension
+        Len,              // string
+        Sum,              // numerical array, result is its element
+        Extreme,          // like Sum, but a string array is valid Fortran too
     }
 
     /// <summary>
@@ -22,16 +33,16 @@ public static class Intrinsics
     /// </summary>
     /// <param name="Min">minimal allowed arguments</param>
     /// <param name="Max">max allowed arguments</param>
-    /// <param name="Rule">which rule applies to the result</param>
+    /// <param name="Rule">which rule applies to the arguments and the result</param>
     private sealed record Spec(int Min, int Max, Rule Rule);
 
     private static readonly Dictionary<string, Spec> Table = new()
     {
-        //["abs"] = new(1, 1, Rule.SameAsArg),
-        ["mod"] = new(2, 2, Rule.Promoted),
-        /*["min"] = new(2, 16, Rule.Promoted),
-        ["max"] = new(2, 16, Rule.Promoted),
-        ["sign"] = new(2, 2, Rule.Promoted),
+        ["abs"] = new(1, 1, Rule.Numeric),
+        ["mod"] = new(2, 2, Rule.SameType),
+        ["min"] = new(2, 16, Rule.SameType),
+        ["max"] = new(2, 16, Rule.SameType),
+        ["sign"] = new(2, 2, Rule.SameKind),
         ["sqrt"] = new(1, 1, Rule.FloatSame),
         ["exp"] = new(1, 1, Rule.FloatSame),
         ["log"] = new(1, 1, Rule.FloatSame),
@@ -49,19 +60,22 @@ public static class Intrinsics
         ["real"] = new(1, 1, Rule.ToReal),
         ["dble"] = new(1, 1, Rule.ToDouble),
         ["int"] = new(1, 1, Rule.ToInteger),
-        ["nint"] = new(1, 1, Rule.ToInteger),
-        ["floor"] = new(1, 1, Rule.ToInteger),
-        ["ceiling"] = new(1, 1, Rule.ToInteger),
-        ["size"] = new(1, 2, Rule.ToInteger),
-        ["len"] = new(1, 1, Rule.ToInteger),
-        ["sum"] = new(1, 1, Rule.ElementOfArray),
-        ["maxval"] = new(1, 1, Rule.ElementOfArray),
-        ["minval"] = new(1, 1, Rule.ElementOfArray),*/
+        ["nint"] = new(1, 1, Rule.Rounding),
+        ["floor"] = new(1, 1, Rule.Rounding),
+        ["ceiling"] = new(1, 1, Rule.Rounding),
+        ["size"] = new(1, 2, Rule.Size),
+        ["len"] = new(1, 1, Rule.Len),
+        ["sum"] = new(1, 1, Rule.Sum),
+        ["maxval"] = new(1, 1, Rule.Extreme),
+        ["minval"] = new(1, 1, Rule.Extreme),
     };
 
     public static bool Exists(string name) => Table.ContainsKey(name);
 
-    public static Result Resolve(string name, IReadOnlyList<FortranType> args)
+    /// <param name="name">ime iz tabele, malim slovima</param>
+    /// <param name="args">tipovi argumenata redom</param>
+    /// <param name="constantDim">vrednost drugog argumenta <c>size</c>, ako je konstanta</param>
+    public static Result Resolve(string name, IReadOnlyList<FortranType> args, long? constantDim = null)
     {
         var spec = Table[name];
 
@@ -71,32 +85,76 @@ public static class Intrinsics
             return new(null, $"Expected {expected} argumenats, but got {args.Count}.", IsCountError: true);
         }
 
-        //These are 'special cases', the arguments are supposed to be arrays, so we check them first
+        // Ovi primaju niz ili string, pa se proveravaju pre pravila za brojeve
         switch (spec.Rule)
         {
-            case Rule.ElementOfArray:
+            case Rule.Size:
+                return ResolveSize(args, constantDim);
+            case Rule.Len:
+                return args[0].Base == BaseType.Character
+                    ? new(FortranType.Integer, null)
+                    : new(null, "Argument must be a string.");
+            case Rule.Sum:
                 return args[0].IsArray && args[0].IsNumeric
                     ? new(args[0].ElementType, null)
                     : new(null, "Argument must be a numerical array.");
-
-            case Rule.ToInteger when name is "size" or "len":
-                return new(FortranType.Integer, null);
+            case Rule.Extreme:
+                if (args[0].IsArray && args[0].Base == BaseType.Character)
+                    return new(args[0].ElementType, "A string argument is not supported.", IsUnsupported: true);
+                return args[0].IsArray && args[0].IsNumeric
+                    ? new(args[0].ElementType, null)
+                    : new(null, "Argument must be a numerical array.");
         }
+
+        // min i max nad stringovima su ispravan Fortran
+        if (name is "min" or "max" && args.All(a => a.Base == BaseType.Character))
+            return new(args[0].ElementType, "A string argument is not supported.", IsUnsupported: true);
 
         if (!args.All(a => a.IsNumeric))
             return new(null, "Arguments must be numbers.");
 
+        // Elementarni intrinsik nad nizom vraća niz istog oblika
+        var shape = args.FirstOrDefault(a => a.IsArray)?.Dims ?? [];
+        if (args.Any(a => a.IsArray && a.Rank != shape.Length))
+            return new(null, "Array arguments must have the same rank.");
+
+        var first = args[0].Base;
+        var sameKind = args.All(a => a.Base == first);
         var promoted = args.Select(a => a.Base).Aggregate(SemanticAnalyzer.Promote);
 
-        return spec.Rule switch
+        switch (spec.Rule)
         {
-            Rule.SameAsArg => new(new FortranType(args[0].Base, args[0].Dims), null),
-            Rule.Promoted => new(new FortranType(promoted, []), null),
-            Rule.FloatSame when promoted == BaseType.Integer => new(null, "Argument must be typed as real or double precision."),
-            Rule.FloatSame => new(new FortranType(promoted, []), null),
-            Rule.ToReal => new(FortranType.Real, null),
-            Rule.ToDouble => new(FortranType.Double, null),
-            _ => new(FortranType.Integer, null),
+            case Rule.SameType when !sameKind && args.Any(a => a.Base == BaseType.Integer):
+                return new(null, "Arguments must all be integers or all be real.");
+            case Rule.SameKind or Rule.FloatSame when !sameKind:
+                return new(null, "Arguments must have the same type and kind.");
+            case Rule.FloatSame or Rule.Rounding when first == BaseType.Integer:
+                return new(null, "Argument must be typed as real or double precision.");
+        }
+
+        var result = spec.Rule switch
+        {
+            Rule.ToReal => BaseType.Real,
+            Rule.ToDouble => BaseType.DoublePrecision,
+            Rule.ToInteger or Rule.Rounding => BaseType.Integer,
+            _ => promoted,
         };
+        return new(new FortranType(result, shape), null);
+    }
+
+    private static Result ResolveSize(IReadOnlyList<FortranType> args, long? constantDim)
+    {
+        if (!args[0].IsArray)
+            return new(null, "Argument must be an array.");
+
+        if (args.Count == 2)
+        {
+            if (args[1].IsArray || args[1].Base != BaseType.Integer)
+                return new(null, "Dimension must be an integer.");
+            if (constantDim is { } dim && (dim < 1 || dim > args[0].Rank))
+                return new(null, $"Dimension {dim} is not between 1 and {args[0].Rank}.");
+        }
+
+        return new(FortranType.Integer, null);
     }
 }

@@ -31,6 +31,7 @@ public static class DiagnosticCodes
     public const string AssignToIntentIn = "F2C2008";   // dodela dummy argumentu sa intent(in)
     public const string ExitOutsideLoop = "F2C2009";   // exit/cycle van petlje
     public const string ReturnInMainProgram = "F2C2010";
+    public const string IntrinsicShadow = "F2C2011";       // Warning: eksterna funkcija sa imenom intrinsika
 
     // 3xxx: nepodržano
     public const string UnsupportedStatement = "F2C3001";  // GOTO, COMMON, EQUIVALENCE, FORMAT...
