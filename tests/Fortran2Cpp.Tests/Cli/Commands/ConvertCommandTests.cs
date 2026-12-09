@@ -485,7 +485,7 @@ public sealed class ConvertCommandTests : IDisposable
         result.ExitCode.ShouldBe(ExpectedExitCode.TranslationFailed);
     }
 
-    // AI opcije (još ne rade, ali ne smeju da promene prevod ni izlazni kod)
+    // AI opcije ne smeju da promene prevod ni izlazni kod kad nema promenljivih ili Ollama nije dostupna
 
     [Theory]
     [InlineData("--ai-names")]
