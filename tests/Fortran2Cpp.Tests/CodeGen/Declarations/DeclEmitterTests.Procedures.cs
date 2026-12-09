@@ -2,7 +2,7 @@ using Fortran2Cpp.Core.Ast;
 using Fortran2Cpp.Core.Semantics;
 using Shouldly;
 
-namespace Fortran2Cpp.Tests.CodeGen;
+namespace Fortran2Cpp.Tests.CodeGen.Declarations;
 
 /// <summary>Issue #17: deklaracije u telu procedure.</summary>
 public partial class DeclEmitterTests

@@ -298,8 +298,9 @@ Fortran2Cpp/
 │   │   ├── Parsing/            AstBuilder, SyntaxErrorListener                   [1]
 │   │   ├── Semantics/          SymbolTable, SemanticAnalyzer, SemanticModel, UnsupportedDetector [1],
 │   │   │                       Intrinsics [3], ModuleGraph [kasnije]
-│   │   ├── CodeGen/            CppWriter, TypeMapper, Expr/Stmt/DeclEmitter, CMakeGenerator [1],
-│   │   │                       HeaderGenerator [kasnije]
+│   │   ├── CodeGen/            Generation/ (CodeGenerator, CppWriter, TypeMapper) [1],
+│   │   │                       Statements/, Declarations/, Expressions/ (emiteri) [1],
+│   │   │                       CMakeGenerator, HeaderGenerator [kasnije]
 │   │   └── Transpiler.cs                                                         [1]
 │   ├── Fortran2Cpp.Verification/
 │   │   ├── Running/            CompilerRunner, ProgramRunner                     [1]

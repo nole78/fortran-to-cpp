@@ -1,8 +1,11 @@
 using Fortran2Cpp.Core.Ast;
+using Fortran2Cpp.Core.CodeGen.Declarations;
+using Fortran2Cpp.Core.CodeGen.Expressions;
+using Fortran2Cpp.Core.CodeGen.Statements;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Core.Semantics;
 
-namespace Fortran2Cpp.Core.CodeGen;
+namespace Fortran2Cpp.Core.CodeGen.Generation;
 
 /// <summary>
 /// Prevodi AST i <see cref="SemanticModel"/> u C++: zaglavlje, prototipovi svih procedura, njihove

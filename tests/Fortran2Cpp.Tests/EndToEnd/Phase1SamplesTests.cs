@@ -1,5 +1,5 @@
 using CliWrap.Buffered;
-using Fortran2Cpp.Core.CodeGen;
+using Fortran2Cpp.Core.CodeGen.Generation;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Tests.CodeGen;
 using Fortran2Cpp.Verification.Verifying;

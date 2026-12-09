@@ -1,9 +1,11 @@
 using System.Text;
 using Fortran2Cpp.Core.Ast;
+using Fortran2Cpp.Core.CodeGen.Expressions;
+using Fortran2Cpp.Core.CodeGen.Generation;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Core.Semantics;
 
-namespace Fortran2Cpp.Core.CodeGen;
+namespace Fortran2Cpp.Core.CodeGen.Statements;
 
 public class StmtEmitter(
     CppWriter writer,

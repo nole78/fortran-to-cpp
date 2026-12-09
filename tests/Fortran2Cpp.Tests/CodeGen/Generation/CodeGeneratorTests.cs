@@ -1,10 +1,10 @@
 using Fortran2Cpp.Core.Ast;
-using Fortran2Cpp.Core.CodeGen;
+using Fortran2Cpp.Core.CodeGen.Generation;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Core.Semantics;
 using Shouldly;
 
-namespace Fortran2Cpp.Tests.CodeGen;
+namespace Fortran2Cpp.Tests.CodeGen.Generation;
 
 /// <summary>
 /// Testovi za CodeGenerator: kada se CodeGen pokreće (ugovor #8), kostur izlaza

@@ -1,7 +1,7 @@
 using Fortran2Cpp.Core.Ast;
 using Fortran2Cpp.Core.Semantics;
 
-namespace Fortran2Cpp.Core.CodeGen;
+namespace Fortran2Cpp.Core.CodeGen.Generation;
 
 /// <summary>
 /// Računa koje promenljive programa koristi svaka interna procedura, da bi ih dobila kao parametre

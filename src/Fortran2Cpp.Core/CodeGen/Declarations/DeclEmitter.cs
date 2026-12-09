@@ -1,9 +1,11 @@
 using System.Text;
 using Fortran2Cpp.Core.Ast;
+using Fortran2Cpp.Core.CodeGen.Expressions;
+using Fortran2Cpp.Core.CodeGen.Generation;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Core.Semantics;
 
-namespace Fortran2Cpp.Core.CodeGen;
+namespace Fortran2Cpp.Core.CodeGen.Declarations;
 
 /// <summary>
 /// Piše C++ deklaraciju jedne promenljive iz <see cref="VariableSymbol"/>-a (odluke.md, 2026-12-02, #1 i #2).
