@@ -6,10 +6,6 @@ namespace Fortran2Cpp.Verification.Report;
 public class ConsoleReporter(
     TextWriter textWriter)
 {
-    private const ConsoleColor MatchColor = ConsoleColor.Green;
-    private const ConsoleColor TimeoutColor = ConsoleColor.Yellow;
-    private const ConsoleColor ErrorColor = ConsoleColor.Red;
-
     /// <summary>
     /// Ispisuje jedan red <c>[Rezultat] ime uzorka | input: ulaz.txt</c>, a za razliku i redove sa prvom
     /// razlikom u stdout-u, izlaznom kodu i <c>STOP</c> poruci.
@@ -18,8 +14,7 @@ public class ConsoleReporter(
     /// Sam ne baca izuzetke za ispravan <paramref name="verifierOutput"/>; <c>null</c> daje <c>NullReferenceException</c>.
     /// Izuzetak može da dođe samo iz writer-a iz konstruktora (<c>IOException</c> ako izlaz ne može da se upiše,
     /// <c>ObjectDisposedException</c> ako je writer zatvoren).
-    /// Boja se postavlja preko <c>Console.ForegroundColor</c>, tj. na pravoj konzoli, a ne na writer-u iz
-    /// konstruktora: u <c>StringWriter</c>-u (testovi) nema boja.
+    /// Ne boji ispis: boje daje samo lep ispis u CLI-u (odluke, „Čitljiv ispis i <c>explain</c> (#79)”), nad istim writer-om.
     /// </remarks>
     public void Report(VerifierOutput verifierOutput)
     {
@@ -29,26 +24,7 @@ public class ConsoleReporter(
         if(verifierOutput.ComparisonResult is not null)
             message += GetFormatedComparisonResult(verifierOutput.ComparisonResult);
         
-        switch (verifierOutput.Result)
-        {
-            case VerificationResult.Match:
-                WriteReport(verifierOutput.Result, message, MatchColor);
-                break;
-            case VerificationResult.Timeout:
-                WriteReport(verifierOutput.Result, message, TimeoutColor);
-                break;
-            default:
-                WriteReport(verifierOutput.Result, message, ErrorColor);
-                break;
-        }
-    }
-
-    private void WriteReport(VerificationResult result, string message, ConsoleColor color)
-    {
-        Console.ForegroundColor = color;
-        textWriter.Write($"[{result}] ");
-        Console.ResetColor();
-        textWriter.WriteLine(message);
+        textWriter.WriteLine($"[{verifierOutput.Result}] {message}");
     }
 
     private static string GetFormatedComparisonResult(ComparisonResult comparisonResult)

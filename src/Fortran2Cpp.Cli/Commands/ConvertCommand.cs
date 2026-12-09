@@ -1,13 +1,15 @@
 using System.CommandLine;
 using Fortran2Cpp.Cli.Helpers;
 using Fortran2Cpp.Cli.Options;
+using Fortran2Cpp.Cli.Output;
 using Fortran2Cpp.Core;
 
 namespace Fortran2Cpp.Cli.Commands;
 
 public static class ConvertCommand
 {
-    public static Command Create()
+    /// <param name="terminal">da li su stdout i stderr terminal, za <c>--style auto</c></param>
+    public static Command Create(TerminalInfo? terminal = null)
     {
         var inputArg = new Argument<string>("input") { Description = "Fortran source file (.f90) or sample folder containing main.f90" };
         var outOpt = new Option<DirectoryInfo?>("--output", "-o") { Description = "Folder for the generated project (<sample>.cpp and f2c/). Without it, only the C++ code is written to stdout" };
@@ -15,10 +17,12 @@ public static class ConvertCommand
         var noVerifyOpt = new Option<bool>("--no-verify") { Description = "Only translate, without compiling and comparing with gfortran (gfortran and g++ are not needed)" };
         var verification = new VerificationOptions();
         var ai = new AiOptions();
+        var style = new OutputOptions();
 
         var convert = new Command("convert", "Translate Fortran to C++ and verify the translation") { inputArg, outOpt, noVerifyOpt };
         verification.AddTo(convert);
         ai.AddTo(convert);
+        style.AddTo(convert);
 
         // Opcije provere uz --no-verify ne bi ništa uradile, pa se ne prihvataju bez reči
         convert.Validators.Add(result =>
@@ -38,6 +42,9 @@ public static class ConvertCommand
             if (sample is null)
                 return (int)ExitCode.IncorrectUse;
 
+            // Izveštaj provere ide na stderr, kao i sve poruke alata (odluke, „convert sa proverom” #5)
+            var writer = ReportWriters.Create(sample.SourcePath, style.Bind(parse), terminal ?? TerminalInfo.None, stderr, report: stderr, reportIsStdout: false);
+
             // AI podešavanja se čitaju, ali Transpiler ih još ne prima (odluke, „AI opcije u CLI-u”)
             var aiSettings = ai.Bind(parse);
             if (aiSettings.NamesEnabled)
@@ -55,8 +62,8 @@ public static class ConvertCommand
             }
 
             // Dijagnostike idu na stderr, da stdout ostane čist C++ (odluke, CLI #2)
-            foreach (var diagnostic in result.Diagnostics.Ordered())
-                stderr.WriteLine(diagnostic);
+            writer.WriteDiagnostics(result.Diagnostics.Ordered());
+            writer.WriteTranslationSummary(result.Diagnostics, cppGenerated: result.Cpp is not null);
 
             // Bez C++ koda se ništa ne upisuje, ni folder ni runtime (ugovor #8)
             if (result.Cpp is null)
@@ -80,17 +87,17 @@ public static class ConvertCommand
                 // Bez -o se prevod za proveru upisuje u privremeni folder provere
                 return run is null
                     ? (int)ExitCode.Success
-                    : (int)await run.RunGeneratedAsync(sample, result.Cpp, report: stderr);
+                    : (int)await run.RunGeneratedAsync(sample, result.Cpp, writer);
             }
 
             var cppPath = WriteProject(output, sample.SampleName, result.Cpp, stderr);
             if (cppPath is null)
                 return (int)ExitCode.IncorrectUse;
 
-            // Izveštaj ide na stderr, kao i sve poruke alata, da stdout ostane čist C++ (odluke, CLI #2)
+            // Izveštaj ide na stderr da stdout ostane čist C++ (odluke, CLI #2)
             return run is null
                 ? (int)ExitCode.Success
-                : (int)await run.RunAsync(sample, cppPath, report: stderr);
+                : (int)await run.RunAsync(sample, cppPath, writer);
         });
 
         return convert;
