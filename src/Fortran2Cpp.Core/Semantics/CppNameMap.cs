@@ -1,4 +1,4 @@
-﻿using Fortran2Cpp.Core.Semantics;
+﻿namespace Fortran2Cpp.Core.Semantics;
 
 public sealed class CppNameMap
 {
