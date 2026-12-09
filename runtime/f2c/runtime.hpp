@@ -9,6 +9,7 @@
 #include "args.hpp"
 #include "array.hpp"
 #include "io.hpp"
+#include "loop.hpp"
 #include "ops.hpp"
 #include "stop.hpp"
 #include "strings.hpp"
