@@ -144,4 +144,55 @@ public class HostVariableAnalyzerTests
         analyzer.NameIn(middle, _b).ShouldBe("b");
         analyzer.NameIn(_program, _a).ShouldBe("a");
     }
+
+    /// <summary>
+    /// <c>middle</c> ima svoje <c>a</c> i <c>a_host</c>, pa alias host <c>a</c> uzima sledeće slobodno ime iz
+    /// <see cref="CppNameMap"/> (#75).
+    /// </summary>
+    [Fact]
+    public void NameIn_AliasNameAlreadyDeclared_ShouldPickNextFreeName()
+    {
+        // Arrange
+        var middle = Internal("middle");
+        _builder.DeclareVariable(middle, "a", FortranType.Integer);
+        _builder.DeclareVariable(middle, "a_host", FortranType.Integer);
+
+        // Act
+        var name = Analyze().NameIn(middle, _a);
+
+        // Assert
+        name.ShouldBe("a_host2");
+    }
+
+    /// <summary>Host promenljiva čije je ime C++ ključna reč (<c>new</c>) ide pod imenom iz mape.</summary>
+    [Fact]
+    public void NameIn_HostVariableIsCppKeyword_ShouldUseNameFromMap()
+    {
+        // Arrange
+        var keyword = _builder.DeclareVariable(_program, "new", FortranType.Integer);
+        var procedure = Internal("s", new PrintStmt([Ref(keyword)], L(3)));
+
+        // Act
+        var name = Analyze().NameIn(procedure, keyword);
+
+        // Assert
+        name.ShouldBe("new_");
+    }
+
+    /// <summary>Isti alias u potpisu i na mestu poziva: <c>NameIn</c> za isti par uvek daje isto ime.</summary>
+    [Fact]
+    public void NameIn_CalledTwice_ShouldReturnSameAlias()
+    {
+        // Arrange
+        var middle = Internal("middle");
+        _builder.DeclareVariable(middle, "a", FortranType.Integer);
+        var analyzer = Analyze();
+
+        // Act
+        var first = analyzer.NameIn(middle, _a);
+        var second = analyzer.NameIn(middle, _a);
+
+        // Assert
+        second.ShouldBe(first);
+    }
 }

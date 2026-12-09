@@ -11,7 +11,7 @@ public partial class StmtEmitterTests
     // ---------------------------------------------------------------------
     // DO (#15). Ponašanje (broj prolaza, negativan korak, prazna petlja, vrednost posle petlje)
     // proveravaju E2E testovi. Oblik for-a propisuje odluka „Čitljiviji generisani kod” #2:
-    // privremene promenljive _stop i _step samo kad su potrebne.
+    // privremene promenljive samo kad su potrebne. Imena (i_stop, i_step, x_n) daje CppNameMap (#75).
     // ---------------------------------------------------------------------
 
     /// <summary>DO petlja vezana za promenljivu petlje, kao što radi SemanticAnalyzer.</summary>
@@ -189,8 +189,8 @@ public partial class StmtEmitterTests
         // Assert
         _diagnostics.ShouldBeEmpty();
         cpp.ShouldContain($"f2c::tripCount<{cppType}>(x, ");
-        cpp.ShouldContain("_n > 0");
-        cpp.ShouldContain("_n--, x += ");
+        cpp.ShouldContain("x_n > 0");
+        cpp.ShouldContain("x_n--, x += ");
     }
 
     /// <summary>
@@ -234,10 +234,10 @@ public partial class StmtEmitterTests
 
         // Assert
         cpp.ShouldContain("continue;");
-        cpp.ShouldContain("; _n--, x += ");
+        cpp.ShouldContain("; x_n--, x += ");
         var body = cpp[(cpp.IndexOf("continue;", StringComparison.Ordinal))..];
         body.ShouldNotContain("x +=");
-        body.ShouldNotContain("_n--");
+        body.ShouldNotContain("x_n--");
     }
 
     /// <summary>
@@ -273,7 +273,7 @@ public partial class StmtEmitterTests
     ///     s = 1.0
     /// end do
     /// </code>
-    /// Telo menja korak, pa se on računa jednom u <c>_step</c>, u bloku oko petlje.
+    /// Telo menja korak, pa se on računa jednom u <c>x_step</c>, pre <c>x = start</c> i bez bloka oko petlje (#75).
     /// </summary>
     [Fact]
     public void EmitDoLoop_RealVariableStepModifiedInBody_ShouldUseStepTemporary()
@@ -287,9 +287,8 @@ public partial class StmtEmitterTests
 
         // Assert
         _diagnostics.ShouldBeEmpty();
-        cpp.ShouldContain("float _step = s;");
-        cpp.ShouldContain("f2c::tripCount<float>(x, 1.0f, _step)");
-        cpp.ShouldContain("x += _step");
+        cpp.ShouldStartWith("float x_step = s;\nx = 0.0f;\nfor (long x_n = f2c::tripCount<float>(x, 1.0f, x_step); ");
+        cpp.ShouldContain("x += x_step");
     }
 
     /// <summary>
@@ -299,7 +298,7 @@ public partial class StmtEmitterTests
     /// end do
     /// </code>
     /// Kraj se čita jednom, u <c>tripCount</c> pre prvog prolaza, pa izmena u telu ne utiče na njega:
-    /// ide direktno, bez <c>_stop</c> i bez bloka.
+    /// ide direktno, bez <c>x_stop</c> i bez bloka.
     /// </summary>
     [Fact]
     public void EmitDoLoop_RealVariableEndModifiedInBody_ShouldPassEndDirectly()
@@ -360,11 +359,8 @@ public partial class StmtEmitterTests
         var cpp = Emit(loop);
 
         // Assert
-        var stopAt = cpp.IndexOf("float _stop = x + 5.0f;", StringComparison.Ordinal);
-        var startAt = cpp.IndexOf("x = 1.0f;", StringComparison.Ordinal);
-        stopAt.ShouldBeGreaterThanOrEqualTo(0);
-        startAt.ShouldBeGreaterThan(stopAt);
-        cpp.ShouldContain("f2c::tripCount<float>(x, _stop, 1)");
+        cpp.ShouldStartWith("float x_stop = x + 5.0f;\nx = 1.0f;\n");
+        cpp.ShouldContain("f2c::tripCount<float>(x, x_stop, 1)");
     }
 
     /// <summary>
@@ -477,8 +473,8 @@ public partial class StmtEmitterTests
     ///     n = 0                 ! ili: read *, n / if (...) n = 0 / a(1) kao kraj / do n = 1, 2
     /// end do
     /// </code>
-    /// Kad telo može da promeni kraj, on se računa jednom, u <c>_stop</c>, pa broj prolaza ostaje isti
-    /// (Kontrola toka #1). Promenljiva petlje se postavlja pre for-a, a <c>_stop</c> se deklariše u
+    /// Kad telo može da promeni kraj, on se računa jednom, u <c>i_stop</c>, pa broj prolaza ostaje isti
+    /// (Kontrola toka #1). Promenljiva petlje se postavlja pre for-a, a <c>i_stop</c> se deklariše u
     /// for-init, pa blok oko petlje nije potreban.
     /// </summary>
     [Theory]
@@ -506,7 +502,7 @@ public partial class StmtEmitterTests
 
         // Assert
         _diagnostics.ShouldBeEmpty();
-        cpp.ShouldStartWith("i = 1;\nfor (int _stop = n; i <= _stop; i++)\n{\n");
+        cpp.ShouldStartWith("i = 1;\nfor (int i_stop = n; i <= i_stop; i++)\n{\n");
         cpp.ShouldEndWith("\n}\n");
         cpp.ShouldNotStartWith("{");
     }
@@ -515,7 +511,7 @@ public partial class StmtEmitterTests
     /// <code>
     /// do i = 1, a(1)
     /// </code>
-    /// Element niza (i poziv funkcije) u kraju se uvek računa u <c>_stop</c>.
+    /// Element niza (i poziv funkcije) u kraju se uvek računa u <c>i_stop</c>.
     /// </summary>
     [Fact]
     public void EmitDoLoop_EndWithArrayElement_ShouldUseStopTemporary()
@@ -527,7 +523,7 @@ public partial class StmtEmitterTests
         var cpp = Emit(loop);
 
         // Assert
-        cpp.ShouldStartWith("i = 1;\nfor (int _stop = a(1); i <= _stop; i++)");
+        cpp.ShouldStartWith("i = 1;\nfor (int i_stop = a(1); i <= i_stop; i++)");
         _diagnostics.ShouldBeEmpty();
     }
 
@@ -562,7 +558,7 @@ public partial class StmtEmitterTests
     ///     k = 1
     /// end do
     /// </code>
-    /// Telo menja korak, pa se on računa jednom, u <c>_step</c> u for-init; kraj je literal i ide direktno.
+    /// Telo menja korak, pa se on računa jednom, u <c>i_step</c> u for-init; kraj je literal i ide direktno.
     /// </summary>
     [Fact]
     public void EmitDoLoop_VariableStepModifiedInBody_ShouldUseStepTemporary()
@@ -576,7 +572,7 @@ public partial class StmtEmitterTests
 
         // Assert
         _diagnostics.ShouldBeEmpty();
-        cpp.ShouldStartWith("i = 1;\nfor (int _step = k; _step > 0 ? i <= 10 : i >= 10; i += _step)\n");
+        cpp.ShouldStartWith("i = 1;\nfor (int i_step = k; i_step > 0 ? i <= 10 : i >= 10; i += i_step)\n");
         cpp.ShouldNotContain("_stop");
     }
 
@@ -602,7 +598,7 @@ public partial class StmtEmitterTests
 
         // Assert
         _diagnostics.ShouldBeEmpty();
-        cpp.ShouldStartWith("i = 1;\nfor (int _step = k, _stop = n; _step > 0 ? i <= _stop : i >= _stop; i += _step)\n");
+        cpp.ShouldStartWith("i = 1;\nfor (int i_step = k, i_stop = n; i_step > 0 ? i <= i_stop : i >= i_stop; i += i_step)\n");
     }
 
     /// <summary>
@@ -611,8 +607,8 @@ public partial class StmtEmitterTests
     /// end do
     /// </code>
     /// Fortran računa kraj i korak sa starom vrednošću promenljive petlje, pre nego što postavi
-    /// <c>i = 1</c>. Zato se privremena promenljiva računa u bloku pre for-a, a ne posle <c>i = 1</c>
-    /// (dopuna odluke Čitljiviji generisani kod #2).
+    /// <c>i = 1</c>. Zato se privremena promenljiva računa pre for-a, a ne posle <c>i = 1</c> (dopuna odluke
+    /// Čitljiviji generisani kod #2). Ime je jedinstveno u jedinici, pa blok oko petlje ne treba (#75).
     /// </summary>
     [Theory]
     [InlineData("end")]
@@ -630,8 +626,103 @@ public partial class StmtEmitterTests
 
         // Assert
         _diagnostics.ShouldBeEmpty();
-        var temporary = bound == "end" ? "_stop = i + 5;" : "_step = i + 1;";
-        cpp.ShouldStartWith("{\n\tint " + temporary + "\n\tfor (i = 1; ");
-        cpp.ShouldEndWith("\t}\n}\n");
+        var temporary = bound == "end" ? "i_stop = i + 5;" : "i_step = i + 1;";
+        cpp.ShouldStartWith("int " + temporary + "\nfor (i = 1; ");
+        cpp.ShouldEndWith("\n}\n");
+        cpp.ShouldNotContain("\t}");
+    }
+
+    // ---------------------------------------------------------------------
+    // Imena iz CppNameMap (#75)
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// <code>
+    /// do i = 1, i + 5
+    /// end do
+    /// do i = 1, i + 5
+    /// end do
+    /// </code>
+    /// Obe privremene promenljive su u istom opsegu (bez bloka), pa druga dobija sledeće slobodno ime.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_TwoLoopsWithTemporaries_ShouldNumberSecondName()
+    {
+        // Arrange
+        var first = Loop("i", Int(1), Bin(BinaryOp.Add, Var("i", FortranType.Integer), Int(5), FortranType.Integer), null);
+        var second = Loop("i", Int(1), Bin(BinaryOp.Add, Var("i", FortranType.Integer), Int(5), FortranType.Integer), null);
+
+        // Act
+        var cpp = Emit(first, second);
+
+        // Assert
+        _diagnostics.ShouldBeEmpty();
+        cpp.ShouldBe(
+            "int i_stop = i + 5;\nfor (i = 1; i <= i_stop; i++)\n{\n}\n" +
+            "int i_stop2 = i + 5;\nfor (i = 1; i <= i_stop2; i++)\n{\n}\n");
+    }
+
+    /// <summary>
+    /// <code>
+    /// integer :: i_stop
+    /// do i = 1, i + 5
+    /// </code>
+    /// Ime koje već koristi promenljiva iz Fortrana nije slobodno.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_TemporaryNameDeclaredInFortran_ShouldPickNextFreeName()
+    {
+        // Arrange
+        Var("i_stop", FortranType.Integer);
+        var loop = Loop("i", Int(1), Bin(BinaryOp.Add, Var("i", FortranType.Integer), Int(5), FortranType.Integer), null);
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        cpp.ShouldStartWith("int i_stop2 = i + 5;\nfor (i = 1; i <= i_stop2; i++)");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do new = 1, 10
+    /// </code>
+    /// Promenljiva petlje čije je ime C++ ključna reč ide pod imenom iz mape.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_LoopVariableIsCppKeyword_ShouldUseNameFromMap()
+    {
+        // Arrange
+        var loop = Loop("new", Int(1), Int(10), null);
+
+        // Act
+        var cpp = Emit(loop);
+
+        // Assert
+        cpp.ShouldBe("for (new_ = 1; new_ <= 10; new_++)\n{\n}\n");
+    }
+
+    /// <summary>
+    /// <code>
+    /// do x = 0.0, 1.0, 0.1
+    /// end do
+    /// do x = 0.0, 1.0, 0.1
+    /// end do
+    /// </code>
+    /// Brojač je u for-init, ali ime ipak dobija iz mape, pa je i ono jedinstveno.
+    /// </summary>
+    [Fact]
+    public void EmitDoLoop_TwoRealLoops_ShouldNumberSecondCounter()
+    {
+        // Arrange
+        var first = RealLoop(FortranType.Real, Real("0.0"), Real("1.0"), Real("0.1"));
+        var second = RealLoop(FortranType.Real, Real("0.0"), Real("1.0"), Real("0.1"));
+
+        // Act
+        var cpp = Emit(first, second);
+
+        // Assert
+        cpp.ShouldContain("for (long x_n = f2c::tripCount<float>(x, 1.0f, 0.1f); x_n > 0; x_n--, x += 0.1f)");
+        cpp.ShouldContain("for (long x_n2 = f2c::tripCount<float>(x, 1.0f, 0.1f); x_n2 > 0; x_n2--, x += 0.1f)");
     }
 }

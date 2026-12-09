@@ -1,6 +1,7 @@
 using CliWrap.Buffered;
 using Fortran2Cpp.Core.CodeGen.Generation;
 using Fortran2Cpp.Core.Diagnostics;
+using Fortran2Cpp.Core.Semantics;
 using Fortran2Cpp.Tests.CodeGen;
 using Fortran2Cpp.Verification.Verifying;
 using Shouldly;
@@ -43,7 +44,7 @@ public sealed class Phase1SamplesTests : IDisposable
     {
         // Arrange
         var sample = Phase1Samples.All().Single(s => s.Name == sampleName);
-        var cpp = new CodeGenerator(_diagnostics, sample.Model, sample.Unit).Generate();
+        var cpp = new CodeGenerator(_diagnostics, sample.Model, sample.Unit, CppNameMap.Build(sample.Model)).Generate();
         _diagnostics.ShouldBeEmpty();
         cpp.ShouldNotBeNull();
 
@@ -108,7 +109,7 @@ public sealed class Phase1SamplesTests : IDisposable
     {
         // Arrange
         var doLoopCase = Phase1Samples.DoLoopCases().Single(c => c.Name == caseName);
-        var cpp = new CodeGenerator(_diagnostics, doLoopCase.Ast.Model, doLoopCase.Ast.Unit).Generate();
+        var cpp = new CodeGenerator(_diagnostics, doLoopCase.Ast.Model, doLoopCase.Ast.Unit, CppNameMap.Build(doLoopCase.Ast.Model)).Generate();
         _diagnostics.ShouldBeEmpty();
         cpp.ShouldNotBeNull();
 
@@ -135,7 +136,7 @@ public sealed class Phase1SamplesTests : IDisposable
     {
         // Arrange
         var doLoopCase = Phase1Samples.RealBounds();
-        var cpp = new CodeGenerator(_diagnostics, doLoopCase.Ast.Model, doLoopCase.Ast.Unit).Generate();
+        var cpp = new CodeGenerator(_diagnostics, doLoopCase.Ast.Model, doLoopCase.Ast.Unit, CppNameMap.Build(doLoopCase.Ast.Model)).Generate();
         _diagnostics.Select(d => (d.Code, d.Severity)).ShouldBe(
         [
             (DiagnosticCodes.LossyConversion, Severity.Warning),
@@ -168,7 +169,7 @@ public sealed class Phase1SamplesTests : IDisposable
     {
         // Arrange
         var sample = Phase1Samples.Konverzije();
-        var cpp = new CodeGenerator(_diagnostics, sample.Model, sample.Unit).Generate();
+        var cpp = new CodeGenerator(_diagnostics, sample.Model, sample.Unit, CppNameMap.Build(sample.Model)).Generate();
         _diagnostics.Select(d => (d.Code, d.Severity)).ShouldBe(
         [
             (DiagnosticCodes.LossyConversion, Severity.Warning),
@@ -203,7 +204,7 @@ public sealed class Phase1SamplesTests : IDisposable
     {
         // Arrange
         var arrayCase = Phase1Samples.ArrayCases().Single(c => c.Name == caseName);
-        var cpp = new CodeGenerator(_diagnostics, arrayCase.Ast.Model, arrayCase.Ast.Unit).Generate();
+        var cpp = new CodeGenerator(_diagnostics, arrayCase.Ast.Model, arrayCase.Ast.Unit, CppNameMap.Build(arrayCase.Ast.Model)).Generate();
         _diagnostics.ShouldBeEmpty();
         cpp.ShouldNotBeNull();
 
@@ -233,7 +234,7 @@ public sealed class Phase1SamplesTests : IDisposable
     {
         // Arrange
         var sample = Phase1Samples.ConstructorOfLength(values);
-        var cpp = new CodeGenerator(_diagnostics, sample.Model, sample.Unit).Generate();
+        var cpp = new CodeGenerator(_diagnostics, sample.Model, sample.Unit, CppNameMap.Build(sample.Model)).Generate();
         _diagnostics.ShouldBeEmpty();
         cpp.ShouldNotBeNull();
         var cppPath = Path.Combine(_workDir, "count.cpp");
@@ -265,7 +266,7 @@ public sealed class Phase1SamplesTests : IDisposable
     {
         // Arrange
         var readCase = Phase1Samples.ReadArrays();
-        var cpp = new CodeGenerator(_diagnostics, readCase.Ast.Model, readCase.Ast.Unit).Generate();
+        var cpp = new CodeGenerator(_diagnostics, readCase.Ast.Model, readCase.Ast.Unit, CppNameMap.Build(readCase.Ast.Model)).Generate();
         _diagnostics.ShouldBeEmpty();
         cpp.ShouldNotBeNull();
 
