@@ -673,7 +673,7 @@ Nastavlja „Kontrola toka” #5. Petlja čija je promenljiva `REAL` ili `DOUBLE
    *Zašto:* CLI ne sme dugo da visi pre nego što korisnik može da nastavi bez AI-ja.
    *Odbačeno:* neograničen HTTP zahtev; ignorisanje korisničkog otkazivanja.
 
-9. **Keš se indeksira SHA-256 hešom modela i tačnih prompt poruka** (uloge i tekst), ne samo imenom jedinice. Promena izvornog koda ili prompta zato pravi novi unos. Keš čuva prvi odgovor i, ako je bilo potrebno, retry odgovor.
+9. **Keš se indeksira SHA-256 hešom modela i tačnih prompt poruka** (uloge i tekst), ne samo imenom jedinice. Promena izvornog koda ili prompta zato pravi novi unos. U ključ ulazi i `IUnitPromptFormat.CacheKey` (retry šablon i JSON šema), jer se oni ne vide u prvim porukama. Keš čuva prvi odgovor i, ako je bilo potrebno, retry odgovor.
    *Zašto:* isti naziv jedinice može imati drugačiji izvor ili kontekst imena; zastareo odgovor ne sme da se primeni.
    *Odbačeno:* ključ samo od modela/jedinice (sudari između ulaza); keširanje samo konačnog retry odgovora (gube se validni predlozi prvog odgovora).
 
@@ -713,7 +713,8 @@ Rešava „Otvoreno” iz CLI #9.
    *Zašto:* `Core` ne zavisi od Ollama paketa, a jedna tabela imena sprečava sudare u generisanom C++-u.
    *Odbačeno:* model direktno generiše C++ (nije garantovana tačnost) i petlja između `verify` i modela (ulazi i izlazni kod ne zavise od imena).
 
-*Otvoreno:* timeout za model (#69).
+*Rešeno:* timeout za model (#69), u odeljku „AI predlozi imena” (#8 i `AiOptions.Timeout`).
+
 ## 2026-12-09: Čitljiv ispis i `explain` (#79)
 
 Rešava deo 1 odeljka „Ispis dijagnostika i izveštaja” i njegova otvorena pitanja. Zavisi od „`convert` sa proverom”.

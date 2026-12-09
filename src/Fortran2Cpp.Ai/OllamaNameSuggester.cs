@@ -101,7 +101,7 @@ public sealed class OllamaNameSuggester : INameSuggester
             return null;
 
         var prompt = string.Join('\n', messages.Select(message => $"{message.Role}: {message.Text}"));
-        var input = $"v2\n{_options.Model}\n{prompt}";
+        var input = $"v2\n{_options.Model}\n{_format.CacheKey}\n{prompt}";
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input))).ToLowerInvariant();
         return System.IO.Path.Combine(_options.CacheDirectory, hash + ".json");
     }
