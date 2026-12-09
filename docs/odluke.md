@@ -700,9 +700,9 @@ Rešava „Otvoreno” iz CLI #9.
 
 1. **`convert` dobija `--ai-names`, `--ai-model` i `--ai-endpoint`.** Podrazumevani model je `qwen2.5-coder:3b`, a adresa `http://localhost:11434` (#69). Adresa mora da bude apsolutna `http` ili `https` adresa. `verify` ove opcije nema (AI predlozi imena #7).
 2. **`--ai-model` i `--ai-endpoint` bez `--ai-names` su greška upotrebe** (kod 1), iz istog razloga kao `--timeout` uz `--no-verify`.
-3. **Dok `Transpiler` ne prima predloge, opcije se samo čitaju u `AiSettings`.** `--ai-names` ispisuje na stderr jednu poruku da predlozi još ne rade. Prevod, dijagnostike i izlazni kod su isti kao bez opcije.
-   *Zašto:* imena i oblik opcija su sada dogovoreni, pa #69 samo prosleđuje `AiSettings` do `INameSuggester`-a, bez izmena u CLI-u.
-   *Odbačeno:* skrivene opcije dok ne rade (korisnik ne zna da postoje, a ponašanje je isto); greška za `--ai-names` dok ne radi (nedostupan model nije greška, AI predlozi imena #6).
+3. **`--ai-names` povezuje Ollama implementaciju sa `Transpiler.RunAsync` kroz `INameSuggester`.** `Cli` gradi `OllamaNameSuggester` iz izabranog modela i endpointa, a `Transpiler` gradi determinističku `CppNameMap`, poziva model po jedinici, i kroz `NameValidator` primenjuje prihvatljive predloge pre `CodeGenerator`-a. Svaka stvarno prihvaćena promena ide u `TranspileResult.NameChanges` i na stderr kao `AI name: staro -> novo (unit jedinica)`. Nedostupan model, timeout i loš odgovor ostaju fallback na deterministička imena, bez reda o promenama.
+   *Zašto:* `Core` ne zavisi od Ollama paketa, a jedna tabela imena sprečava sudare u generisanom C++-u.
+   *Odbačeno:* model direktno generiše C++ (nije garantovana tačnost) i petlja između `verify` i modela (ulazi i izlazni kod ne zavise od imena).
 
 *Otvoreno:* timeout za model (#69).
 ## 2026-12-09: Čitljiv ispis i `explain` (#79)

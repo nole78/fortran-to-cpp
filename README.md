@@ -220,6 +220,10 @@ dotnet build
 # izveštaj provere ide na stderr; --no-verify samo prevodi (bez gfortrana i g++)
 dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/14_zbir -o out/14_zbir
 dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/14_zbir --no-verify > 14_zbir.cpp
+# opcioni predlozi čitljivih imena lokalno preko Ollama, sa fallback-om na deterministička imena
+# Ollama mora da bude pokrenuta i izabrani model preuzet
+# Prihvaćene promene imena prikazuju se na stderr kao "AI name: staro -> novo"
+ dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/14_zbir --no-verify --ai-names
 
 # verifikacija prevoda: Fortran i C++ na istim ulazima (inputs/ uzorka ili --inputs) + izveštaj
 dotnet run --project src/Fortran2Cpp.Cli -- verify samples/free-form/14_zbir out/14_zbir/14_zbir.cpp
