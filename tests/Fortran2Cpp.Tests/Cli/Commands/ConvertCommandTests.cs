@@ -6,12 +6,21 @@ using static Fortran2Cpp.Tests.Cli.CliTestHelpers;
 namespace Fortran2Cpp.Tests.Cli.Commands;
 
 /// <summary>
-/// <c>convert &lt;fajl|folder&gt; [-o &lt;folder&gt;]</c> (#39, <c>docs/odluke.md</c> CLI #1–#5):
+/// <c>convert &lt;fajl|folder&gt; [-o &lt;folder&gt;] [--no-verify] [--timeout] [--inputs] [--ai-names ...]</c>
+/// (#39, <c>docs/odluke.md</c> CLI #1–#5, „<c>convert</c> sa proverom”, „AI opcije u CLI-u”):
 /// bez <c>-o</c> samo C++ ide na stdout, sa <c>-o</c> se piše <c>&lt;ime uzorka&gt;.cpp</c> i kopija
 /// <c>f2c/</c>; dijagnostike idu na stderr, sortirane; kad prevod ne uspe ne upisuje se ništa (ugovor #8).
+/// Posle prevoda se podrazumevano pokreće provera, a izveštaj ide na stderr.
+/// Testovi koji proveravaju sam prevod zadaju <c>--no-verify</c>, da ne zavise od kompajlera.
+/// Ista kolekcija kao <see cref="VerifyCommandTests"/>: provera pravi privremene foldere i pokreće kompajlere,
+/// a neki testovi menjaju <c>PATH</c> procesa.
 /// </summary>
+[Collection(ProcessPathCollection.Name)]
 public sealed class ConvertCommandTests : IDisposable
 {
+    // Format reda ConsoleReporter-a: "[Match] ime | input: ulaz.txt"
+    private const string MatchMarker = "[Match]";
+
     // Razmak u imenu: putanje sa razmacima moraju da rade
     private readonly string _workDir = Directory.CreateTempSubdirectory("f2c convert ").FullName;
 
@@ -28,7 +37,7 @@ public sealed class ConvertCommandTests : IDisposable
         var path = Sample("01_hello.f90");
 
         // Act
-        var result = await Run("convert", path);
+        var result = await Run("convert", path, "--no-verify");
 
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.Success);
@@ -51,7 +60,7 @@ public sealed class ConvertCommandTests : IDisposable
         var path = WriteFile("implicitno.f90", "program implicitno\n    i = 3\n    print *, i\nend program implicitno\n");
 
         // Act
-        var result = await Run("convert", path);
+        var result = await Run("convert", path, "--no-verify");
 
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.Success);
@@ -60,6 +69,7 @@ public sealed class ConvertCommandTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "E2E")]
     public async Task Convert_WithoutOutput_ShouldNotCreateAnyFiles()
     {
         // Arrange
@@ -68,7 +78,7 @@ public sealed class ConvertCommandTests : IDisposable
         // Act
         await Run("convert", path);
 
-        // Assert: ni .cpp ni f2c/ pored ulaza
+        // Assert: ni .cpp ni f2c/ pored ulaza, ni kad se prevod proverava
         Directory.GetFileSystemEntries(_workDir).ShouldBe([path]);
     }
 
@@ -84,7 +94,7 @@ public sealed class ConvertCommandTests : IDisposable
         var path = Sample(input);
 
         // Act
-        var result = await Run("convert", path, "-o", OutputDirectory);
+        var result = await Run("convert", path, "-o", OutputDirectory, "--no-verify");
 
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.Success);
@@ -99,7 +109,7 @@ public sealed class ConvertCommandTests : IDisposable
     public async Task Convert_WithOutput_ShouldCopyWholeRuntimeIntoF2cFolder(string option)
     {
         // Act
-        var result = await Run("convert", Sample("01_hello.f90"), option, OutputDirectory);
+        var result = await Run("convert", Sample("01_hello.f90"), option, OutputDirectory, "--no-verify");
 
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.Success);
@@ -116,7 +126,7 @@ public sealed class ConvertCommandTests : IDisposable
     public async Task Convert_WithOutput_ShouldNotWriteCppToStdout()
     {
         // Act
-        var result = await Run("convert", Sample("01_hello.f90"), "-o", OutputDirectory);
+        var result = await Run("convert", Sample("01_hello.f90"), "-o", OutputDirectory, "--no-verify");
 
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.Success);
@@ -130,7 +140,7 @@ public sealed class ConvertCommandTests : IDisposable
         var nested = Path.Combine(_workDir, "a", "b", "c");
 
         // Act
-        var result = await Run("convert", Sample("01_hello.f90"), "-o", nested);
+        var result = await Run("convert", Sample("01_hello.f90"), "-o", nested, "--no-verify");
 
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.Success);
@@ -144,7 +154,7 @@ public sealed class ConvertCommandTests : IDisposable
         var path = CopySample("01_hello.f90", Path.Combine(_workDir, "van repoa"), "pozdrav.f90");
 
         // Act
-        var result = await Run("convert", path, "-o", OutputDirectory);
+        var result = await Run("convert", path, "-o", OutputDirectory, "--no-verify");
 
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.Success);
@@ -277,7 +287,7 @@ public sealed class ConvertCommandTests : IDisposable
         var blocker = WriteFile("zauzeto", "");
 
         // Act
-        var result = await Run("convert", Sample("01_hello.f90"), "-o", Path.Combine(blocker, "out"));
+        var result = await Run("convert", Sample("01_hello.f90"), "-o", Path.Combine(blocker, "out"), "--no-verify");
 
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.IncorrectUse);
@@ -296,7 +306,7 @@ public sealed class ConvertCommandTests : IDisposable
         var cppName = Path.GetFileNameWithoutExtension(sample) + ".cpp";
 
         // Act
-        var result = await Run("convert", Sample(sample), "-o", OutputDirectory);
+        var result = await Run("convert", Sample(sample), "-o", OutputDirectory, "--no-verify");
 
         // Assert: -I pokazuje samo na izlazni folder, ne na runtime/ u repou
         result.ExitCode.ShouldBe(ExpectedExitCode.Success);
@@ -307,12 +317,248 @@ public sealed class ConvertCommandTests : IDisposable
         build.ExitCode.ShouldBe(0, build.StandardError);
     }
 
+    // Provera posle prevoda (podrazumevano)
+
+    [Theory]
+    [Trait("Category", "E2E")]
+    [MemberData(nameof(SupportedSamples), MemberType = typeof(CliTestHelpers))]
+    public async Task Convert_SupportedSampleWithoutOutput_ShouldVerifyAndKeepStdoutCleanCpp(string sample)
+    {
+        // Arrange
+        var path = Sample(sample);
+
+        // Act
+        var result = await Run("convert", path);
+
+        // Assert: izveštaj ide na stderr, stdout je samo C++
+        result.ExitCode.ShouldBe(ExpectedExitCode.Success, result.AllOutput);
+        result.Stdout.ShouldBe(Fortran2Cpp.Core.Transpiler.Run(SampleSourcePath(path)).Cpp);
+        result.Stderr.ShouldContain(MatchMarker);
+        result.Stdout.ShouldNotContain(MatchMarker);
+    }
+
+    [Fact]
+    [Trait("Category", "E2E")]
+    public async Task Convert_WithOutput_ShouldWriteProjectAndReportMatchOnStderr()
+    {
+        // Act
+        var result = await Run("convert", Sample("01_hello.f90"), "-o", OutputDirectory);
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.Success, result.AllOutput);
+        File.Exists(Path.Combine(OutputDirectory, "01_hello.cpp")).ShouldBeTrue();
+        result.Stdout.ShouldBeEmpty();
+        result.Stderr.ShouldContain(MatchMarker);
+    }
+
+    [Fact]
+    [Trait("Category", "E2E")]
+    public async Task Convert_SampleFolderWithInputs_ShouldVerifyEveryInput()
+    {
+        // Arrange: CLI #5, inputs/ foldera uzorka
+        var inputCount = Directory.GetFiles(Path.Combine(Sample("14_zbir"), "inputs"), "*.txt").Length;
+
+        // Act
+        var result = await Run("convert", Sample("14_zbir"));
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.Success, result.AllOutput);
+        result.Stderr.CountOf(MatchMarker).ShouldBe(inputCount);
+    }
+
+    [Fact]
+    [Trait("Category", "E2E")]
+    public async Task Convert_InputsOption_ShouldRunOncePerTxtFile()
+    {
+        // Arrange: dva ulaza za program koji ne čita stdin
+        var inputs = Path.Combine(_workDir, "ulazi");
+        Directory.CreateDirectory(inputs);
+        File.WriteAllText(Path.Combine(inputs, "a.txt"), "");
+        File.WriteAllText(Path.Combine(inputs, "b.txt"), "");
+
+        // Act
+        var result = await Run("convert", Sample("01_hello.f90"), "--inputs", inputs);
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.Success, result.AllOutput);
+        result.Stderr.CountOf(MatchMarker).ShouldBe(2);
+    }
+
+    [Fact]
+    [Trait("Category", "E2E")]
+    public async Task Convert_SuccessfulVerification_ShouldDeleteTemporaryFolder()
+    {
+        // Arrange: kolekcija bez paralelizma, pa novi folder u sistemskom temp-u može da napravi samo convert
+        var before = TempDirectories();
+
+        // Act
+        var result = await Run("convert", Sample("01_hello.f90"));
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.Success, result.AllOutput);
+        TempDirectories().Except(before).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Convert_InputsFolderDoesNotExist_ShouldReturnIncorrectUseAndWriteNothing()
+    {
+        // Act
+        var result = await Run("convert", Sample("01_hello.f90"), "-o", OutputDirectory, "--inputs", Path.Combine(_workDir, "nema"));
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.IncorrectUse);
+        result.ShouldNotContainStackTrace();
+        Directory.Exists(OutputDirectory).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("999")]
+    [InlineData("0")]
+    public async Task Convert_TimeoutBelowOneSecond_ShouldReturnIncorrectUse(string milliseconds)
+    {
+        // Act: CLI #8, najmanje 1 000 ms
+        var result = await Run("convert", Sample("01_hello.f90"), "--timeout", milliseconds);
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.IncorrectUse);
+        // Greška parsiranja: System.CommandLine ispisuje help na stdout, ali prevoda nema
+        result.Stdout.ShouldNotContain("#include");
+    }
+
+    [Theory]
+    [InlineData("--timeout", "2000")]
+    [InlineData("--inputs", ".")]
+    public async Task Convert_VerificationOptionWithNoVerify_ShouldReturnIncorrectUse(string option, string value)
+    {
+        // Act
+        var result = await Run("convert", Sample("01_hello.f90"), "--no-verify", option, value);
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.IncorrectUse);
+        // Greška parsiranja: System.CommandLine ispisuje help na stdout, ali prevoda nema
+        result.Stdout.ShouldNotContain("#include");
+    }
+
+    [Fact]
+    public async Task Convert_CompilersNotOnPath_ShouldReturnIncorrectUseAndWriteNothing()
+    {
+        // Act: CLI #6, alat koji fali se prijavi pre nego što se išta upiše
+        var result = await RunWithEmptyPath("convert", Sample("01_hello.f90"), "-o", OutputDirectory);
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.IncorrectUse);
+        result.Stderr.ShouldContain("gfortran");
+        result.ShouldNotContainStackTrace();
+        Directory.Exists(OutputDirectory).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Convert_CompilersNotOnPathWithoutOutput_ShouldNotWriteCppToStdout()
+    {
+        // Act
+        var result = await RunWithEmptyPath("convert", Sample("01_hello.f90"));
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.IncorrectUse);
+        result.Stdout.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Convert_NoVerifyWithoutCompilers_ShouldReturnSuccess()
+    {
+        // Act
+        var result = await RunWithEmptyPath("convert", Sample("01_hello.f90"), "--no-verify");
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.Success, result.AllOutput);
+        result.Stdout.ShouldBe(Fortran2Cpp.Core.Transpiler.Run(Sample("01_hello.f90")).Cpp);
+    }
+
+    [Theory]
+    [MemberData(nameof(NegativeSamples), MemberType = typeof(CliTestHelpers))]
+    public async Task Convert_NegativeSampleWithoutCompilers_ShouldReturnTranslationFailed(string fileName)
+    {
+        // Act: greška prevoda se prijavi pre provere, pa kompajleri nisu potrebni
+        var result = await RunWithEmptyPath("convert", Negative(fileName));
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.TranslationFailed);
+    }
+
+    // AI opcije (još ne rade, ali ne smeju da promene prevod ni izlazni kod)
+
+    [Theory]
+    [InlineData("--ai-names")]
+    [InlineData("--ai-names", "--ai-model", "llama3.2:3b")]
+    [InlineData("--ai-names", "--ai-endpoint", "http://127.0.0.1:11434")]
+    public async Task Convert_AiOptions_ShouldNotChangeCppOrExitCode(params string[] aiOptions)
+    {
+        // Arrange
+        var path = Sample("01_hello.f90");
+
+        // Act
+        var result = await Run(["convert", path, "--no-verify", .. aiOptions]);
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.Success, result.AllOutput);
+        result.Stdout.ShouldBe(Fortran2Cpp.Core.Transpiler.Run(path).Cpp);
+    }
+
+    [Theory]
+    [InlineData("--ai-model", "llama3.2:3b")]
+    [InlineData("--ai-endpoint", "http://localhost:11434")]
+    public async Task Convert_AiModelOrEndpointWithoutAiNames_ShouldReturnIncorrectUse(string option, string value)
+    {
+        // Act
+        var result = await Run("convert", Sample("01_hello.f90"), "--no-verify", option, value);
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.IncorrectUse);
+        // Greška parsiranja: System.CommandLine ispisuje help na stdout, ali prevoda nema
+        result.Stdout.ShouldNotContain("#include");
+    }
+
+    [Theory]
+    [InlineData("localhost")]
+    [InlineData("ftp://localhost:11434")]
+    public async Task Convert_AiEndpointNotHttpAddress_ShouldReturnIncorrectUse(string endpoint)
+    {
+        // Act
+        var result = await Run("convert", Sample("01_hello.f90"), "--no-verify", "--ai-names", "--ai-endpoint", endpoint);
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.IncorrectUse);
+        // Greška parsiranja: System.CommandLine ispisuje help na stdout, ali prevoda nema
+        result.Stdout.ShouldNotContain("#include");
+    }
+
     private string WriteFile(string name, string content)
     {
         var path = Path.Combine(_workDir, name);
         File.WriteAllText(path, content);
         return path;
     }
+
+    // PATH bez gfortrana i g++ (CLI #6); kolekcija bez paralelizma, pa niko drugi ne pokreće kompajlere
+    private async Task<CliRunResult> RunWithEmptyPath(params string[] args)
+    {
+        var originalPath = Environment.GetEnvironmentVariable("PATH");
+        var emptyDir = Path.Combine(_workDir, "prazan path");
+        Directory.CreateDirectory(emptyDir);
+        Environment.SetEnvironmentVariable("PATH", emptyDir);
+        try
+        {
+            return await Run(args);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", originalPath);
+        }
+    }
+
+    // Folderi koje provera pravi u sistemskom privremenom folderu
+    private static string[] TempDirectories() =>
+        Directory.GetDirectories(Path.GetTempPath(), "fortran2cpp-*");
 
     // Folder uzorka se prevodi preko svog main.f90
     private static string SampleSourcePath(string path) =>
