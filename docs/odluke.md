@@ -298,6 +298,7 @@ Otvoreno:
    Kad `verify` ima više ulaza, alat vraća najveći kod među njima.
    *Zašto:* System.CommandLine za neispravne argumente sam vraća 1, pa je 1 rezervisan za upotrebu, a greška prevoda dobija svoj kod. Poseban kod za svaku vrstu neuspeha omogućava skripti da razlikuje "prevod ne valja" od "build ne prolazi" bez čitanja izlaza.
    *Odbačeno:* 1 za grešku prevoda (sukob sa kodom System.CommandLine-a); jedan kod za sve neuspehe verifikacije.
+   *Zamenjeno (2026-12-09, `convert` sa proverom #3):* `convert` sada podrazumevano i proverava prevod, pa kod 0 znači i da su svi ulazi `Match`, a posle uspešnog prevoda može da vrati i 3, 4 ili 5. Kod 2 i dalje vraća samo `convert`.
 
 2. **`-o <folder>` je folder generisanog projekta.** `convert` u njega upisuje `<ime uzorka>.cpp` i kopiju runtime-a (`f2c/`), a kasnije i `CMakeLists.txt` (#52). Bez `-o` samo C++ ide na stdout, a runtime se ne kopira. Dijagnostike i poruke alata uvek idu na stderr.
    *Zašto:* bez `-o` stdout ostaje čist C++, pa radi brz pregled i preusmeravanje (`convert x.f90 > x.cpp`); kad je potreban projekat koji se build-uje, zadaje se folder.
@@ -335,6 +336,7 @@ Otvoreno:
    *Zašto ekstenzija:* zamenjen redosled argumenata (`verify x.cpp x.f90`) ili pogrešan fajl daje jasnu poruku odmah, umesto greške kompajliranja (`BuildFailed`).
    *Odbačeno:* `verify <fortran>` koji sam prevodi u privremeni folder pa proverava (prethodna verzija ovog odeljka): proverava svoj prevod umesto korisnikovog i baca ga posle provere.
    *Otvoreno:* `convert --verify` (prevod i provera u jednom koraku) može da se doda kasnije, kao poziv istog toka provere.
+   *Zamenjeno (2026-12-09, `convert` sa proverom #1):* `convert` proverava podrazumevano, a `--no-verify` preskače proveru. `verify` ostaje kakav je.
 
 ## 2026-12-04: Obim za poslednju nedelju
 
@@ -657,3 +659,39 @@ Otvoreno:
 
 - Da li se oba predloga u sukobu odbacuju ili samo drugi (sada drugi).
 - Koliko je 40 znakova razumna granica za imena; proveriti na korpusu.
+
+## 2026-12-09: `convert` sa proverom (`Fortran2Cpp.Cli`)
+
+Rešava „Otvoreno” iz CLI #9.
+
+1. **`convert` posle prevoda podrazumevano pokreće istu proveru kao `verify`;** `--no-verify` je preskače. Tok provere (CLI #5–#8) je u `VerificationRun`, a opcije `--timeout` i `--inputs` u `VerificationOptions`, pa obe komande zovu isti kod.
+   *Zašto:* prevod koji niko nije uporedio sa gfortranom ne znači da radi isto, a to je ono što alat obećava. Kad je provera podrazumevana, ne može da se zaboravi.
+   *Odbačeno:* `convert --verify` kao opcija koja se uključuje (lako se zaboravi, a prevod bez provere ostaje podrazumevan); provera samo kroz `verify` (za svaki prevod dva poziva).
+
+2. **Redosled:** prevod → priprema provere (folder ulaza, alati sa CLI #6, runtime) → upis (stdout ili `-o`) → provera. Kad prevod ne uspe, alat vraća 2 i do provere ne dolazi, pa kompajleri nisu potrebni. Kad priprema ne uspe, alat vraća 1 i ne upisuje ništa, ni na stdout ni u `-o`.
+   *Zašto:* greška prevoda se prijavi i na mašini bez gfortrana, a alat ili folder ulaza koji fali ne ostavlja pola projekta.
+   *Odbačeno:* provera alata pre prevoda (bez gfortrana korisnik ne bi video ni greške prevoda).
+
+3. **Izlazni kodovi su iz CLI #1:** 0 kad je prevod upisan i svi ulazi su `Match`, 2 za grešku prevoda, a 3, 4 i 5 iz provere (najveći među ulazima). Prevod ostaje upisan i kad provera ne prođe, da može da se pogleda i popravi.
+
+4. **Bez `-o` C++ ide na stdout, a za proveru se upisuje kao `<ime uzorka>.cpp` u privremeni folder provere** (CLI #7). Kad su svi ulazi `Match`, folder se briše. Inače ostaje, sa `.cpp`-om i izvršnim fajlovima, a putanja se ispisuje na stderr. Sa `-o` se proverava upisani `<ime uzorka>.cpp`, a runtime za g++ je `f2c/` pored alata, kao kod `verify` (CLI #7).
+   *Odbačeno:* `--verify` samo uz `-o` (brz pregled na stdout bi ostao bez provere).
+
+5. **Izveštaj provere kod `convert`-a ide na stderr;** kod `verify`-a i dalje ide na stdout.
+   *Zašto:* stdout `convert`-a ostaje čist C++ (CLI #2), pa `convert x.f90 > x.cpp` radi i sa proverom.
+   *Odbačeno:* izveštaj na stdout kad je zadat `-o` (isti izveštaj bi išao na različita mesta u zavisnosti od opcije).
+
+6. **`--timeout` i `--inputs` imaju isto značenje kao kod `verify`-a** (CLI #5, #8). Uz `--no-verify` su greška upotrebe (kod 1).
+   *Zašto:* opcija koja ništa ne radi ne prihvata se bez reči.
+
+*Otvoreno:* lepši ispis izveštaja provere (predlog mentora; „Ispis dijagnostika i izveštaja”).
+
+## 2026-12-09: AI opcije u CLI-u (`AiOptions`)
+
+1. **`convert` dobija `--ai-names`, `--ai-model` i `--ai-endpoint`.** Podrazumevani model je `qwen2.5-coder:3b`, a adresa `http://localhost:11434` (#69). Adresa mora da bude apsolutna `http` ili `https` adresa. `verify` ove opcije nema (AI predlozi imena #7).
+2. **`--ai-model` i `--ai-endpoint` bez `--ai-names` su greška upotrebe** (kod 1), iz istog razloga kao `--timeout` uz `--no-verify`.
+3. **Dok `Transpiler` ne prima predloge, opcije se samo čitaju u `AiSettings`.** `--ai-names` ispisuje na stderr jednu poruku da predlozi još ne rade. Prevod, dijagnostike i izlazni kod su isti kao bez opcije.
+   *Zašto:* imena i oblik opcija su sada dogovoreni, pa #69 samo prosleđuje `AiSettings` do `INameSuggester`-a, bez izmena u CLI-u.
+   *Odbačeno:* skrivene opcije dok ne rade (korisnik ne zna da postoje, a ponašanje je isto); greška za `--ai-names` dok ne radi (nedostupan model nije greška, AI predlozi imena #6).
+
+*Otvoreno:* timeout za model (#69).
