@@ -1,0 +1,14 @@
+{
+  "name": "fortran-to-cpp",
+  "description": "Claude Code plugin for the Fortran2Cpp CLI (Fortran 90 to C++ translator).",
+  "owner": {
+    "name": "nole78"
+  },
+  "plugins": [
+    {
+      "name": "fortran2cpp",
+      "source": "./plugins/fortran2cpp",
+      "description": "Translate Fortran 90 to C++ with the fortran2cpp CLI and verify the result against gfortran."
+    }
+  ]
+}

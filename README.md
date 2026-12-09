@@ -285,6 +285,23 @@ Uklanjanje:
 dotnet tool uninstall --global Fortran2Cpp.Cli
 ```
 
+#### Claude Code plugin
+
+Repo je i marketplace za Claude Code. Plugin `fortran2cpp` donosi skill koji agentu kaže kada i kako da koristi alat: da pozove `fortran2cpp` umesto da Fortran prevodi ručno, da nepodržane konstrukte prijavi korisniku i da neuspešnu proveru ne predstavi kao uspeh. Sam alat se i dalje instalira kao gore.
+
+```
+/plugin install fortran2cpp --marketplace nole78/fortran-to-cpp
+```
+
+Na starijim verzijama Claude Code-a isto se radi u dva koraka:
+
+```
+/plugin marketplace add nole78/fortran-to-cpp
+/plugin install fortran2cpp@fortran-to-cpp
+```
+
+Skill je u [plugins/fortran2cpp/skills/fortran2cpp/SKILL.md](plugins/fortran2cpp/skills/fortran2cpp/SKILL.md). Kad se promene komande ili opcije CLI-ja, menja se i skill, a `version` u `plugin.json` prati verziju alata.
+
 #### Verzija
 
 Verzija alata je `<Version>` u `src/Fortran2Cpp.Cli/Fortran2Cpp.Cli.csproj` (sada `0.3.0`). `update` uzima novi paket samo ako je njegova verzija veća od instalirane, pa se pre `dotnet pack` verzija diže:
