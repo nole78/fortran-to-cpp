@@ -12,12 +12,12 @@ public interface IUnitPromptFormat
     /// <summary>Šema odgovora koja se zadaje modelu (Ollama <c>format</c>).</summary>
     ChatResponseFormat ResponseFormat { get; }
 
-    /// <summary>Poruke za jednu jedinicu.</summary>
-    IList<ChatMessage> Build(SemanticModel model, UnitSymbol unit);
+    /// <summary>Poruke za jednu jedinicu, uz trenutno važeća C++ imena.</summary>
+    IList<ChatMessage> Build(SemanticModel model, UnitSymbol unit, CppNameMap names);
 
     /// <summary>Poruka kojom se modelu kaže zašto je deo predloga odbijen (jedan dodatni pokušaj).</summary>
-    ChatMessage BuildRetry(SemanticModel model, UnitSymbol unit, IReadOnlyList<RejectedName> rejected);
+    ChatMessage BuildRetry(SemanticModel model, UnitSymbol unit, CppNameMap names, IReadOnlyList<RejectedName> rejected);
 
     /// <summary>Pretvara tekst odgovora u predloge. Smeće vraća kao prazan rečnik, ne baca izuzetak.</summary>
-    IReadOnlyDictionary<Symbol, string> Parse(string response, SemanticModel model, UnitSymbol unit);
+    IReadOnlyDictionary<Symbol, string> Parse(string response, SemanticModel model, UnitSymbol unit, CppNameMap names);
 }

@@ -15,11 +15,13 @@ public class OllamaNameSuggesterTests
     private sealed class FakeChatClient(Func<CancellationToken, Task<ChatResponse>> reply) : IChatClient
     {
         public int Calls { get; private set; }
+        public List<IReadOnlyList<ChatMessage>> Requests { get; } = [];
 
         public Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             Calls++;
+            Requests.Add(messages.ToArray());
             return reply(cancellationToken);
         }
 
@@ -36,19 +38,33 @@ public class OllamaNameSuggesterTests
     {
         public ChatResponseFormat ResponseFormat => ChatResponseFormat.Json;
 
-        public ChatMessage BuildRetry(SemanticModel model, UnitSymbol unit, IReadOnlyList<RejectedName> rejected) =>
+        public ChatMessage BuildRetry(
+            SemanticModel model, UnitSymbol unit, CppNameMap names, IReadOnlyList<RejectedName> rejected) =>
             new(ChatRole.User, "retry: " + string.Join(", ", rejected.Select(r => r.Name)));
 
-        public IList<ChatMessage> Build(SemanticModel model, UnitSymbol unit) =>
-            [new ChatMessage(ChatRole.User, "prompt")];
+        public IList<ChatMessage> Build(SemanticModel model, UnitSymbol unit, CppNameMap names) =>
+            [new ChatMessage(ChatRole.User, "prompt " + string.Join(",", unit.Variables.Select(names.Get)))];
 
-        public IReadOnlyDictionary<Symbol, string> Parse(string response, SemanticModel model, UnitSymbol unit) =>
-            new Dictionary<Symbol, string> { [unit.Lookup("n")!] = response };
+        public IReadOnlyDictionary<Symbol, string> Parse(
+            string response, SemanticModel model, UnitSymbol unit, CppNameMap names)
+        {
+            var suggestions = new Dictionary<Symbol, string>();
+            foreach (var item in response.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var separator = item.IndexOf('=');
+                var symbolName = separator < 0 ? "n" : item[..separator];
+                var suggestedName = separator < 0 ? item : item[(separator + 1)..];
+                var symbol = unit.Lookup(symbolName);
+                if (symbol is not null)
+                    suggestions[symbol] = suggestedName;
+            }
+            return suggestions;
+        }
     }
 
     private static (SemanticModel Model, UnitSymbol Unit) Analyze()
     {
-        var tree = TestParser.ParseOk("program p\nimplicit none\ninteger :: n\nn = 1\nend program p", p => p.compilationUnit());
+        var tree = TestParser.ParseOk("program p\nimplicit none\ninteger :: n, m\nn = 1\nm = 2\nend program p", p => p.compilationUnit());
         var diag = new DiagnosticBag();
         var unit = (CompilationUnit)new AstBuilder("<test>", diag).Visit(tree);
         var model = new SemanticAnalyzer(diag).Analyze(unit);
@@ -67,7 +83,7 @@ public class OllamaNameSuggesterTests
         var client = new FakeChatClient(_ => Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "counter"))));
 
         // Act
-        var result = await Suggester(client, warnings).SuggestAsync(model, unit, CancellationToken.None);
+        var result = await Suggester(client, warnings).SuggestAsync(model, unit, CppNameMap.Build(model), CancellationToken.None);
 
         // Assert
         result[unit.Lookup("n")!].ShouldBe("counter");
@@ -83,7 +99,7 @@ public class OllamaNameSuggesterTests
         var client = new FakeChatClient(_ => throw new HttpRequestException("connection refused"));
 
         // Act
-        var result = await Suggester(client, warnings).SuggestAsync(model, unit, CancellationToken.None);
+        var result = await Suggester(client, warnings).SuggestAsync(model, unit, CppNameMap.Build(model), CancellationToken.None);
 
         // Assert
         result.ShouldBeEmpty();
@@ -105,7 +121,7 @@ public class OllamaNameSuggesterTests
 
         // Act
         var result = await Suggester(client, warnings, TimeSpan.FromMilliseconds(50))
-            .SuggestAsync(model, unit, CancellationToken.None);
+            .SuggestAsync(model, unit, CppNameMap.Build(model), CancellationToken.None);
 
         // Assert
         result.ShouldBeEmpty();
@@ -125,7 +141,7 @@ public class OllamaNameSuggesterTests
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
 
         // Act
-        var act = () => Suggester(client, []).SuggestAsync(model, unit, cts.Token);
+        var act = () => Suggester(client, []).SuggestAsync(model, unit, CppNameMap.Build(model), cts.Token);
 
         // Assert
         await Should.ThrowAsync<OperationCanceledException>(act);
@@ -139,18 +155,23 @@ public class OllamaNameSuggesterTests
     }
 
     [Fact]
-    public async Task SuggestAsync_FirstAnswerRejected_AsksOnceMoreAndUsesNewAnswer()
+    public async Task SuggestAsync_FirstAnswerRejected_RetryKeepsValidNamesAndIncludesAssistantTurn()
     {
-        // Arrange: "int" je C++ ključna reč, validator ga odbija
+        // Arrange: n je validan, m dobija C++ ključnu reč i mora da se popravi u retry-ju
         var (model, unit) = Analyze();
-        var client = Replies("int", "counter");
+        var client = Replies("n=counter,m=int", "m=total");
+        var names = CppNameMap.Build(model);
 
         // Act
-        var result = await Suggester(client, []).SuggestAsync(model, unit, CancellationToken.None);
+        var result = await Suggester(client, []).SuggestAsync(model, unit, names, CancellationToken.None);
 
         // Assert
         client.Calls.ShouldBe(2);
         result[unit.Lookup("n")!].ShouldBe("counter");
+        result[unit.Lookup("m")!].ShouldBe("total");
+        client.Requests[1].ShouldContain(message =>
+            message.Role == ChatRole.Assistant && message.Text == "n=counter,m=int");
+        client.Requests[1].Last().Text.ShouldContain("retry");
     }
 
     [Fact]
@@ -161,10 +182,37 @@ public class OllamaNameSuggesterTests
         var client = Replies("int", "class");
 
         // Act
-        await Suggester(client, []).SuggestAsync(model, unit, CancellationToken.None);
+        await Suggester(client, []).SuggestAsync(model, unit, CppNameMap.Build(model), CancellationToken.None);
 
         // Assert: više krugova nema smisla; konačno odbijanje je posao NameValidator-a
         client.Calls.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task SuggestAsync_ChangedPromptContext_DoesNotUseOldCacheEntry()
+    {
+        // Arrange
+        var (model, unit) = Analyze();
+        var dir = Path.Combine(Path.GetTempPath(), "f2c-cache-context-test-" + Guid.NewGuid());
+        var client = Replies("counter", "next_counter");
+        var names = CppNameMap.Build(model);
+
+        try
+        {
+            // Act
+            var suggester = Suggester(client, [], cache: dir);
+            await suggester.SuggestAsync(model, unit, names, CancellationToken.None);
+            names.Replace(unit.Lookup("n")!, "existing_name");
+            var again = await suggester.SuggestAsync(model, unit, names, CancellationToken.None);
+
+            // Assert
+            client.Calls.ShouldBe(2);
+            again[unit.Lookup("n")!].ShouldBe("next_counter");
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
     }
 
     [Fact]
@@ -179,8 +227,9 @@ public class OllamaNameSuggesterTests
         {
             // Act
             var suggester = Suggester(client, [], cache: dir);
-            await suggester.SuggestAsync(model, unit, CancellationToken.None);
-            var again = await suggester.SuggestAsync(model, unit, CancellationToken.None);
+            var names = CppNameMap.Build(model);
+            await suggester.SuggestAsync(model, unit, names, CancellationToken.None);
+            var again = await suggester.SuggestAsync(model, unit, names, CancellationToken.None);
 
             // Assert
             client.Calls.ShouldBe(1);

@@ -2,11 +2,17 @@ using System.Text.Json;
 
 namespace Fortran2Cpp.Ai;
 
-/// <summary>Čita promptove iz fajlova pored dll-a (folder Prompts).</summary>
+/// <summary>Čita promptove ugrađene kao resurse u AI sklop.</summary>
 internal static class PromptFiles
 {
-    private static string Load(string name) =>
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Prompts", name));
+    private static string Load(string name)
+    {
+        var resourceName = $"Fortran2Cpp.Ai.Prompts.{name}";
+        using var stream = typeof(PromptFiles).Assembly.GetManifestResourceStream(resourceName)
+            ?? throw new InvalidOperationException($"AI prompt resource '{resourceName}' is missing from the assembly.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
 
     public static string System => Load("system.txt");
     public static string User => Load("user.txt");

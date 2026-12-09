@@ -14,7 +14,10 @@ namespace Fortran2Cpp.Cli.Commands;
 public static class ConvertCommand
 {
     /// <param name="terminal">da li su stdout i stderr terminal, za <c>--style auto</c></param>
-    public static Command Create(TerminalInfo? terminal = null)
+    /// <param name="aiNameSuggesterFactory">opciona zamena za Ollama, prvenstveno za testove</param>
+    public static Command Create(
+        TerminalInfo? terminal = null,
+        Func<AiSettings, INameSuggester?>? aiNameSuggesterFactory = null)
     {
         var inputArg = new Argument<string>("input") { Description = "Fortran source file (.f90) or sample folder containing main.f90" };
         var outOpt = new Option<DirectoryInfo?>("--output", "-o") { Description = "Folder for the generated project (<sample>.cpp and f2c/). Without it, only the C++ code is written to stdout" };
@@ -51,35 +54,43 @@ public static class ConvertCommand
             var writer = ReportWriters.Create(sample.SourcePath, style.Bind(parse), terminal ?? TerminalInfo.None, stderr, report: stderr, reportIsStdout: false);
 
             var aiSettings = ai.Bind(parse);
-            INameSuggester? nameSuggester = null;
-            if (aiSettings.NamesEnabled)
-            {
-                var aiOptions = new AiOptionsModel
-                {
-                    Model = aiSettings.Model,
-                    Endpoint = aiSettings.Endpoint,
-                };
-                var client = OllamaSetupImpl.CreateClient(aiOptions);
-                var unavailable = await OllamaSetupImpl.CheckAsync(client, aiOptions, CancellationToken.None);
-                if (unavailable is not null)
-                {
-                    stderr.WriteLine(unavailable);
-                }
-                else
-                {
-                    var source = await File.ReadAllTextAsync(sample.SourcePath);
-                    nameSuggester = new OllamaNameSuggesterImpl(
-                        client,
-                        new AiNamePromptFormat(source),
-                        aiOptions,
-                        warning => stderr.WriteLine(warning));
-                }
-            }
-
             TranspileResult result;
             try
             {
-                result = await Transpiler.RunAsync(sample.SourcePath, nameSuggester);
+                var source = await File.ReadAllTextAsync(sample.SourcePath);
+                INameSuggester? nameSuggester = null;
+                if (aiSettings.NamesEnabled)
+                {
+                    if (aiNameSuggesterFactory is not null)
+                    {
+                        nameSuggester = aiNameSuggesterFactory(aiSettings);
+                    }
+                    else
+                    {
+                        var aiOptions = new AiOptionsModel
+                        {
+                            Model = aiSettings.Model,
+                            Endpoint = aiSettings.Endpoint,
+                        };
+                        var client = OllamaSetupImpl.CreateClient(aiOptions);
+                        var unavailable = await OllamaSetupImpl.CheckAsync(client, aiOptions, CancellationToken.None);
+                        if (unavailable is not null)
+                        {
+                            stderr.WriteLine(unavailable);
+                        }
+                        else
+                        {
+                            nameSuggester = new OllamaNameSuggesterImpl(
+                                client,
+                                new AiNamePromptFormat(source),
+                                aiOptions,
+                                warning => stderr.WriteLine(warning));
+                        }
+                    }
+                }
+
+                result = await Transpiler.RunAsync(
+                    source, Path.GetFileName(sample.SourcePath), nameSuggester);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

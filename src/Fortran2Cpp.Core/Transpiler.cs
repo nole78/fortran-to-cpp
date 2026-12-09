@@ -41,19 +41,28 @@ public sealed class Transpiler
     }
 
     public static TranspileResult Run(string path) =>
-        RunCoreAsync(path, nameSuggester: null, CancellationToken.None).GetAwaiter().GetResult();
+        RunCoreAsync(File.ReadAllText(path), Path.GetFileName(path), nameSuggester: null, CancellationToken.None)
+            .GetAwaiter().GetResult();
 
     public static Task<TranspileResult> RunAsync(
-        string path, INameSuggester? nameSuggester, CancellationToken cancellationToken = default)
-    {
-        return RunCoreAsync(path, nameSuggester, cancellationToken);
-    }
+        string path, INameSuggester? nameSuggester, CancellationToken cancellationToken = default) =>
+        RunPathAsync(path, nameSuggester, cancellationToken);
 
-    private static async Task<TranspileResult> RunCoreAsync(
+    public static Task<TranspileResult> RunAsync(
+        string source, string file, INameSuggester? nameSuggester, CancellationToken cancellationToken = default) =>
+        RunCoreAsync(source, file, nameSuggester, cancellationToken);
+
+    private static async Task<TranspileResult> RunPathAsync(
         string path, INameSuggester? nameSuggester, CancellationToken cancellationToken)
     {
         var source = await File.ReadAllTextAsync(path, cancellationToken);
-        var front = Analyze(source, Path.GetFileName(path));
+        return await RunCoreAsync(source, Path.GetFileName(path), nameSuggester, cancellationToken);
+    }
+
+    private static async Task<TranspileResult> RunCoreAsync(
+        string source, string file, INameSuggester? nameSuggester, CancellationToken cancellationToken)
+    {
+        var front = Analyze(source, file);
         if (front.Ast is null || front.Model is null)
             return new TranspileResult(front.Diagnostics, null);
 
@@ -65,7 +74,7 @@ public sealed class Transpiler
             foreach (var unit in front.Model.Units.SelectMany(Flatten))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var suggestions = await nameSuggester.SuggestAsync(front.Model, unit, cancellationToken);
+                var suggestions = await nameSuggester.SuggestAsync(front.Model, unit, names, cancellationToken);
                 var before = new Dictionary<VariableSymbol, string>();
                 foreach (var variable in unit.Variables)
                     before[variable] = names.Get(variable);

@@ -13,8 +13,9 @@ public interface INameSuggester
     /// <summary>
     /// Predlaže C++ imena za promenljive jedne jedinice (program ili procedura, bez internih).
     /// Ključ je simbol koji sme da se preimenuje (lokalna promenljiva ili argument), vrednost je predloženo ime.
+    /// Dobija aktivnu mapu imena da prompt i validacija vide i ranije prihvaćene predloge.
     /// Greška modela, nedostupnost ili timeout nisu izuzetak: vraća se prazan rečnik, a razlog ide na stderr.
     /// </summary>
     Task<IReadOnlyDictionary<Symbol, string>> SuggestAsync(
-        SemanticModel model, UnitSymbol unit, CancellationToken ct);
+        SemanticModel model, UnitSymbol unit, CppNameMap names, CancellationToken ct);
 }

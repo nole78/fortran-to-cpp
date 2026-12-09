@@ -16,11 +16,8 @@ public sealed record UnitContext(
 public static class ContextBuilder
 {
     /// <param name="source">Ceo Fortran izvor fajla; iz njega se seče jedinica.</param>
-    public static UnitContext Build(SemanticModel model, UnitSymbol unit, string source)
+    public static UnitContext Build(SemanticModel model, UnitSymbol unit, string source, CppNameMap map)
     {
-        // Ista deterministička imena kao u Transpiler-u (mapa još nije menjana).
-        var map = CppNameMap.Build(model);
-
         var variables = unit.Variables
             .Where(v => v.Kind is VariableKind.Local or VariableKind.Dummy)
             .Select((v, i) => new ContextVariable($"v{i + 1}", v, Describe($"v{i + 1}", v)))

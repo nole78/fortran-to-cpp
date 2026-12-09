@@ -10,7 +10,7 @@ public class TranspilerTests
     private sealed class FixedNameSuggester : INameSuggester
     {
         public Task<IReadOnlyDictionary<Symbol, string>> SuggestAsync(
-            SemanticModel model, UnitSymbol unit, CancellationToken ct)
+            SemanticModel model, UnitSymbol unit, CppNameMap names, CancellationToken ct)
         {
             var n = unit.Lookup("n")!;
             IReadOnlyDictionary<Symbol, string> suggestions = new Dictionary<Symbol, string>

@@ -648,7 +648,9 @@ Nastavlja „Kontrola toka” #5. Petlja čija je promenljiva `REAL` ili `DOUBLE
 1. **AI samo predlaže imena promenljivih, ne piše C++.** Alat prvo odredi deterministička imena (`CppNameMap`), pa model, ako je uključen, predlaže zamene. Predlog menja samo unos u mapi i to tek kad prođe validaciju.
    *Odbačeno:* da model generiše C++ (ne može da se garantuje tačnost); petlja sa `verify` dok se ne poklopi (uvek daje `Match` jer izlaz ne zavisi od imena, a svaki krug su dve kompilacije plus model na CPU-u).
 
-2. **Ugovor je `INameSuggester` u `Core`** (`SuggestAsync(model, unit, ct)` vraća `Symbol → ime`). `Core` ne zavisi od `Fortran2Cpp.Ai`; samo `Cli` spaja implementaciju. `SemanticModel` se ne menja.
+2. **Ugovor je `INameSuggester` u `Core`** (`SuggestAsync(model, unit, names, ct)` vraća `Symbol → ime`), gde je `names` aktivni `CppNameMap` koji koristi `Transpiler`. `Core` ne zavisi od `Fortran2Cpp.Ai`; samo `Cli` spaja implementaciju. `SemanticModel` se ne menja.
+   *Zašto:* prompt i validacija moraju da vide imena već dodeljena u jedinici i ranijim jedinicama; nova mapa bi propustila sudare.
+   *Zamenjeno (2026-12-10):* prethodni ugovor bez `CppNameMap` argumenta, koji je terao implementaciju predlagača da pravi kontekst iz odvojene mape.
 
 3. **Šta se preimenuje:** samo lokalne promenljive i argumenti (`VariableKind.Local`, `Dummy`). Ne preimenuju se procedure, rezultati funkcija ni `PARAMETER` konstante. Za interne procedure host promenljive se ne šalju modelu, jer ih vidi kao reference.
 
@@ -659,16 +661,23 @@ Nastavlja „Kontrola toka” #5. Petlja čija je promenljiva `REAL` ili `DOUBLE
    - je isto kao ime koje se već koristi u istom stablu jedinica (jedinica, host, interne procedure) ili ime procedure u fajlu,
    - se sudara sa drugim predlogom iz istog odgovora (odbija se drugi predlog po redosledu).
 
-5. **Fallback je po imenu.** Odbijen predlog ostavlja deterministično ime, ostali prihvaćeni predlozi važe. Modelu se jednom kaže zašto je deo predloga odbijen; posle toga se ne ponavlja.
+5. **Fallback je po imenu.** Odbijen predlog ostavlja deterministično ime, ostali prihvaćeni predlozi važe. Ako postoje odbačeni predlozi, model dobija jedan retry sa istorijom prvog odgovora; rezultati retry-ja zamenjuju samo predloge istih simbola, a validni predlozi iz prvog odgovora ostaju.
+   *Zašto:* jedna neispravna stavka ne treba da poništi validna preimenovanja, dok model dobija priliku da popravi odbijene stavke.
+   *Odbačeno:* odbacivanje celog prvog odgovora ili ponavljanje bez ograničenja.
 
-6. **Odbijeni predlog nije dijagnostika.** Ne ulazi u `DiagnosticBag`, vidi se samo u opcionom ispisu na stderr. Nedostupan model (nije pokrenut, timeout, loš JSON) takođe nije greška.
+6. **Odbijeni predlog nije dijagnostika.** Ne ulazi u `DiagnosticBag`, vidi se samo u opcionom ispisu na stderr. Nedostupan model, timeout ili loš JSON takođe nije greška.
 
 7. **AI je opcija.** Bez `--ai-names` modul `Ai` se ne učitava, a izlazni kodovi i dijagnostike su isti kao uvek. `verify` nikad ne ide kroz model.
 
-Otvoreno:
+8. **Provera dostupnosti Ollama ima rok od 3 sekunde.** Provera koristi token povezan sa pozivaočevim tokenom; timeout daje isto upozorenje/fallback kao nedostupan servis.
+   *Zašto:* CLI ne sme dugo da visi pre nego što korisnik može da nastavi bez AI-ja.
+   *Odbačeno:* neograničen HTTP zahtev; ignorisanje korisničkog otkazivanja.
 
-- Da li se oba predloga u sukobu odbacuju ili samo drugi (sada drugi).
-- Koliko je 40 znakova razumna granica za imena; proveriti na korpusu.
+9. **Keš se indeksira SHA-256 hešom modela i tačnih prompt poruka** (uloge i tekst), ne samo imenom jedinice. Promena izvornog koda ili prompta zato pravi novi unos. Keš čuva prvi odgovor i, ako je bilo potrebno, retry odgovor.
+   *Zašto:* isti naziv jedinice može imati drugačiji izvor ili kontekst imena; zastareo odgovor ne sme da se primeni.
+   *Odbačeno:* ključ samo od modela/jedinice (sudari između ulaza); keširanje samo konačnog retry odgovora (gube se validni predlozi prvog odgovora).
+
+*Rešeno:* kod konflikta predloga prihvata se prvi po redosledu, a kasniji se odbacuje. Granica od 40 znakova ostaje validaciono pravilo.
 
 ## 2026-12-09: `convert` sa proverom (`Fortran2Cpp.Cli`)
 

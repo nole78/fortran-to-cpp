@@ -39,6 +39,8 @@ public class NamePromptFormatTests
 
     private static string UserText(IList<ChatMessage> messages) => messages.Single(m => m.Role == ChatRole.User).Text;
 
+    private static CppNameMap Names(SemanticModel model) => CppNameMap.Build(model);
+
     /// <summary>Id koji je model video za promenljivu (v1, v2...), iz prompta.</summary>
     private static string IdOf(string prompt, string name) =>
         Regex.Match(prompt, $@"(v\d+): {name} \(").Groups[1].Value;
@@ -50,7 +52,7 @@ public class NamePromptFormatTests
         var (model, format) = Setup();
 
         // Act
-        var text = UserText(format.Build(model, model.Units[0]));
+        var text = UserText(format.Build(model, model.Units[0], Names(model)));
 
         // Assert
         text.ShouldContain("n (INTEGER, local)");
@@ -62,6 +64,23 @@ public class NamePromptFormatTests
     }
 
     [Fact]
+    public void Build_UsesNamesAlreadyAssignedInCppNameMap()
+    {
+        // Arrange
+        var (model, format) = Setup();
+        var main = model.Units[0];
+        var names = Names(model);
+        names.Replace(main.Lookup("n")!, "counter");
+
+        // Act
+        var text = UserText(format.Build(model, main, names));
+
+        // Assert
+        text.ShouldContain("counter");
+        text.ShouldContain("Names already in use:");
+    }
+
+    [Fact]
     public void Build_Procedure_SendsOnlyItsOwnSourceAndArgumentsWithIntent()
     {
         // Arrange
@@ -69,7 +88,7 @@ public class NamePromptFormatTests
         var helper = model.Units[0].Internal.Single();
 
         // Act
-        var text = UserText(format.Build(model, helper));
+        var text = UserText(format.Build(model, helper, Names(model)));
 
         // Assert
         text.ShouldContain("t (INTEGER, argument, intent in)");
@@ -83,11 +102,12 @@ public class NamePromptFormatTests
         // Arrange
         var (model, format) = Setup();
         var main = model.Units[0];
-        var prompt = UserText(format.Build(model, main));
+        var names = Names(model);
+        var prompt = UserText(format.Build(model, main, names));
         var json = $$"""{"renames":[{"id":"{{IdOf(prompt, "total")}}","name":"sum_all"}]}""";
 
         // Act
-        var result = format.Parse(json, model, main);
+        var result = format.Parse(json, model, main, names);
 
         // Assert
         result.Count.ShouldBe(1);
@@ -100,11 +120,12 @@ public class NamePromptFormatTests
         // Arrange
         var (model, format) = Setup();
         var main = model.Units[0];
-        var id = IdOf(UserText(format.Build(model, main)), "n");
+        var names = Names(model);
+        var id = IdOf(UserText(format.Build(model, main, names)), "n");
         var answer = $"Evo predloga:\n```json\n{{\"renames\":[{{\"id\":\"{id}\",\"name\":\"count\"}}]}}\n```\nGotovo.";
 
         // Act
-        var result = format.Parse(answer, model, main);
+        var result = format.Parse(answer, model, main, names);
 
         // Assert
         result[main.Lookup("n")!].ShouldBe("count");
@@ -124,7 +145,7 @@ public class NamePromptFormatTests
         var (model, format) = Setup();
 
         // Act
-        var result = format.Parse(answer, model, model.Units[0]);
+        var result = format.Parse(answer, model, model.Units[0], Names(model));
 
         // Assert
         result.ShouldBeEmpty();
@@ -136,11 +157,12 @@ public class NamePromptFormatTests
         // Arrange
         var (model, format) = Setup();
         var main = model.Units[0];
-        var id = IdOf(UserText(format.Build(model, main)), "n");
+        var names = Names(model);
+        var id = IdOf(UserText(format.Build(model, main, names)), "n");
         var rejected = new[] { new RejectedName(main.Lookup("n")!, "int", "je C++ ključna reč") };
 
         // Act
-        var text = format.BuildRetry(model, main, rejected).Text;
+        var text = format.BuildRetry(model, main, names, rejected).Text;
 
         // Assert
         text.ShouldContain($"{id}: 'int' - je C++ ključna reč");

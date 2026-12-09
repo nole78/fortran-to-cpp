@@ -13,9 +13,9 @@ public sealed class NamePromptFormat(string source) : IUnitPromptFormat
     public ChatResponseFormat ResponseFormat { get; } =
         ChatResponseFormat.ForJsonSchema(PromptFiles.Schema, "renames", "Suggested variable names");
 
-    public IList<ChatMessage> Build(SemanticModel model, UnitSymbol unit)
+    public IList<ChatMessage> Build(SemanticModel model, UnitSymbol unit, CppNameMap names)
     {
-        var ctx = ContextBuilder.Build(model, unit, source);
+        var ctx = ContextBuilder.Build(model, unit, source, names);
 
         var user = PromptFiles.User
             .Replace("{unit}", ctx.UnitName)
@@ -26,9 +26,10 @@ public sealed class NamePromptFormat(string source) : IUnitPromptFormat
         return [new ChatMessage(ChatRole.System, PromptFiles.System), new ChatMessage(ChatRole.User, user)];
     }
 
-    public ChatMessage BuildRetry(SemanticModel model, UnitSymbol unit, IReadOnlyList<RejectedName> rejected)
+    public ChatMessage BuildRetry(
+        SemanticModel model, UnitSymbol unit, CppNameMap names, IReadOnlyList<RejectedName> rejected)
     {
-        var ids = ContextBuilder.Build(model, unit, source).Variables.ToDictionary(v => v.Symbol, v => v.Id);
+        var ids = ContextBuilder.Build(model, unit, source, names).Variables.ToDictionary(v => v.Symbol, v => v.Id);
 
         var issues = string.Join('\n', rejected.Select(r =>
             $"- {(ids.TryGetValue((VariableSymbol)r.Symbol, out var id) ? id : r.Symbol.Name)}: '{r.Name}' - {r.Reason}"));
@@ -36,10 +37,11 @@ public sealed class NamePromptFormat(string source) : IUnitPromptFormat
         return new ChatMessage(ChatRole.User, PromptFiles.Retry.Replace("{issues}", issues));
     }
 
-    public IReadOnlyDictionary<Symbol, string> Parse(string response, SemanticModel model, UnitSymbol unit)
+    public IReadOnlyDictionary<Symbol, string> Parse(
+        string response, SemanticModel model, UnitSymbol unit, CppNameMap names)
     {
         var result = new Dictionary<Symbol, string>();
-        var bySymbolId = ContextBuilder.Build(model, unit, source).Variables.ToDictionary(v => v.Id, v => v.Symbol);
+        var bySymbolId = ContextBuilder.Build(model, unit, source, names).Variables.ToDictionary(v => v.Id, v => v.Symbol);
 
         foreach (var (id, name) in ReadRenames(response))
         {

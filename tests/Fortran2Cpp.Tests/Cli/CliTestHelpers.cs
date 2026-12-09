@@ -1,5 +1,7 @@
 using Fortran2Cpp.Cli;
+using Fortran2Cpp.Cli.Options;
 using Fortran2Cpp.Cli.Output;
+using Fortran2Cpp.Core.Semantics;
 using Shouldly;
 
 namespace Fortran2Cpp.Tests.Cli;
@@ -64,6 +66,16 @@ internal static class CliTestHelpers
 
         var exitCode = await CliApp.StartCli(args, stdout, stderr);
 
+        return new CliRunResult(exitCode, stdout.ToString(), stderr.ToString());
+    }
+
+    /// <summary>Pokreće convert sa ubrizganim AI predlagačem, bez zavisnosti od Ollama procesa.</summary>
+    public static async Task<CliRunResult> RunWithAiNameSuggester(
+        Func<AiSettings, INameSuggester?> factory, params string[] args)
+    {
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+        var exitCode = await CliApp.StartCli(args, stdout, stderr, aiNameSuggesterFactory: factory);
         return new CliRunResult(exitCode, stdout.ToString(), stderr.ToString());
     }
 
