@@ -32,6 +32,14 @@ public sealed class ConvertCommandTests : IDisposable
         }
     }
 
+    /// <summary>Predlagač bez predloga: isto što i Ollama koja ništa ne predloži, bez mrežnog poziva.</summary>
+    private sealed class EmptyNameSuggester : INameSuggester
+    {
+        public Task<IReadOnlyDictionary<Symbol, string>> SuggestAsync(
+            SemanticModel model, UnitSymbol unit, CppNameMap names, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyDictionary<Symbol, string>>(new Dictionary<Symbol, string>());
+    }
+
     // Format reda ConsoleReporter-a: "[Match] ime | input: ulaz.txt"
     private const string MatchMarker = "[Match]";
 
@@ -535,7 +543,8 @@ public sealed class ConvertCommandTests : IDisposable
         result.ShouldNotContainStackTrace();
     }
 
-    // AI opcije ne smeju da promene prevod ni izlazni kod kad nema promenljivih ili Ollama nije dostupna
+    // AI opcije ne smeju da promene prevod ni izlazni kod kad model ništa ne predloži.
+    // Predlagač je lažan, da test ne zavisi od toga da li je Ollama pokrenuta na mašini.
 
     [Theory]
     [InlineData("--ai-names")]
@@ -547,7 +556,7 @@ public sealed class ConvertCommandTests : IDisposable
         var path = Sample("01_hello.f90");
 
         // Act
-        var result = await Run(["convert", path, "--no-verify", .. aiOptions]);
+        var result = await RunWithAiNameSuggester(_ => new EmptyNameSuggester(), ["convert", path, "--no-verify", .. aiOptions]);
 
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.Success, result.AllOutput);

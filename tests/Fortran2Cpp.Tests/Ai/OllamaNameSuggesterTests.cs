@@ -34,9 +34,11 @@ public class OllamaNameSuggesterTests
     }
 
     /// <summary>Svaki odgovor čita kao „ime promenljive n postaje tekst odgovora“.</summary>
-    private sealed class FakeFormat : IUnitPromptFormat
+    private sealed class FakeFormat(string cacheKey = "fake") : IUnitPromptFormat
     {
         public ChatResponseFormat ResponseFormat => ChatResponseFormat.Json;
+
+        public string CacheKey => cacheKey;
 
         public ChatMessage BuildRetry(
             SemanticModel model, UnitSymbol unit, CppNameMap names, IReadOnlyList<RejectedName> rejected) =>
@@ -71,8 +73,8 @@ public class OllamaNameSuggesterTests
         return (model, model.Units[0]);
     }
 
-    private static OllamaNameSuggester Suggester(FakeChatClient client, List<string> warnings, TimeSpan? timeout = null, string? cache = null) =>
-        new(client, new FakeFormat(), new AiOptions { Timeout = timeout ?? TimeSpan.FromSeconds(5), CacheDirectory = cache }, warnings.Add);
+    private static OllamaNameSuggester Suggester(FakeChatClient client, List<string> warnings, TimeSpan? timeout = null, string? cache = null, string cacheKey = "fake") =>
+        new(client, new FakeFormat(cacheKey), new AiOptions { Timeout = timeout ?? TimeSpan.FromSeconds(5), CacheDirectory = cache }, warnings.Add);
 
     [Fact]
     public async Task SuggestAsync_ModelAnswers_ReturnsParsedSuggestions()
@@ -204,6 +206,31 @@ public class OllamaNameSuggesterTests
             await suggester.SuggestAsync(model, unit, names, CancellationToken.None);
             names.Replace(unit.Lookup("n")!, "existing_name");
             var again = await suggester.SuggestAsync(model, unit, names, CancellationToken.None);
+
+            // Assert
+            client.Calls.ShouldBe(2);
+            again[unit.Lookup("n")!].ShouldBe("next_counter");
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SuggestAsync_ChangedRetryTemplateOrSchema_DoesNotUseOldCacheEntry()
+    {
+        // Arrange: iste poruke, ali drugi CacheKey formata (npr. izmenjen retry.txt)
+        var (model, unit) = Analyze();
+        var dir = Path.Combine(Path.GetTempPath(), "f2c-cache-key-test-" + Guid.NewGuid());
+        var client = Replies("counter", "next_counter");
+        var names = CppNameMap.Build(model);
+
+        try
+        {
+            // Act
+            await Suggester(client, [], cache: dir, cacheKey: "retry v1").SuggestAsync(model, unit, names, CancellationToken.None);
+            var again = await Suggester(client, [], cache: dir, cacheKey: "retry v2").SuggestAsync(model, unit, names, CancellationToken.None);
 
             // Assert
             client.Calls.ShouldBe(2);

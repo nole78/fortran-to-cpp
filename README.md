@@ -245,6 +245,16 @@ dotnet test --filter "Category!=E2E"
 dotnet test
 ```
 
+#### Keš AI odgovora
+
+Uz `--ai-names` alat čuva odgovore modela na disku, da isti ulaz ne bi ponovo čekao model. Jedan fajl je jedna jedinica (program ili procedura), a ime fajla je SHA-256 heš modela i prompta, pa izmena izvora ili prompta pravi nov unos. Fajlovi se ne brišu sami.
+
+- Linux: `~/.local/share/fortran2cpp/ai-cache/`
+- macOS: `~/Library/Application Support/fortran2cpp/ai-cache/`
+- Windows: `%LOCALAPPDATA%\fortran2cpp\ai-cache\`
+
+Folder može slobodno da se obriše; sledeći `convert --ai-names` ponovo pita model.
+
 ### Instalacija kao alat (`fortran2cpp`)
 
 CLI se pakuje kao .NET alat, pa posle instalacije radi kao komanda `fortran2cpp` iz bilo kog foldera. Paket se pravi lokalno i ne objavljuje se nigde. Komande se pokreću iz korena repoa.

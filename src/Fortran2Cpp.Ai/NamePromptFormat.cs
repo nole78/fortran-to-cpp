@@ -13,6 +13,8 @@ public sealed class NamePromptFormat(string source) : IUnitPromptFormat
     public ChatResponseFormat ResponseFormat { get; } =
         ChatResponseFormat.ForJsonSchema(PromptFiles.Schema, "renames", "Suggested variable names");
 
+    public string CacheKey { get; } = PromptFiles.Retry + "\n" + PromptFiles.Schema.GetRawText();
+
     public IList<ChatMessage> Build(SemanticModel model, UnitSymbol unit, CppNameMap names)
     {
         var ctx = ContextBuilder.Build(model, unit, source, names);

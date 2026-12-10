@@ -12,6 +12,9 @@ public interface IUnitPromptFormat
     /// <summary>Šema odgovora koja se zadaje modelu (Ollama <c>format</c>).</summary>
     ChatResponseFormat ResponseFormat { get; }
 
+    /// <summary>Deo ključa keša koji se ne vidi u porukama iz <see cref="Build"/> (retry šablon, šema odgovora).</summary>
+    string CacheKey { get; }
+
     /// <summary>Poruke za jednu jedinicu, uz trenutno važeća C++ imena.</summary>
     IList<ChatMessage> Build(SemanticModel model, UnitSymbol unit, CppNameMap names);
 
