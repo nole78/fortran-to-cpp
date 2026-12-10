@@ -22,7 +22,7 @@ public partial class CodeGenerator
             .Concat(hosts.Of(procedure).Select(host =>
                 Parameter(host.Type, host.Kind == VariableKind.NamedConstant, hosts.NameIn(procedure, host))));
 
-        return $"{returnType} {procedure.Name}({string.Join(", ", parameters)})";
+        return $"{returnType} {names.Get(procedure)}({string.Join(", ", parameters)})";
     }
 
     private static string Parameter(FortranType type, bool isConst, string name) =>

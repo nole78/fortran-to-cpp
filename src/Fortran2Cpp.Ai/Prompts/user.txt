@@ -1,9 +1,9 @@
-Rename variables in this Fortran {unit}.
+Suggest C++ names for this Fortran {unit}.
 
 Fortran source:
 {source}
 
-Variables:
+Names to rename (id: current name (description)):
 {variables}
 
 Names already in use:

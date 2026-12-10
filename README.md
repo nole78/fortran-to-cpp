@@ -207,7 +207,7 @@ U nedelji 3, lokalni model (Ollama, preko `Microsoft.Extensions.AI`) predlaže �
 
 - .NET 10 SDK
 - `gfortran`, `g++` 11 ili noviji (generisani kod je C++20)
-- (opciono, nedelja 3) [Ollama](https://ollama.com) sa lokalnim modelom
+- (opciono, nedelja 3) [Ollama](https://ollama.com) sa lokalnim modelom; podrazumevani je `qwen2.5-coder:7b` (`ollama pull qwen2.5-coder:7b`, oko 4,7 GB), a manji se bira sa `--ai-model qwen2.5-coder:3b`
 
 ## Korišćenje
 

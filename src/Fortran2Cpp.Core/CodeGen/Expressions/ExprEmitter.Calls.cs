@@ -32,7 +32,7 @@ public partial class ExprEmitter
         if (scope is not null)
             emitted.AddRange(scope.Hosts.Of(callee).Select(host => scope.Hosts.NameIn(scope.Unit, host)));
 
-        return $"{callee.Name}({string.Join(", ", emitted)})";
+        return $"{Names.Get(callee)}({string.Join(", ", emitted)})";
     }
 
     private string EmitArgument(SemanticModel semantics, VariableSymbol parameter, Expr argument)

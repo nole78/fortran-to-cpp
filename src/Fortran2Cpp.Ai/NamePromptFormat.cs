@@ -11,7 +11,7 @@ namespace Fortran2Cpp.Ai;
 public sealed class NamePromptFormat(string source) : IUnitPromptFormat
 {
     public ChatResponseFormat ResponseFormat { get; } =
-        ChatResponseFormat.ForJsonSchema(PromptFiles.Schema, "renames", "Suggested variable names");
+        ChatResponseFormat.ForJsonSchema(PromptFiles.Schema, "renames", "Suggested variable and procedure names");
 
     public string CacheKey { get; } = PromptFiles.Retry + "\n" + PromptFiles.Schema.GetRawText();
 
@@ -34,7 +34,7 @@ public sealed class NamePromptFormat(string source) : IUnitPromptFormat
         var ids = ContextBuilder.Build(model, unit, source, names).Variables.ToDictionary(v => v.Symbol, v => v.Id);
 
         var issues = string.Join('\n', rejected.Select(r =>
-            $"- {(ids.TryGetValue((VariableSymbol)r.Symbol, out var id) ? id : r.Symbol.Name)}: '{r.Name}' - {r.Reason}"));
+            $"- {(ids.TryGetValue(r.Symbol, out var id) ? id : r.Symbol.Name)}: '{r.Name}' - {r.Reason}"));
 
         return new ChatMessage(ChatRole.User, PromptFiles.Retry.Replace("{issues}", issues));
     }

@@ -11,8 +11,9 @@ namespace Fortran2Cpp.Core.Semantics;
 public interface INameSuggester
 {
     /// <summary>
-    /// Predlaže C++ imena za promenljive jedne jedinice (program ili procedura, bez internih).
-    /// Ključ je simbol koji sme da se preimenuje (lokalna promenljiva ili argument), vrednost je predloženo ime.
+    /// Predlaže C++ imena za promenljive jedne jedinice (program ili procedura, bez internih) i za samu proceduru.
+    /// Ključ je simbol koji sme da se preimenuje (lokalna promenljiva, argument ili <paramref name="unit"/> ako nije
+    /// program), vrednost je predloženo ime.
     /// Dobija aktivnu mapu imena da prompt i validacija vide i ranije prihvaćene predloge.
     /// Greška modela, nedostupnost ili timeout nisu izuzetak: vraća se prazan rečnik, a razlog ide na stderr.
     /// </summary>

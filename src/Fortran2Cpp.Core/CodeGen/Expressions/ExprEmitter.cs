@@ -6,7 +6,7 @@ using Fortran2Cpp.Core.Semantics;
 namespace Fortran2Cpp.Core.CodeGen.Expressions;
 
 /// <param name="names">
-/// C++ imena promenljivih (#75). Bez nje se mapa gradi iz modela (<see cref="CppNameMap.Build"/>), sa istim
+/// C++ imena promenljivih i procedura (#75). Bez nje se mapa gradi iz modela (<see cref="CppNameMap.Build"/>), sa istim
 /// imenima koja daje <c>Transpiler</c> bez AI predloga.
 /// </param>
 public partial class ExprEmitter(

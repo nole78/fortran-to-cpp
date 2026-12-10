@@ -3,8 +3,11 @@ using Fortran2Cpp.Core.Ast;
 
 namespace Fortran2Cpp.Ai;
 
-/// <summary>Promenljiva koju model sme da preimenuje: id (v1, v2...), simbol i opis za prompt.</summary>
-public sealed record ContextVariable(string Id, VariableSymbol Symbol, string Description);
+/// <summary>
+/// Ime koje model sme da promeni: id (<c>p1</c> za proceduru, <c>v1</c>, <c>v2</c>... za promenljive),
+/// simbol i opis za prompt.
+/// </summary>
+public sealed record ContextVariable(string Id, Symbol Symbol, string Description);
 
 /// <summary>Šta se šalje modelu za jednu jedinicu.</summary>
 public sealed record UnitContext(
@@ -23,10 +26,16 @@ public static class ContextBuilder
             .Select((v, i) => new ContextVariable($"v{i + 1}", v, Describe($"v{i + 1}", v)))
             .ToList();
 
-        // Zauzeto je sve što se u C++-u vidi u stablu jedinica, plus imena procedura u fajlu.
+        // Sama procedura ide prva (odluke.md, „Imena procedura u CppNameMap” #2); program je main
+        if (unit.Kind != UnitKind.Program)
+            variables.Insert(0, new ContextVariable("p1", unit, $"p1: {map.Get(unit)} ({unit.Kind.ToString().ToUpperInvariant()})"));
+
+        // Zauzeto je sve što se u C++-u vidi u stablu jedinica, plus C++ imena drugih procedura u fajlu.
         var tree = Flatten(Root(unit)).ToList();
         var taken = tree.SelectMany(u => u.Variables).Select(map.Get)
-            .Concat(model.Units.SelectMany(Flatten).Where(u => u.Kind != UnitKind.Program).Select(u => u.Name))
+            .Concat(model.Units.SelectMany(Flatten)
+                .Where(u => u.Kind != UnitKind.Program && !ReferenceEquals(u, unit))
+                .Select(map.Get))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.Ordinal)
             .ToList();

@@ -15,7 +15,7 @@ public sealed record AiSettings(bool NamesEnabled, string Model, Uri Endpoint);
 /// </summary>
 public sealed class AiOptions
 {
-    public const string DefaultModel = "qwen2.5-coder:3b";
+    public const string DefaultModel = "qwen2.5-coder:7b";
     public static readonly Uri DefaultEndpoint = new("http://localhost:11434");
 
     public Option<bool> Names { get; } = new("--ai-names")

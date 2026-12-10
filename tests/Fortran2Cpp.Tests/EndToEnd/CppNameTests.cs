@@ -113,6 +113,52 @@ public sealed class CppNameTests : IDisposable
                 end subroutine inner
             end program p
             """,
+        // Procedure čija su imena C++ ključne reči; delete_ već koristi promenljiva (odluke.md, „Imena procedura u CppNameMap” #1)
+        ["cpp_keyword_procedures"] = """
+            program p
+                implicit none
+                integer :: delete_, x
+                delete_ = 4
+                x = new(3)
+                call delete(x)
+                print *, x, delete_, template(2), class(1)
+            contains
+                function class(k)
+                    integer, intent(in) :: k
+                    integer :: class
+                    class = k - 50
+                end function class
+                function new(k)
+                    integer, intent(in) :: k
+                    integer :: new
+                    new = k * 2
+                end function new
+                subroutine delete(v)
+                    integer :: v
+                    v = v + 1
+                end subroutine delete
+                function template(k) result(r)
+                    integer, intent(in) :: k
+                    integer :: r
+                    r = k + 100
+                end function template
+            end program p
+            """,
+        // Procedura sa runtime imenom: bez preimenovanja bi x ** 1.5 pozvao nju umesto runtime funkcije rpow
+        ["runtime_name_procedure"] = """
+            program p
+                implicit none
+                real :: x
+                x = 4.0
+                print *, x ** 1.5, rpow(x)
+            contains
+                function rpow(a)
+                    real, intent(in) :: a
+                    real :: rpow
+                    rpow = a + 1.0
+                end function rpow
+            end program p
+            """,
     };
 
     public static TheoryData<string> CaseNames() => new(Cases.Keys.ToArray());
@@ -145,6 +191,28 @@ public sealed class CppNameTests : IDisposable
         cpp.ShouldContain("int_ = new_ + class_;");
         cpp.ShouldContain("void show(const int& this_, int& auto_)");
         cpp.ShouldNotContain("int new ");
+    }
+
+    /// <summary>
+    /// Procedura sa imenom ključne reči dobija ime iz mape i u prototipu, definiciji i pozivu; rezultat funkcije
+    /// bez <c>RESULT</c> se zove kao funkcija, a zauzeto <c>delete_</c> daje <c>delete_2</c>.
+    /// </summary>
+    [Fact]
+    public async Task Translate_CppKeywordProcedureNames_ShouldUseNamesFromMapAtDefinitionAndCall()
+    {
+        // Act
+        var (_, _, cpp) = await Translate("keyword_procedures", Cases["cpp_keyword_procedures"]);
+
+        // Assert
+        cpp.ShouldContain("int new_(const int& k)");
+        cpp.ShouldContain("int new_ = 0;");
+        cpp.ShouldContain("x = new_(3);");
+        cpp.ShouldContain("void delete_2(int& v)");
+        cpp.ShouldContain("delete_2(x);");
+        cpp.ShouldContain("template_(2)");
+        cpp.ShouldContain("int class_(const int& k)");
+        cpp.ShouldContain("class_(1)");
+        cpp.ShouldNotContain("delete(");
     }
 
     /// <summary>Druga petlja dobija <c>i_stop2</c>, a nijedna nema blok <c>{ }</c> oko sebe.</summary>
