@@ -87,6 +87,57 @@ public class TranspilerTests
         }
     }
 
+    /// <summary>Predlaže novo ime samo za proceduru čija se jedinica obrađuje.</summary>
+    private sealed class ProcedureNameSuggester(string procedure, string newName) : INameSuggester
+    {
+        public Task<IReadOnlyDictionary<Symbol, string>> SuggestAsync(
+            SemanticModel model, UnitSymbol unit, CppNameMap names, CancellationToken ct)
+        {
+            IReadOnlyDictionary<Symbol, string> suggestions = unit.Name == procedure
+                ? new Dictionary<Symbol, string> { [unit] = newName }
+                : new Dictionary<Symbol, string>();
+            return Task.FromResult(suggestions);
+        }
+    }
+
+    /// <summary>
+    /// program p
+    ///   print *, sq(3)
+    /// contains
+    ///   function sq(k)   ! bez RESULT
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_AiProcedureName_ShouldRenameDefinitionCallAndResult()
+    {
+        // Arrange
+        var path = Path.Combine(Path.GetTempPath(), $"f2c_{Guid.NewGuid():N}.f90");
+        File.WriteAllText(path,
+            "program p\nimplicit none\nprint *, sq(3)\ncontains\nfunction sq(k)\ninteger, intent(in) :: k\n" +
+            "integer :: sq\nsq = k * k\nend function sq\nend program p\n");
+
+        try
+        {
+            // Act
+            var result = await Fortran2Cpp.Core.Transpiler.RunAsync(path, new ProcedureNameSuggester("sq", "square"));
+
+            // Assert
+            result.Cpp.ShouldNotBeNull();
+            result.Cpp.ShouldContain("int square(const int& k)");
+            result.Cpp.ShouldContain("int square = 0;");
+            result.Cpp.ShouldContain("square(3)");
+            result.Cpp.ShouldNotContain("sq(");
+            result.Cpp.ShouldNotContain("int sq ");
+            result.NameChanges.ShouldNotBeNull();
+            result.NameChanges.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+                change => change.From.ShouldBe("sq"),
+                change => change.To.ShouldBe("square"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static string SamplePath(string name) =>
         Path.Combine(FindRepoRoot(), "samples", "free-form", name);
 

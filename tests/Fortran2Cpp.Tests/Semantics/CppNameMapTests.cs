@@ -153,6 +153,185 @@ public class CppNameMapTests
         map.IsTaken(m, "total").ShouldBeFalse();
     }
 
+    /// <summary>
+    /// program p
+    ///   call {name}()
+    /// contains
+    ///   subroutine {name}()
+    ///   end subroutine
+    /// end program
+    /// </summary>
+    [Theory]
+    [InlineData("delete", "delete_")]
+    [InlineData("template", "template_")]
+    [InlineData("concat", "concat_")]
+    [InlineData("show", "show")]
+    public void Build_ProcedureName_ReservedGetsUnderscoreSuffix(string fortran, string expected)
+    {
+        // Arrange
+        var src = $"program p\nimplicit none\ncall {fortran}()\ncontains\nsubroutine {fortran}()\nend subroutine {fortran}\nend program p";
+
+        // Act
+        var (model, map) = Build(src);
+
+        // Assert
+        map.Get(model.Units[0].Internal.Single()).ShouldBe(expected);
+    }
+
+    /// <summary>
+    /// program p
+    ///   integer :: x
+    /// contains
+    ///   subroutine delete()
+    ///     integer :: delete_
+    ///   end subroutine
+    /// end program
+    /// </summary>
+    [Fact]
+    public void Build_ProcedureSuffixUsedByVariableAnywhere_PicksNextFreeName()
+    {
+        // Arrange: delete_ je promenljiva u samoj proceduri, a funkcija je vidljiva u celom fajlu
+        const string src = """
+            program p
+            implicit none
+            integer :: x
+            x = 1
+            call delete()
+            contains
+            subroutine delete()
+            integer :: delete_
+            delete_ = 2
+            end subroutine delete
+            end program p
+            """;
+
+        // Act
+        var (model, map) = Build(src);
+
+        // Assert
+        var procedure = model.Units[0].Internal.Single();
+        map.Get(procedure).ShouldBe("delete_2");
+        map.Get(procedure.Lookup("delete_")!).ShouldBe("delete_");
+    }
+
+    /// <summary>
+    /// function new(k)   ! bez RESULT: rezultat se zove new
+    ///   integer :: new
+    /// </summary>
+    [Fact]
+    public void Build_FunctionWithoutResultClause_ResultFollowsFunctionName()
+    {
+        // Arrange
+        const string src = """
+            program p
+            implicit none
+            print *, new(1)
+            contains
+            function new(k)
+            integer, intent(in) :: k
+            integer :: new
+            new = k
+            end function new
+            end program p
+            """;
+
+        // Act
+        var (model, map) = Build(src);
+
+        // Assert
+        var function = model.Units[0].Internal.Single();
+        map.Get(function).ShouldBe("new_");
+        map.Get(function.Result!).ShouldBe("new_");
+    }
+
+    /// <summary>
+    /// function sq(x)   ! bez RESULT
+    ///   real :: x, sq
+    /// </summary>
+    [Fact]
+    public void Replace_FunctionWithoutResultClause_ShouldRenameResultToo()
+    {
+        // Arrange
+        var (model, map) = Build(FunctionWithoutResult);
+        var function = model.Units[0].Internal.Single();
+
+        // Act
+        map.Replace(function, "square");
+
+        // Assert
+        map.Get(function).ShouldBe("square");
+        map.Get(function.Result!).ShouldBe("square");
+    }
+
+    /// <summary>Isti program kao u <see cref="Replace_FunctionWithoutResultClause_ShouldRenameResultToo"/>.</summary>
+    [Fact]
+    public void Replace_Procedure_NewAndOldNameShouldBeTakenForVariables()
+    {
+        // Arrange
+        var (model, map) = Build(FunctionWithoutResult);
+        var y = model.Units[0].Lookup("y")!;
+
+        // Act
+        map.Replace(model.Units[0].Internal.Single(), "square");
+
+        // Assert
+        map.IsTaken(y, "square").ShouldBeTrue();
+        map.IsTaken(y, "sq").ShouldBeTrue();
+    }
+
+    /// <summary>
+    /// program p
+    ///   integer :: total
+    /// end program
+    /// subroutine s()
+    ///   integer :: k
+    /// end subroutine
+    /// </summary>
+    [Theory]
+    [InlineData("total", true)]        // promenljiva u drugom stablu jedinica
+    [InlineData("k", true)]            // promenljiva same procedure
+    [InlineData("p", false)]           // program je main, pa njegovo ime nije zauzeto
+    [InlineData("helper", false)]
+    public void IsTaken_ProcedureName_ShouldCheckVariablesInWholeFile(string name, bool expected)
+    {
+        // Arrange
+        const string src = """
+            program p
+            implicit none
+            integer :: total
+            total = 1
+            call s()
+            end program p
+            subroutine s()
+            implicit none
+            integer :: k
+            k = 2
+            end subroutine s
+            """;
+        var (model, map) = Build(src);
+        var procedure = model.Units.Single(u => u.Kind == UnitKind.Subroutine);
+
+        // Act
+        var taken = map.IsTaken(procedure, name);
+
+        // Assert
+        taken.ShouldBe(expected);
+    }
+
+    private const string FunctionWithoutResult = """
+        program p
+        implicit none
+        real :: y
+        y = sq(2.0)
+        print *, y
+        contains
+        function sq(x)
+        real :: x, sq
+        sq = x * x
+        end function sq
+        end program p
+        """;
+
     [Theory]
     [InlineData("int", true)]
     [InlineData("main", true)]

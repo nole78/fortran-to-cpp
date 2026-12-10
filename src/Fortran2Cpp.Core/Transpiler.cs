@@ -75,16 +75,18 @@ public sealed class Transpiler
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var suggestions = await nameSuggester.SuggestAsync(front.Model, unit, names, cancellationToken);
-                var before = new Dictionary<VariableSymbol, string>();
-                foreach (var variable in unit.Variables)
-                    before[variable] = names.Get(variable);
+                // Rezultat funkcije menja ime samo zajedno sa funkcijom, pa nema svoj red
+                var renamable = unit.Variables.Where(v => v.Kind != VariableKind.FunctionResult).Cast<Symbol>().ToList();
+                if (unit.Kind != UnitKind.Program) renamable.Insert(0, unit);
+
+                var before = renamable.ToDictionary(symbol => symbol, names.Get);
                 NameValidator.Validate(unit, suggestions, names);
 
-                foreach (var variable in unit.Variables)
+                foreach (var symbol in renamable)
                 {
-                    var after = names.Get(variable);
-                    if (before[variable] != after)
-                        nameChanges.Add(new AiNameChange(unit.Name, before[variable], after));
+                    var after = names.Get(symbol);
+                    if (before[symbol] != after)
+                        nameChanges.Add(new AiNameChange(unit.Name, before[symbol], after));
                 }
             }
         }

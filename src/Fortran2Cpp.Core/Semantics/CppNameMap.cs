@@ -34,6 +34,7 @@ public sealed class CppNameMap
     // su i dalje dve petlje, iako su jednaki record-i
     private readonly Dictionary<(UnitSymbol Unit, object Owner, string BaseName), string> _generated =
         new(new GeneratedKeyComparer());
+    // Imena procedura u fajlu: Fortran ime i svako C++ ime koje je procedura imala
     private readonly HashSet<string> _procedureNames = new(StringComparer.OrdinalIgnoreCase);
 
     private CppNameMap() { }
@@ -56,16 +57,22 @@ public sealed class CppNameMap
     /// <summary>
     /// Da li je ime zauzeto za dati simbol: ključna reč, main, runtime ime, ime procedure u fajlu
     /// ili ime koje u istom stablu jedinica (jedinica, njen host i interne procedure) već koristi
-    /// neka promenljiva. Ime koje je simbol imao pre zamene ostaje zauzeto (bezbednije).
+    /// neka promenljiva. Za proceduru je zauzeto ime svake promenljive u fajlu, jer je funkcija u C++-u
+    /// vidljiva svuda, a lokalna promenljiva istog imena bi je zaklonila. Ime koje je simbol imao pre
+    /// zamene ostaje zauzeto (bezbednije).
     /// </summary>
     public bool IsTaken(Symbol symbol, string name) =>
         IsReserved(name)
         || _procedureNames.Contains(name)
-        || (_scopeOf.TryGetValue(symbol, out var scope) && scope.Contains(name));
+        || (symbol is UnitSymbol
+            ? UsedByAnyVariable(name)
+            : _scopeOf.TryGetValue(symbol, out var scope) && scope.Contains(name));
 
     /// <summary>
     /// Menja ime simbola. Ne proverava ništa, proveru radi <c>NameValidator</c> pre poziva.
+    /// Za funkciju bez <c>RESULT</c> menja i ime promenljive rezultata, koja se zove kao funkcija.
     /// </summary>
+    /// <exception cref="InvalidOperationException">Simbol nije u mapi (greška u pozivaocu).</exception>
     public void Replace(Symbol symbol, string newName)
     {
         if (!_names.ContainsKey(symbol))
@@ -73,6 +80,13 @@ public sealed class CppNameMap
 
         _names[symbol] = newName;
         if (_scopeOf.TryGetValue(symbol, out var scope)) scope.Add(newName);
+
+        if (symbol is UnitSymbol procedure)
+        {
+            _procedureNames.Add(newName);
+            if (ResultNamedAfter(procedure) is { } result)
+                Replace(result, newName);
+        }
     }
 
     /// <summary>
@@ -100,7 +114,7 @@ public sealed class CppNameMap
         return candidate;
     }
 
-    /// <summary>Deterministička imena za sve promenljive iz modela.</summary>
+    /// <summary>Deterministička imena za sve promenljive i procedure iz modela.</summary>
     public static CppNameMap Build(SemanticModel model)
     {
         var map = new CppNameMap();
@@ -109,14 +123,31 @@ public sealed class CppNameMap
         var roots = model.Units.Where(u => u.Host is null).ToList();
 
         // Imena procedura u fajlu. Program se u C++-u zove main, pa njegovo ime nije zauzeto.
-        foreach (var unit in roots.SelectMany(Flatten).Where(u => u.Kind != UnitKind.Program))
-            map._procedureNames.Add(unit.Node.Name);          // <-- ako ProgramUnit nema Name, ovde
+        var procedures = roots.SelectMany(Flatten).Where(u => u.Kind != UnitKind.Program).ToList();
+        foreach (var unit in procedures)
+            map._procedureNames.Add(unit.Node.Name);
+
+        // Procedura sa zauzetim imenom ne sme da dobije ime nijedne promenljive u fajlu
+        var allVariables = new HashSet<string>(
+            roots.SelectMany(Flatten).SelectMany(u => u.Variables).Select(v => v.Name), StringComparer.OrdinalIgnoreCase);
+        foreach (var unit in procedures)
+        {
+            var name = IsReserved(unit.Name) ? map.FreeName(unit.Name, allVariables) : unit.Name;
+            map._names[unit] = name;
+            map._procedureNames.Add(name);
+        }
 
         foreach (var root in roots)
             map.AddTree(Flatten(root).ToList());
 
         return map;
     }
+
+    /// <summary>Promenljiva rezultata funkcije bez <c>RESULT</c>, koja nosi ime funkcije; inače <c>null</c>.</summary>
+    private static VariableSymbol? ResultNamedAfter(UnitSymbol unit) =>
+        unit.Result is { } result && result.Name == unit.Name ? result : null;
+
+    private bool UsedByAnyVariable(string name) => _unitScope.Values.Any(scope => scope.Contains(name));
 
     /// <summary>Jedinica i sve njene interne procedure (rekurzivno).</summary>
     private static IEnumerable<UnitSymbol> Flatten(UnitSymbol unit)
@@ -143,6 +174,15 @@ public sealed class CppNameMap
         foreach (var v in variables)
         {
             _scopeOf[v] = scope;
+
+            // Rezultat funkcije bez RESULT se zove kao funkcija, i u C++-u
+            if (ResultNamedAfter(v.Owner) == v)
+            {
+                _names[v] = _names[v.Owner];
+                scope.Add(_names[v]);
+                continue;
+            }
+
             var name = v.Name;
 
             // Rezultat funkcije se zove isto kao funkcija pa ime procedure ne važi za njega.

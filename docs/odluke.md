@@ -656,6 +656,7 @@ Nastavlja „Kontrola toka” #5. Petlja čija je promenljiva `REAL` ili `DOUBLE
    *Zamenjeno (2026-12-10):* prethodni ugovor bez `CppNameMap` argumenta, koji je terao implementaciju predlagača da pravi kontekst iz odvojene mape.
 
 3. **Šta se preimenuje:** samo lokalne promenljive i argumenti (`VariableKind.Local`, `Dummy`). Ne preimenuju se procedure, rezultati funkcija ni `PARAMETER` konstante. Za interne procedure host promenljive se ne šalju modelu, jer ih vidi kao reference.
+   *Zamenjeno (2026-12-10, Imena procedura u `CppNameMap` #2):* preimenuje se i sama procedura čija je jedinica poslata modelu.
 
 4. **Pravila validacije** (`NameValidator`, deterministički, bez modela). Predlog se odbacuje ako:
    - simbol nije u toj jedinici ili nije dozvoljene vrste (tačka 3),
@@ -711,6 +712,7 @@ Rešava „Otvoreno” iz CLI #9.
 ## 2026-12-09: AI opcije u CLI-u (`AiOptions`)
 
 1. **`convert` dobija `--ai-names`, `--ai-model` i `--ai-endpoint`.** Podrazumevani model je `qwen2.5-coder:3b`, a adresa `http://localhost:11434` (#69). Adresa mora da bude apsolutna `http` ili `https` adresa. `verify` ove opcije nema (AI predlozi imena #7).
+   *Zamenjeno (2026-12-10, Imena procedura u `CppNameMap` #5):* podrazumevani model je `qwen2.5-coder:7b`.
 2. **`--ai-model` i `--ai-endpoint` bez `--ai-names` su greška upotrebe** (kod 1), iz istog razloga kao `--timeout` uz `--no-verify`.
 3. **`--ai-names` povezuje Ollama implementaciju sa `Transpiler.RunAsync` kroz `INameSuggester`.** `Cli` gradi `OllamaNameSuggester` iz izabranog modela i endpointa, a `Transpiler` gradi determinističku `CppNameMap`, poziva model po jedinici, i kroz `NameValidator` primenjuje prihvatljive predloge pre `CodeGenerator`-a. Svaka stvarno prihvaćena promena ide u `TranspileResult.NameChanges` i na stderr kao `AI name: staro -> novo (unit jedinica)`. Nedostupan model, timeout i loš odgovor ostaju fallback na deterministička imena, bez reda o promenama.
    *Zašto:* `Core` ne zavisi od Ollama paketa, a jedna tabela imena sprečava sudare u generisanom C++-u.
@@ -781,6 +783,7 @@ Nastavak #66. `Transpiler` je već gradio `CppNameMap`, ali je CodeGen pisao For
 *Zašto:* jedinstveno ime u jedinici je ono što je blok obezbeđivao (da se dve privremene promenljive istog imena ne sudare), a kod nema dodatni nivo uvlačenja. Ime sa promenljivom petlje kaže čemu pripada (`i_stop`), za razliku od `_stop`. Jedna tabela imena za sve što CodeGen piše sprečava sudar privremenog imena sa promenljivom iz Fortrana (`integer :: i_stop`) ili sa AI predlogom.
 *Odbačeno:* blok oko petlje (prethodni oblik); fiksna imena `_stop`, `_step`, `_n` (sudar bez bloka); brojač po petlji (`_stop1`, `_stop2`), jer ne kaže kojoj promenljivoj pripada; vlasnik poređen sa `Equals` (dve petlje istog sadržaja bi dobile isto ime).
 *Otvoreno:* imena procedura koja su C++ ključne reči ili `main` (`subroutine delete`) i dalje daju C++ koji se ne kompajlira; za to `CppNameMap` treba da mapira i procedure.
+*Rešeno (2026-12-10, Imena procedura u `CppNameMap` #1).*
 
 ## 2026-12-09: Build generisanog projekta bez CMake-a (#52)
 
@@ -790,3 +793,24 @@ Nastavak #66. `Transpiler` je već gradio `CppNameMap`, ali je CodeGen pisao For
 
 2. **CLI E2E testovi idu nad celim `samples/free-form/`.** Spisak uzoraka se čita iz foldera (svaki `.f90` i svaki folder sa `main.f90`), a ne piše ručno, pa nov uzorak ulazi u `convert` i `verify` testove sam. Za uzorke sa `inputs/` provera mora da prijavi `Match` za svaki ulaz.
    *Odbačeno:* ručni spisak podržanih uzoraka (bio je potreban dok CodeGen nije pokrivao ceo korpus, #39).
+
+## 2026-12-10: Imena procedura u `CppNameMap` (#77)
+
+1. **`CppNameMap` daje C++ ime i procedurama** (`UnitSymbol` potprograma i funkcija; program je `main` i nije u mapi). CodeGen piše ime procedure iz mape u prototipu, definiciji i svakom pozivu (`CALL` i poziv funkcije), pa poziv uvek prati definiciju: oba čitaju isti simbol iz `SemanticModel`-a. Ime procedure koje je C++ ključna reč, `main` ili runtime ime dobija `_` kao promenljiva (`subroutine delete` → `delete_`), uz proveru da novo ime ne koristi nijedna procedura ni promenljiva u fajlu. Rezultat funkcije bez `RESULT` ima isto C++ ime kao funkcija i menja se zajedno sa njom. `SemanticModel` i AST se ne menjaju.
+   *Zašto:* `subroutine delete` je davao C++ koji se ne kompajlira (otvoreno pitanje iz #75), a AI preimenovanje procedura (tačka 2) traži isto mesto za ime.
+   *Odbačeno:* preimenovanje po tekstu imena u CodeGen-u (poziv i definicija bi mogli da se raziđu); posebna mapa za procedure (dva izvora zauzetih imena).
+
+2. **AI predlaže i ime procedure.** Uz promenljive jedinice (`v1`, `v2`...) model dobija i samu proceduru kao `p1` (npr. `p1: faktorijel (FUNCTION)`), ako jedinica nije program. Procedura se preimenuje samo dok se obrađuje njena jedinica; interne procedure i druge procedure su u spisku zauzetih imena. Pravila validacije su ista kao za promenljive („AI predlozi imena” #4), a ime procedure je zauzeto ako ga u fajlu koristi bilo koja procedura ili promenljiva, jer je funkcija u C++-u vidljiva u celom fajlu i lokalna promenljiva istog imena bi je zaklonila. Prihvaćeno ime procedure je posle toga zauzeto za sve promenljive. Staro ime procedure ostaje zauzeto, kao kod promenljivih.
+   *Zašto:* imena procedura se ne vide u izlazu programa, pa preimenovanje ne utiče na verifikaciju, a čitljivost zavisi od njih isto kao od imena promenljivih.
+   *Odbačeno:* preimenovanje procedure iz jedinice koja je poziva (više jedinica bi predlagalo različita imena za isti simbol).
+
+3. **Ispis AI promena** (`AiNameChange`) ima red i za proceduru; rezultat funkcije koji je promenio ime zajedno sa funkcijom ne dobija poseban red.
+
+4. **Prompt traži imena za C++ kod, na engleskom.** `Prompts/system.txt` kaže da je Fortran izvor tu samo da pokaže šta ime radi, da su sva imena na engleskom (srpska se prevode: `brojac` → `counter`), da ime ne nosi vrstu ili tip (`_subroutine`, `_argument`, `_int`) i da jasno englesko ime ostaje isto. Uz pravila idu kratki primeri dobrog i lošeg imena. Validator se ne menja: ova pravila se ne proveravaju deterministički, jer „englesko” i „jasno” ne mogu da se provere bez rečnika.
+   *Zašto:* bez toga je `qwen2.5-coder:3b` mešao srpski i engleski i prepisivao opis iz spiska u ime (`odbrojavanje_subroutine`, `n_argument`).
+   *Odbačeno:* uklanjanje opisa (`SUBROUTINE`, `argument`) iz spiska (model gubi ulogu imena); odbijanje sufiksa u validatoru (spisak sufiksa nikad nije potpun, a `total_count` je ispravno ime).
+
+5. **Podrazumevani model je `qwen2.5-coder:7b`** (`--ai-model`, `AiOptions`). Na četiri uzorka sa procedurama (09, 10, 15, 16) 7b je davao imena po značenju (`call_count`, `length`/`width`, `factorial`, `square`), dok je 3b kopirao primer iz prompta (`item_count` za svaki brojač) i dodavao prefikse (`calculate_factorial`). I 7b i dalje menja kratka jasna imena (`i` → `index`, `n` → `number`).
+   *Zašto:* bolja imena su ceo smisao `--ai-names`, a model se poziva jednom po jedinici, pa je sporiji odgovor prihvatljiv.
+   *Odbačeno:* ostati na 3b uz još pravila u promptu (mali model ne prati pojedinačna pravila); veći model (sporo na CPU-u, a 7b već daje dobra imena procedura).
+   - Model je oko 4,7 GB (3b oko 1,9 GB) i sporiji je na CPU-u. Ko želi manji, zadaje `--ai-model qwen2.5-coder:3b`.

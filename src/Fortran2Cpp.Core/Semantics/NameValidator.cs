@@ -33,12 +33,12 @@ public static partial class NameValidator
     {
         var rejected = new List<RejectedName>();
         var accepted = 0;
-        var inUnit = unit.Variables.ToHashSet();                       // <-- ako je Variables rečnik: .Values
+        var inUnit = unit.Variables.ToHashSet();
         var takenBySuggestion = new Dictionary<string, Symbol>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var (symbol, name) in suggestions)
         {
-            var reason = Check(symbol, name, inUnit, map, takenBySuggestion);
+            var reason = Check(unit, symbol, name, inUnit, map, takenBySuggestion);
 
             if (reason is null)
             {
@@ -60,15 +60,24 @@ public static partial class NameValidator
 
     /// <summary>Razlog odbijanja ili <c>null</c> ako je predlog ispravan.</summary>
     private static string? Check(
-        Symbol symbol, string name, HashSet<VariableSymbol> inUnit,
+        UnitSymbol unit, Symbol symbol, string name, HashSet<VariableSymbol> inUnit,
         CppNameMap map, Dictionary<string, Symbol> takenBySuggestion)
     {
-        if (symbol is not VariableSymbol v || !map.TryGet(symbol, out var current))
-            return "simbol nije promenljiva iz ove jedinice";
-        if (!inUnit.Contains(v))
-            return "simbol nije u ovoj jedinici";
-        if (v.Kind is not (VariableKind.Local or VariableKind.Dummy))
-            return "preimenuju se samo lokalne promenljive i argumenti";
+        if (!map.TryGet(symbol, out var current))
+            return "simbol nije promenljiva ni procedura iz ove jedinice";
+
+        switch (symbol)
+        {
+            // Procedura se preimenuje samo dok se obrađuje njena jedinica (odluke.md, „Imena procedura u CppNameMap” #2)
+            case UnitSymbol procedure when !ReferenceEquals(procedure, unit):
+                return "procedura se preimenuje samo u svojoj jedinici";
+            case UnitSymbol:
+                break;
+            case VariableSymbol v when !inUnit.Contains(v):
+                return "simbol nije u ovoj jedinici";
+            case VariableSymbol { Kind: not (VariableKind.Local or VariableKind.Dummy) }:
+                return "preimenuju se samo lokalne promenljive, argumenti i procedura";
+        }
 
         if (string.IsNullOrEmpty(name) || !ValidForm().IsMatch(name))
             return $"'{name}' nije ispravan oblik imena (^[a-z_][a-z0-9_]*$)";
@@ -81,7 +90,9 @@ public static partial class NameValidator
         if (takenBySuggestion.TryGetValue(name, out var other))
             return $"'{name}' je već predloženo za '{other.Name}'";
         if (map.IsTaken(symbol, name))
-            return $"'{name}' je već zauzeto u ovoj jedinici, njenom hostu ili kao ime procedure";
+            return symbol is UnitSymbol
+                ? $"'{name}' je već zauzeto kao ime procedure ili promenljive u fajlu"
+                : $"'{name}' je već zauzeto u ovoj jedinici, njenom hostu ili kao ime procedure";
 
         return null;
     }

@@ -3,7 +3,7 @@ namespace Fortran2Cpp.Ai;
 /// <summary>Podešavanja AI sloja. Cli ih popunjava iz zastavica (--ai-model, --ai-endpoint).</summary>
 public sealed record AiOptions
 {
-    public string Model { get; init; } = "qwen2.5-coder:3b";
+    public string Model { get; init; } = "qwen2.5-coder:7b";
     public Uri Endpoint { get; init; } = new("http://localhost:11434");
 
     /// <summary>Po jedinici. Na CPU-u je model spor, pa je ograničenje namerno široko.</summary>
