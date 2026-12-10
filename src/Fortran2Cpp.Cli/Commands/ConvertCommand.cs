@@ -71,6 +71,7 @@ public static class ConvertCommand
                         {
                             Model = aiSettings.Model,
                             Endpoint = aiSettings.Endpoint,
+                            Timeout = aiSettings.Timeout,
                         };
                         var client = OllamaSetupImpl.CreateClient(aiOptions);
                         var unavailable = await OllamaSetupImpl.CheckAsync(client, aiOptions, CancellationToken.None);

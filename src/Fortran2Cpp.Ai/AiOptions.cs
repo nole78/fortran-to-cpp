@@ -1,6 +1,6 @@
 namespace Fortran2Cpp.Ai;
 
-/// <summary>Podešavanja AI sloja. Cli ih popunjava iz zastavica (--ai-model, --ai-endpoint).</summary>
+/// <summary>Podešavanja AI sloja. Cli ih popunjava iz zastavica (--ai-model, --ai-endpoint, --ai-timeout).</summary>
 public sealed record AiOptions
 {
     public string Model { get; init; } = "qwen2.5-coder:7b";

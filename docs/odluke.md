@@ -827,3 +827,11 @@ Nastavak #66. `Transpiler` je već gradio `CppNameMap`, ali je CodeGen pisao For
    *Zašto:* bolja imena su ceo smisao `--ai-names`, a model se poziva jednom po jedinici, pa je sporiji odgovor prihvatljiv.
    *Odbačeno:* ostati na 3b uz još pravila u promptu (mali model ne prati pojedinačna pravila); veći model (sporo na CPU-u, a 7b već daje dobra imena procedura).
    - Model je oko 4,7 GB (3b oko 1,9 GB) i sporiji je na CPU-u. Ko želi manji, zadaje `--ai-model qwen2.5-coder:3b`.
+
+## 2026-12-11: Rok čekanja modela u CLI-u (`--ai-timeout`)
+
+Dopunjuje „AI opcije u CLI-u” i „AI predlozi imena” (`AiOptions.Timeout`).
+
+1. **`convert` dobija `--ai-timeout <sekunde>`**, rok čekanja odgovora modela za jednu jedinicu. Podrazumevano je 60 s, kao `AiOptions.Timeout`, a najmanje 1 s. Vrednost koja nije ceo broj ili je manja od 1 je greška upotrebe (kod 1). Kao `--ai-model` i `--ai-endpoint`, bez `--ai-names` je greška upotrebe (#2 u „AI opcije u CLI-u”). Jedinica bez odgovora u roku i dalje ostaje na determinističkim imenima i ne ulazi u keš.
+   *Zašto:* na sporoj mašini 7b model za neke jedinice ne odgovori za 60 s, pa one nikad ne dobiju imena, a svako pokretanje ponovo čeka po 60 s za svaku takvu jedinicu.
+   *Odbačeno:* milisekunde kao kod `--timeout` (odgovor modela traje desetine sekundi, pa bi vrednosti bile nečitljive, npr. `180000`); neograničeno čekanje (CLI bi mogao da visi bez kraja); deljenje roka sa `--timeout` (to je rok pokretanja programa pri proveri, nema veze sa modelom).

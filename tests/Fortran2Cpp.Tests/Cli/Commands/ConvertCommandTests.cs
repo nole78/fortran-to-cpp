@@ -550,6 +550,7 @@ public sealed class ConvertCommandTests : IDisposable
     [InlineData("--ai-names")]
     [InlineData("--ai-names", "--ai-model", "llama3.2:3b")]
     [InlineData("--ai-names", "--ai-endpoint", "http://127.0.0.1:11434")]
+    [InlineData("--ai-names", "--ai-timeout", "180")]
     public async Task Convert_AiOptions_ShouldNotChangeCppOrExitCode(params string[] aiOptions)
     {
         // Arrange
@@ -566,6 +567,7 @@ public sealed class ConvertCommandTests : IDisposable
     [Theory]
     [InlineData("--ai-model", "llama3.2:3b")]
     [InlineData("--ai-endpoint", "http://localhost:11434")]
+    [InlineData("--ai-timeout", "180")]
     public async Task Convert_AiModelOrEndpointWithoutAiNames_ShouldReturnIncorrectUse(string option, string value)
     {
         // Act
@@ -584,6 +586,46 @@ public sealed class ConvertCommandTests : IDisposable
     {
         // Act
         var result = await Run("convert", Sample("01_hello.f90"), "--no-verify", "--ai-names", "--ai-endpoint", endpoint);
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.IncorrectUse);
+        // Greška parsiranja: System.CommandLine ispisuje help na stdout, ali prevoda nema
+        result.Stdout.ShouldNotContain("#include");
+    }
+
+    // Rok čekanja modela po jedinici: podrazumevano 60 s, a --ai-timeout se zadaje u sekundama
+
+    [Theory]
+    [InlineData(new string[0], 60)]
+    [InlineData(new[] { "--ai-timeout", "180" }, 180)]
+    [InlineData(new[] { "--ai-timeout", "1" }, 1)]
+    public async Task Convert_AiTimeout_ShouldPassSecondsToSuggester(string[] timeoutOption, int expectedSeconds)
+    {
+        // Arrange
+        TimeSpan? received = null;
+
+        // Act
+        var result = await RunWithAiNameSuggester(
+            settings =>
+            {
+                received = settings.Timeout;
+                return new EmptyNameSuggester();
+            },
+            ["convert", Sample("01_hello.f90"), "--no-verify", "--ai-names", .. timeoutOption]);
+
+        // Assert
+        result.ExitCode.ShouldBe(ExpectedExitCode.Success, result.AllOutput);
+        received.ShouldBe(TimeSpan.FromSeconds(expectedSeconds));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-5")]
+    [InlineData("abc")]
+    public async Task Convert_AiTimeoutNotPositiveNumber_ShouldReturnIncorrectUse(string timeout)
+    {
+        // Act
+        var result = await Run("convert", Sample("01_hello.f90"), "--no-verify", "--ai-names", "--ai-timeout", timeout);
 
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.IncorrectUse);

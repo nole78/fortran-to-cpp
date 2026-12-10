@@ -224,6 +224,8 @@ dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/14_zbir --
 # Ollama mora da bude pokrenuta i izabrani model preuzet
 # Prihvaćene promene imena prikazuju se na stderr kao "AI name: staro -> novo"
  dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/14_zbir --no-verify --ai-names
+# --ai-timeout: koliko sekundi se čeka model po jedinici (podrazumevano 60); duže za spore mašine
+dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/14_zbir --no-verify --ai-names --ai-timeout 180
 
 # verifikacija prevoda: Fortran i C++ na istim ulazima (inputs/ uzorka ili --inputs) + izveštaj
 dotnet run --project src/Fortran2Cpp.Cli -- verify samples/free-form/14_zbir out/14_zbir/14_zbir.cpp
