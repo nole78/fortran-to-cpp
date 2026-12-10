@@ -10,6 +10,5 @@ public sealed record AiOptions
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(60);
 
     /// <summary>Folder keša odgovora; <c>null</c> isključuje keš.</summary>
-    public string? CacheDirectory { get; init; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "fortran2cpp", "ai-cache");
+    public string? CacheDirectory { get; init; } = AiCache.DefaultDirectory;
 }

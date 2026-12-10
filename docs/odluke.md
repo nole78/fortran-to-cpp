@@ -794,6 +794,19 @@ Nastavak #66. `Transpiler` je već gradio `CppNameMap`, ali je CodeGen pisao For
 2. **CLI E2E testovi idu nad celim `samples/free-form/`.** Spisak uzoraka se čita iz foldera (svaki `.f90` i svaki folder sa `main.f90`), a ne piše ručno, pa nov uzorak ulazi u `convert` i `verify` testove sam. Za uzorke sa `inputs/` provera mora da prijavi `Match` za svaki ulaz.
    *Odbačeno:* ručni spisak podržanih uzoraka (bio je potreban dok CodeGen nije pokrivao ceo korpus, #39).
 
+## 2026-12-10: Komanda `cache` (`Fortran2Cpp.Cli`)
+
+1. **`fortran2cpp cache info` i `fortran2cpp cache clear`.** `info` ispisuje folder keša AI odgovora, broj unosa i ukupnu veličinu; `clear` briše unose i ispisuje koliko je obrisano. Komanda bez podkomande je greška upotrebe (kod 1).
+   *Zašto:* keš se ne briše sam („AI predlozi imena” #9), a nov unos nastaje pri svakoj izmeni izvora, prompta ili modela, pa se gomilaju unosi koje niko neće pročitati. Putanja zavisi od sistema, pa ručno brisanje traži README.
+   *Odbačeno:* opcija `--clear-cache` uz `convert` (brisanje nije deo prevoda); automatsko brisanje starih unosa (treba politika starosti, a keš je mali).
+
+2. **Folder je isti kao za `convert --ai-names`:** `AiCache.DefaultDirectory` u `Fortran2Cpp.Ai`, koji koristi i `AiOptions.CacheDirectory`. `CliApp.StartCli` prima opcioni folder, samo za testove, da test nikad ne dira pravi keš.
+
+3. **Briše se samo `*.json` direktno u folderu keša**, ne podfolderi ni drugi fajlovi, da pogrešno podešena putanja ne obriše nešto tuđe. Prazan ili nepostojeći folder je uspeh (kod 0) uz poruku, a `info` ne pravi folder.
+
+4. **Fajl koji ne može da se obriše** se ispisuje na stderr, ostali se brišu, a izlazni kod je 1, kao za folder koji ne može da se upiše (CLI #1). Nov izlazni kod se ne uvodi.
+
+5. **Komanda radi bez modela i bez Ollama:** koristi samo `AiCache` (rad sa fajlovima), pa se `OllamaSharp` i klijent modela ne učitavaju.
 ## 2026-12-10: Imena procedura u `CppNameMap` (#77)
 
 1. **`CppNameMap` daje C++ ime i procedurama** (`UnitSymbol` potprograma i funkcija; program je `main` i nije u mapi). CodeGen piše ime procedure iz mape u prototipu, definiciji i svakom pozivu (`CALL` i poziv funkcije), pa poziv uvek prati definiciju: oba čitaju isti simbol iz `SemanticModel`-a. Ime procedure koje je C++ ključna reč, `main` ili runtime ime dobija `_` kao promenljiva (`subroutine delete` → `delete_`), uz proveru da novo ime ne koristi nijedna procedura ni promenljiva u fajlu. Rezultat funkcije bez `RESULT` ima isto C++ ime kao funkcija i menja se zajedno sa njom. `SemanticModel` i AST se ne menjaju.

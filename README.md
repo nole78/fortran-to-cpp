@@ -253,7 +253,12 @@ Uz `--ai-names` alat čuva odgovore modela na disku, da isti ulaz ne bi ponovo �
 - macOS: `~/Library/Application Support/fortran2cpp/ai-cache/`
 - Windows: `%LOCALAPPDATA%\fortran2cpp\ai-cache\`
 
-Folder može slobodno da se obriše; sledeći `convert --ai-names` ponovo pita model.
+Stanje keša i brisanje unosa (`*.json` u tom folderu); sledeći `convert --ai-names` ponovo pita model:
+
+```bash
+dotnet run --project src/Fortran2Cpp.Cli -- cache info
+dotnet run --project src/Fortran2Cpp.Cli -- cache clear
+```
 
 ### Instalacija kao alat (`fortran2cpp`)
 
