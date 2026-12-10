@@ -835,3 +835,7 @@ Dopunjuje „AI opcije u CLI-u” i „AI predlozi imena” (`AiOptions.Timeout`
 1. **`convert` dobija `--ai-timeout <sekunde>`**, rok čekanja odgovora modela za jednu jedinicu. Podrazumevano je 60 s, kao `AiOptions.Timeout`, a najmanje 1 s. Vrednost koja nije ceo broj ili je manja od 1 je greška upotrebe (kod 1). Kao `--ai-model` i `--ai-endpoint`, bez `--ai-names` je greška upotrebe (#2 u „AI opcije u CLI-u”). Jedinica bez odgovora u roku i dalje ostaje na determinističkim imenima i ne ulazi u keš.
    *Zašto:* na sporoj mašini 7b model za neke jedinice ne odgovori za 60 s, pa one nikad ne dobiju imena, a svako pokretanje ponovo čeka po 60 s za svaku takvu jedinicu.
    *Odbačeno:* milisekunde kao kod `--timeout` (odgovor modela traje desetine sekundi, pa bi vrednosti bile nečitljive, npr. `180000`); neograničeno čekanje (CLI bi mogao da visi bez kraja); deljenje roka sa `--timeout` (to je rok pokretanja programa pri proveri, nema veze sa modelom).
+
+2. **Upozorenje o timeout-u navodi jedinicu i predlaže veći `--ai-timeout`:** `AI: model '…' nije odgovorio za 60s za jedinicu 'position', ostaju osnovna imena. Probaj veći --ai-timeout.` I dalje ide na stderr i nije dijagnostika („AI predlozi imena” #6).
+   *Zašto:* bez imena jedinice se iz više upozorenja ne vidi koje procedure su ostale bez imena, a korisnik ne zna da rok može da se produži.
+   *Odbačeno:* savet samo jednom, posle svih jedinica (`Transpiler` ne zna zašto je predlagač vratio prazan odgovor, a uvođenje toga menja `INameSuggester`, deo `Core`-a).

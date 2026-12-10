@@ -72,7 +72,9 @@ public sealed class OllamaNameSuggester : INameSuggester
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            _warn($"AI: model '{_options.Model}' nije odgovorio za {_options.Timeout.TotalSeconds:0}s, ostaju osnovna imena.");
+            // Ime jedinice, da se vidi koja je ostala bez imena, i savet, jer se jedinica bez odgovora ne kešira
+            _warn($"AI: model '{_options.Model}' nije odgovorio za {_options.Timeout.TotalSeconds:0}s za jedinicu '{unit.Name}', " +
+                  "ostaju osnovna imena. Probaj veći --ai-timeout.");
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
