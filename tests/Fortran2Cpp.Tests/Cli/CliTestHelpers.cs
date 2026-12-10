@@ -91,6 +91,15 @@ internal static class CliTestHelpers
         return new CliRunResult(exitCode, stdout.ToString(), stderr.ToString());
     }
 
+    /// <summary>Pokreće alat sa zadatim folderom keša, da test komande <c>cache</c> nikad ne dira pravi keš.</summary>
+    public static async Task<CliRunResult> RunWithCacheDirectory(string cacheDirectory, params string[] args)
+    {
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+        var exitCode = await CliApp.StartCli(args, stdout, stderr, aiCacheDirectory: cacheDirectory);
+        return new CliRunResult(exitCode, stdout.ToString(), stderr.ToString());
+    }
+
     /// <summary>Isto što <see cref="Run"/>, ali sa zadatim stanjem terminala (za <c>--style auto</c>).</summary>
     public static async Task<CliRunResult> RunOn(TerminalInfo terminal, params string[] args)
     {
