@@ -323,11 +323,13 @@ Skill je u [plugins/fortran2cpp/skills/fortran2cpp/SKILL.md](plugins/fortran2cpp
 
 #### Verzija
 
-Verzija alata je `<Version>` u `src/Fortran2Cpp.Cli/Fortran2Cpp.Cli.csproj` (sada `0.3.0`). `update` uzima novi paket samo ako je njegova verzija veća od instalirane, pa se pre `dotnet pack` verzija diže:
+Verzija alata je `<Version>` u `src/Fortran2Cpp.Cli/Fortran2Cpp.Cli.csproj` (sada `1.0.0`). `update` uzima novi paket samo ako je njegova verzija veća od instalirane, pa se pre `dotnet pack` verzija diže:
 
-- `PATCH` (`0.1.0` → `0.1.1`): ispravka greške, komande se ponašaju isto;
-- `MINOR` (`0.1.1` → `0.2.0`): nova mogućnost, npr. nova opcija ili novi podržan konstrukt;
-- `MAJOR` (`0.x` → `1.0.0`): izmena koja kvari postojeću upotrebu (argumenti, izlazni kodovi). Dok je alat u razvoju, ostaje `0.x`.
+- `PATCH` (`1.0.0` → `1.0.1`): ispravka greške, komande se ponašaju isto;
+- `MINOR` (`1.0.1` → `1.1.0`): nova mogućnost, npr. nova opcija ili novi podržan konstrukt;
+- `MAJOR` (`1.x` → `2.0.0`): izmena koja kvari postojeću upotrebu (argumenti, izlazni kodovi).
+
+`1.0.0` je prvo stabilno izdanje: komande, opcije i izlazni kodovi iz ovog README-a se od tada menjaju samo uz `MAJOR`.
 
 Za lokalnu probu verzija može da se zada samo za jedno pakovanje, bez izmene csproj-a:
 
