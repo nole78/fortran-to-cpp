@@ -262,7 +262,13 @@ dotnet run --project src/Fortran2Cpp.Cli -- cache clear
 
 ### Instalacija kao alat (`fortran2cpp`)
 
-CLI se pakuje kao .NET alat, pa posle instalacije radi kao komanda `fortran2cpp` iz bilo kog foldera. Paket se pravi lokalno i ne objavljuje se nigde. Komande se pokreću iz korena repoa.
+CLI se pakuje kao .NET alat (NuGet paket), pa posle instalacije radi kao komanda `fortran2cpp` iz bilo kog foldera. Paket za svaku verziju je na [GitHub Releases](https://github.com/nole78/fortran-to-cpp/releases) i u GitHub Packages (vidi „Izdanje” ispod). Za instalaciju iz izdanja preuzmi `.nupkg` u neki folder, pa:
+
+```bash
+dotnet tool install --global Fortran2Cpp.Cli --add-source <folder sa .nupkg>
+```
+
+Paket može da se napravi i lokalno, iz koda. Komande se pokreću iz korena repoa.
 
 Pakovanje u `nupkg/`:
 
@@ -338,6 +344,10 @@ dotnet pack src/Fortran2Cpp.Cli -o nupkg -p:Version=0.1.1
 ```
 
 Ako verzija nije podignuta, `update` ne menja instalirani alat. Tada uradi `uninstall` pa `install`.
+
+#### Izdanje
+
+Izdanje pravi [.github/workflows/release.yml](.github/workflows/release.yml) kad se push-uje tag `v*` (npr. `v1.0.0`): proveri format verzije, instalira `gfortran` i `g++`, pokrene sve testove, napravi paket sa verzijom iz taga i objavi ga kao GitHub Release i u GitHub Packages. Tag sa sufiksom (npr. `v1.1.0-rc.1`) daje prerelease. Ako neki test padne, izdanja nema.
 
 ## Struktura repoa
 
