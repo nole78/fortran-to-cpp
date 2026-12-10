@@ -144,7 +144,7 @@ public sealed class CompilerRunnerTests : IDisposable
     public async Task RunFortranCompiler_DemoProgram_ShouldReturnTrue()
     {
         // Arrange
-        var source = Path.Combine(RepoRoot, "demo", "runtime", "main.f90");
+        var source = Path.Combine(RepoRoot, "tests", "Fortran2Cpp.Tests", "Verification", "Fixtures", "demo-runtime", "main.f90");
 
         // Act
         var success = await CreateRunner().RunFortranCompiler(source, ExecutablePath("fortran"));
@@ -301,7 +301,7 @@ public sealed class CompilerRunnerTests : IDisposable
     public async Task RunCppCompiler_DemoProgramUsingRuntime_ShouldReturnTrue()
     {
         // Arrange
-        var source = Path.Combine(RepoRoot, "demo", "runtime", "main.cpp");
+        var source = Path.Combine(RepoRoot, "tests", "Fortran2Cpp.Tests", "Verification", "Fixtures", "demo-runtime", "main.cpp");
 
         // Act
         var success = await CreateRunner().RunCppCompiler(source, ExecutablePath("cpp"));

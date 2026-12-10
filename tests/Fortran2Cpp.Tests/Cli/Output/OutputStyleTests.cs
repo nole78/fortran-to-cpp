@@ -191,13 +191,13 @@ public sealed class OutputStyleTests
         var broken = Path.Combine(RepoRoot, "tests", "Fortran2Cpp.Tests", "Verification", "Fixtures", "broken_main.cpp");
 
         // Act
-        var result = await Run("verify", Path.Combine(RepoRoot, "demo", "runtime"), broken, "--style", "pretty");
+        var result = await Run("verify", Path.Combine(RepoRoot, "tests", "Fortran2Cpp.Tests", "Verification", "Fixtures", "demo-runtime"), broken, "--style", "pretty");
 
         // Assert
         try
         {
             result.ExitCode.ShouldBe(ExpectedExitCode.VerificationFailed, result.AllOutput);
-            result.Stdout.ShouldContain("Verification: runtime");
+            result.Stdout.ShouldContain("Verification: demo-runtime");
             result.Stdout.ShouldContain("Mismatch");
             result.Stdout.ShouldContain("expected");
             result.Stdout.ShouldContain("(exit code 3: output differs from gfortran)");
@@ -217,7 +217,7 @@ public sealed class OutputStyleTests
         var broken = Path.Combine(RepoRoot, "tests", "Fortran2Cpp.Tests", "Verification", "Fixtures", "broken_main.cpp");
 
         // Act
-        var result = await Run("verify", Path.Combine(RepoRoot, "demo", "runtime"), broken, "--style", "plain");
+        var result = await Run("verify", Path.Combine(RepoRoot, "tests", "Fortran2Cpp.Tests", "Verification", "Fixtures", "demo-runtime"), broken, "--style", "plain");
 
         // Assert
         try

@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 mkdir -p build
 
 gfortran main.f90 -o build/fortran || exit 1
-g++ -std=c++20 -Wall -Wextra -I ../../runtime main.cpp -o build/cpp || exit 1
+g++ -std=c++20 -Wall -Wextra -I ../../../../../runtime main.cpp -o build/cpp || exit 1
 
 inputs=("$@")
 [ ${#inputs[@]} -eq 0 ] && inputs=(inputs/*.txt)

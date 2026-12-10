@@ -1,4 +1,4 @@
-// NAMERNO POKVARENA kopija demo/runtime/main.cpp, za VerifierTests.
+// NAMERNO POKVARENA kopija Fixtures/demo-runtime/main.cpp, za VerifierTests.
 // Greška: petlja u scale() preskače poslednji element (k <= 3 umesto k <= 4).
 // Ručni prevod main.f90, onako kako bi ga generisao CodeGen.
 // Svaki blok ima Fortran original u komentaru.

@@ -104,7 +104,7 @@ Preko `TestParser` ([tests/Fortran2Cpp.Tests/Parsing/TestParser.cs](tests/Fortra
 Kompajliraju i pokreću Fortran i C++ (`gfortran`, `g++`, CMake), pa su sporiji i traže alate.
 
 - Označeni sa `[Trait("Category", "E2E")]`.
-- Uzorci su u `samples/free-form/`, a ručno pisan par Fortran/C++ je u `demo/runtime/`.
+- Uzorci su u `samples/free-form/`, a ručno pisan par Fortran/C++ je u `tests/Fortran2Cpp.Tests/Verification/Fixtures/demo-runtime/`.
 - Za proveru da poređenje hvata grešku koristi namerno pokvaren `.cpp` kao fixture u `tests/`, ne menjaj uzorke.
 
 ### Dijagnostike
