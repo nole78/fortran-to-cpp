@@ -97,6 +97,80 @@ public class NamePromptFormatTests
     }
 
     [Fact]
+    public void Build_Procedure_ListsProcedureItselfAsP1()
+    {
+        // Arrange
+        var (model, format) = Setup();
+        var helper = model.Units[0].Internal.Single();
+
+        // Act
+        var text = UserText(format.Build(model, helper, Names(model)));
+
+        // Assert
+        text.ShouldContain("p1: helper (SUBROUTINE)");
+    }
+
+    [Fact]
+    public void Build_MainProgram_DoesNotListProgramAsRenamable()
+    {
+        // Arrange
+        var (model, format) = Setup();
+
+        // Act
+        var text = UserText(format.Build(model, model.Units[0], Names(model)));
+
+        // Assert
+        text.ShouldNotContain("p1:");
+    }
+
+    /// <summary>Spisak zauzetih imena ima C++ ime druge procedure, ne Fortran ime.</summary>
+    [Fact]
+    public void Build_RenamedProcedure_TakenNamesUseCppName()
+    {
+        // Arrange
+        var (model, format) = Setup();
+        var names = Names(model);
+        names.Replace(model.Units[0].Internal.Single(), "print_total");
+
+        // Act
+        var text = UserText(format.Build(model, model.Units[0], names));
+
+        // Assert
+        text.ShouldContain("print_total");
+    }
+
+    [Fact]
+    public void Parse_ProcedureId_MapsToUnitSymbol()
+    {
+        // Arrange
+        var (model, format) = Setup();
+        var helper = model.Units[0].Internal.Single();
+        const string json = """{"renames":[{"id":"p1","name":"print_total"}]}""";
+
+        // Act
+        var result = format.Parse(json, model, helper, Names(model));
+
+        // Assert
+        result.ShouldHaveSingleItem().Key.ShouldBe(helper);
+        result[helper].ShouldBe("print_total");
+    }
+
+    [Fact]
+    public void BuildRetry_RejectedProcedure_MentionsP1()
+    {
+        // Arrange
+        var (model, format) = Setup();
+        var helper = model.Units[0].Internal.Single();
+        var rejected = new[] { new RejectedName(helper, "delete", "je C++ ključna reč") };
+
+        // Act
+        var text = format.BuildRetry(model, helper, Names(model), rejected).Text;
+
+        // Assert
+        text.ShouldContain("p1: 'delete' - je C++ ključna reč");
+    }
+
+    [Fact]
     public void Parse_ValidJson_MapsIdsToSymbols()
     {
         // Arrange
