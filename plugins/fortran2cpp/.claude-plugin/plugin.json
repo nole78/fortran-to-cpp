@@ -1,0 +1,10 @@
+{
+  "name": "fortran2cpp",
+  "description": "Translate Fortran 90 to C++ with the fortran2cpp CLI and verify the result against gfortran.",
+  "version": "0.3.0",
+  "author": {
+    "name": "nole78"
+  },
+  "repository": "https://github.com/nole78/fortran-to-cpp",
+  "license": "MIT"
+}
