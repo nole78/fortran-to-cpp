@@ -30,3 +30,7 @@ Thumbs.db
 
 # lokalni paket CLI alata (dotnet pack -o nupkg)
 nupkg/
+
+# izlaz demo prevoda (demo/README.md)
+demo/generated/
+demo/generated-ai/

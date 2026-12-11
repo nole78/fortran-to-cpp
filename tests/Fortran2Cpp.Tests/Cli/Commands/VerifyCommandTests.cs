@@ -297,12 +297,12 @@ public sealed class VerifyCommandTests : IDisposable
     [Trait("Category", "E2E")]
     public async Task Verify_BrokenCpp_ShouldReturnVerificationFailed()
     {
-        // Arrange: demo/runtime je folder uzorka (main.f90 + inputs/); pokvaren prevod daje Mismatch za
+        // Arrange: Fixtures/demo-runtime je folder uzorka (main.f90 + inputs/); pokvaren prevod daje Mismatch za
         // ulaz 01, a ulaz 02 staje (stop 1) pre pokvarenog dela (VerifierTests)
         var broken = Path.Combine(RepoRoot, "tests", "Fortran2Cpp.Tests", "Verification", "Fixtures", "broken_main.cpp");
 
         // Act
-        var result = await Run("verify", Path.Combine(RepoRoot, "demo", "runtime"), broken);
+        var result = await Run("verify", Path.Combine(RepoRoot, "tests", "Fortran2Cpp.Tests", "Verification", "Fixtures", "demo-runtime"), broken);
 
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.VerificationFailed, result.AllOutput);

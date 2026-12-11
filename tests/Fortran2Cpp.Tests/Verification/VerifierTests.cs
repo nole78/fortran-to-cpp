@@ -97,7 +97,7 @@ public sealed class VerifierTests : IDisposable
 
     public void Dispose() => Directory.Delete(_workDir, recursive: true);
 
-    // demo/runtime (testovi iz issue-a #13)
+    // Fixtures/demo-runtime (testovi iz issue-a #13)
 
     [Fact]
     public async Task VerifyMigration_DemoWithCorrectCpp_ShouldMatchEveryInput()
@@ -436,10 +436,10 @@ public sealed class VerifierTests : IDisposable
         diagnostic.Severity.ShouldBe(Severity.Error);
     }
 
-    private static string DemoFile(string name) => Path.Combine(RepoRoot, "demo", "runtime", name);
+    private static string DemoFile(string name) => Path.Combine(RepoRoot, "tests", "Fortran2Cpp.Tests", "Verification", "Fixtures", "demo-runtime", name);
 
     private static List<string> DemoInputs() =>
-        Directory.GetFiles(Path.Combine(RepoRoot, "demo", "runtime", "inputs"), "*.txt")
+        Directory.GetFiles(Path.Combine(RepoRoot, "tests", "Fortran2Cpp.Tests", "Verification", "Fixtures", "demo-runtime", "inputs"), "*.txt")
             .Order(StringComparer.Ordinal)
             .ToList();
 

@@ -175,7 +175,7 @@ Otvoreno:
 ## 2026-12-01: Imena iz runtime-a u generisanom kodu
 
 1. **Generisani kod piše `using namespace f2c;` posle `#include "f2c/runtime.hpp"`, a runtime imena (`Array`, `FixedString`, `Bounds`, `Print`, `Read`, `ipow`, `rpow`, `stop`, `concat`) piše bez `f2c::`.** `TypeMapper` zato vraća `FixedString` i `Array<T, Rank>`.
-   *Zašto:* kod je čitljiviji, a isti oblik već koristi ručno pisan par u `demo/runtime/`.
+   *Zašto:* kod je čitljiviji, a isti oblik već koristi ručno pisan par u `tests/Fortran2Cpp.Tests/Verification/Fixtures/demo-runtime/`.
    *Odbačeno:* `f2c::` ispred svakog imena.
    *Napomena:* runtime i dalje živi u `namespace f2c`, a ranije odluke i issue-i (#14, #16, #17) pišu `f2c::` kao puno ime. Primeri u README-u i u napomenama za CodeGen su usklađeni sa ovom odlukom.
 
