@@ -5,8 +5,8 @@ using Shouldly;
 namespace Fortran2Cpp.Tests.Cli.Output;
 
 /// <summary>
-/// Objašnjenja šifara su <c>docs/diagnostics/&lt;šifra&gt;.md</c>, ugrađena u alat kao resursi (issue #79).
-/// Svaka šifra ima fajl, svaki fajl odgovara šifri, a naslov je isti kao <c>[Description]</c>.
+/// Code explanations are <c>docs/diagnostics/&lt;code&gt;.md</c>, embedded in the tool as resources (issue #79).
+/// Every code has a file, every file matches a code, and the title is the same as <c>[Description]</c>.
 /// </summary>
 public sealed class DiagnosticExplanationsTests
 {
@@ -22,7 +22,7 @@ public sealed class DiagnosticExplanationsTests
         var explanation = DiagnosticExplanations.TryGet(code);
 
         // Assert
-        explanation.ShouldNotBeNull($"{code} nema ugrađeno objašnjenje (docs/diagnostics/{code}.md)");
+        explanation.ShouldNotBeNull($"{code} has no embedded explanation (docs/diagnostics/{code}.md)");
         explanation.Code.ShouldBe(code);
         explanation.Markdown.ShouldNotBeNullOrWhiteSpace();
     }
@@ -52,7 +52,7 @@ public sealed class DiagnosticExplanationsTests
         var files = Directory.GetFiles(DocsFolder, "*.md").Select(Path.GetFileNameWithoutExtension).ToArray();
 
         // Assert
-        files.ShouldAllBe(name => codes.Contains(name!), "docs/diagnostics sadrži fajl koji nije šifra iz DiagnosticCodes");
+        files.ShouldAllBe(name => codes.Contains(name!), "docs/diagnostics contains a file that is not a code from DiagnosticCodes");
         files.Length.ShouldBe(codes.Count);
     }
 

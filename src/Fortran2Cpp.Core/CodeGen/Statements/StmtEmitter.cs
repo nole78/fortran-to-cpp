@@ -69,11 +69,11 @@ public partial class StmtEmitter(
     private void Emit(Assignment stmt)
     {
         var targetType = model.GetType(stmt.Target);
-        // v = w bi u C++-u kopirao i granice od w (odluke.md, „Nizovi u CodeGen-u” #3)
+        // v = w would also copy the bounds of w in C++ (decisions.md, "Arrays in CodeGen" #3)
         if (targetType.IsArray)
         {
             diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
-                "Dodela celom nizu nije podržana u CodeGen-u", stmt.Span);
+                "Whole-array assignment is not supported in CodeGen", stmt.Span);
             return;
         }
         var value = EmitConverted(stmt.Value, targetType, stmt.Span);
@@ -147,7 +147,7 @@ public partial class StmtEmitter(
     #region Helpers
     private void UnsupportedStmt(Stmt stmt)
     {
-        diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode, $"{stmt.GetType().Name} nije podržan u CodeGen-u",
+        diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode, $"{stmt.GetType().Name} is not supported in CodeGen",
             stmt.Span);
     }
 
@@ -165,16 +165,16 @@ public partial class StmtEmitter(
                binaryExpr.Op == BinaryOp.Gt;
     }
     /// <summary>
-    /// Emituje <paramref name="value"/> kao vrednost tipa <paramref name="targetType"/>, po tabeli
-    /// <see cref="TypeConversions"/> (odluka od 2026-12-02 #6–#8): <c>Same</c> i <c>Implicit</c> pišu izraz
-    /// bez izmene, <c>Cast</c> i <c>LossyCast</c> ga obuhvataju sa <c>static_cast</c>, a <c>LossyCast</c>
-    /// prijavljuje i F2C4001 na <paramref name="span"/>. Koriste ga dodela i granice DO petlje.
+    /// Emits <paramref name="value"/> as a value of type <paramref name="targetType"/>, according to the
+    /// <see cref="TypeConversions"/> table (decision from 2026-12-02 #6–#8): <c>Same</c> and <c>Implicit</c> write the expression
+    /// unchanged, <c>Cast</c> and <c>LossyCast</c> wrap it in <c>static_cast</c>, and <c>LossyCast</c>
+    /// also reports F2C4001 at <paramref name="span"/>. Used by assignment and DO loop bounds.
     /// </summary>
     /// <exception cref="NotSupportedException">
-    /// Za <c>Invalid</c>: takav par mora da odbije SemanticAnalyzer (F2C2006), pa je ovo greška u alatu.
+    /// For <c>Invalid</c>: SemanticAnalyzer must reject such a pair (F2C2006), so this is a bug in the tool.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Za vrednost <see cref="ConversionKind"/> koja nije imenovana u enumu. Greška u kodu alata.
+    /// For a <see cref="ConversionKind"/> value that is not named in the enum. A bug in the tool's code.
     /// </exception>
     private string EmitConverted(Expr value, FortranType targetType, SourceSpan span)
     {
@@ -193,7 +193,7 @@ public partial class StmtEmitter(
                 return $"static_cast<{TypeMapper.ToCppType(targetType)}>({cpp})";
             case ConversionKind.LossyCast:
                 diagnostics.Warning(DiagnosticCodes.LossyConversion,
-                    $"Konverzija sa gubicima iz {valueType} u {targetType}", span);
+                    $"Lossy conversion from {valueType} to {targetType}", span);
                 return $"static_cast<{TypeMapper.ToCppType(targetType)}>({cpp})";
             case ConversionKind.Invalid:
                 throw new NotSupportedException("Conversion not supported");

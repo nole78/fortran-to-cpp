@@ -1,50 +1,50 @@
 # Fortran2Cpp
 
-Alat za prevođenje podržanog skupa Fortran koda u funkcionalno ekvivalentan C++ kod.
+A tool that translates a supported subset of Fortran into functionally equivalent C++.
 
-Alat prevodi jedan Fortran fajl (program sa internim procedurama) u podskupu Fortrana 90. Generisani kod proverava tako što pokrene originalni Fortran program i njegov prevod na istim ulazima i uporedi izlaze. Na kraju pravi izveštaj: šta je prevedeno, šta je prevedeno uz upozorenje i šta nije podržano.
+The tool translates a single Fortran file (a program with internal procedures) written in a subset of Fortran 90. It checks the generated code by running the original Fortran program and its translation on the same inputs and comparing the outputs. At the end it produces a report: what was translated, what was translated with a warning, and what is not supported.
 
-> Status: u izradi (praksa, 3 nedelje). Plan i podela posla su u [CONTRIBUTING.md](CONTRIBUTING.md).
+> Status: work in progress (a 3-week internship project). The plan and the division of work are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Kako radi
+## How it works
 
 ```
-Fortran izvor → preprocesiranje → ANTLR (CST) → AstBuilder (AST)
-             → SemanticAnalyzer (SemanticModel) → C++ emiteri → C++ projekat
-             → g++ build → poređenje sa gfortran izlazom → izveštaj
+Fortran source → preprocessing → ANTLR (CST) → AstBuilder (AST)
+              → SemanticAnalyzer (SemanticModel) → C++ emitters → C++ project
+              → g++ build → comparison with gfortran output → report
 ```
 
-1. **Preprocesiranje.** Spajanje linija nastavljenih sa `&`. Dijagnostike pokazuju originalni fajl i liniju.
-2. **Parsiranje.** ANTLR gramatika daje CST (parse tree). `AstBuilder` od njega pravi naš AST: čiste, nepromenljive C# record-e nezavisne od gramatike. Ako se gramatika promeni, menja se samo `AstBuilder`.
-3. **Semantička analiza.** `SemanticAnalyzer` pravi tabelu simbola, određuje tipove (uključujući implicitne: imena koja počinju sa I–N su `INTEGER`) i razrešava dvosmislenosti, npr. da li je `a(i)` element niza ili poziv funkcije. Rezultat je `SemanticModel`, koji za svaki čvor kaže na koji simbol se odnosi i kog je tipa. Nepodržani konstrukti (`GOTO`, `COMMON`...) dobijaju dijagnostiku, a ne pogrešan kod.
-4. **Generisanje koda.** Emiteri prevode AST u C++. `PROGRAM` postaje `main()`, `SUBROUTINE` postaje `void` funkcija sa argumentima po referenci, a `INTENT(IN)` postaje `const T&`. Uz kod se kopira runtime (`f2c/`), pa se projekat build-uje jednim `g++` pozivom.
-5. **Verifikacija.** Originalni program se kompajlira sa `gfortran`, a prevod sa `g++` (Debug, da radi provera granica nizova). Oba se pokreću na istim ulazima, uz vremensko ograničenje, i porede se izlaz, izlazni kod i `STOP` poruka.
-6. **Izveštaj.** Sve faze upisuju dijagnostike u zajednički `DiagnosticBag`, a iz njega nastaje izveštaj (konzola, JSON, HTML) sa mapiranjem Fortran linija na C++ linije.
+1. **Preprocessing.** Joins lines continued with `&`. Diagnostics point to the original file and line.
+2. **Parsing.** The ANTLR grammar produces a CST (parse tree). `AstBuilder` turns it into our AST: clean, immutable C# records independent of the grammar. If the grammar changes, only `AstBuilder` changes.
+3. **Semantic analysis.** `SemanticAnalyzer` builds the symbol table, determines types (including implicit ones: names starting with I–N are `INTEGER`) and resolves ambiguities, e.g. whether `a(i)` is an array element or a function call. The result is a `SemanticModel`, which tells for every node which symbol it refers to and what its type is. Unsupported constructs (`GOTO`, `COMMON`...) get a diagnostic, not wrong code.
+4. **Code generation.** Emitters translate the AST into C++. `PROGRAM` becomes `main()`, `SUBROUTINE` becomes a `void` function with arguments passed by reference, and `INTENT(IN)` becomes `const T&`. The runtime (`f2c/`) is copied next to the code, so the project builds with a single `g++` call.
+5. **Verification.** The original program is compiled with `gfortran` and the translation with `g++` (Debug, so array bounds checking is on). Both run on the same inputs, with a time limit, and their output, exit code and `STOP` message are compared.
+6. **Report.** Every phase writes diagnostics into a shared `DiagnosticBag`, from which the report is produced (console, JSON, HTML), with a mapping from Fortran lines to C++ lines.
 
-### Van obima
+### Out of scope
 
-Više fajlova (`MODULE`, `USE`, `INCLUDE`, eksterne procedure u drugim fajlovima), pretprocesiranje i novine iz Fortrana 2003 i kasnijih verzija izbačeni su iz plana posle dogovora sa mentorima. Prioritet je čitljiv generisani kod. Obrazloženje je u [docs/odluke.md](docs/odluke.md) („Obim za poslednju nedelju”).
+Multiple files (`MODULE`, `USE`, `INCLUDE`, external procedures in other files), preprocessing, and features from Fortran 2003 and later were dropped from the plan after agreeing with the mentors. The priority is readable generated code. The reasoning is in [docs/decisions.md](docs/decisions.md) ("Scope for the final week").
 
-## Arhitektura
+## Architecture
 
-Pune strelice prikazuju tok podataka, a isprekidane znače "koristi ugovor".
+Solid arrows show data flow, and dashed arrows mean "uses the contract".
 
 ```mermaid
 flowchart LR
-    SRC[/"Fortran izvor<br/>.f90 fajl"/]
+    SRC[/"Fortran source<br/>.f90 file"/]
 
     subgraph CORE["Fortran2Cpp.Core"]
-        PRE["Preprocessing<br/>nastavljene linije"]
+        PRE["Preprocessing<br/>continued lines"]
         PAR["Parsing<br/>ANTLR CST → AST"]
-        SEM["Semantics<br/>simboli, tipovi"]
-        CON["Ast + Diagnostics<br/>(ugovor)"]
-        GEN["CodeGen<br/>C++ emiter"]
+        SEM["Semantics<br/>symbols, types"]
+        CON["Ast + Diagnostics<br/>(contract)"]
+        GEN["CodeGen<br/>C++ emitter"]
     end
 
-    RT["runtime/f2c<br/>C++ headeri"]
-    OUT[/"C++ projekat<br/>.cpp + f2c/"/]
-    VER["Fortran2Cpp.Verification<br/>gfortran vs g++, izveštaj"]
-    AI["Fortran2Cpp.Ai<br/>lokalni model (Ollama)"]
+    RT["runtime/f2c<br/>C++ headers"]
+    OUT[/"C++ project<br/>.cpp + f2c/"/]
+    VER["Fortran2Cpp.Verification<br/>gfortran vs g++, report"]
+    AI["Fortran2Cpp.Ai<br/>local model (Ollama)"]
     CLI["Fortran2Cpp.Cli<br/>convert, verify"]
 
     SRC --> PRE --> PAR --> SEM --> GEN --> OUT
@@ -67,30 +67,30 @@ flowchart LR
     class SRC,OUT io
 ```
 
-| Boja | Sloj |
+| Color | Layer |
 |---|---|
-| Ljubičasta | Front-end: razumevanje Fortrana |
-| Zelena | Back-end: pravljenje i provera C++-a |
-| Narandžasta | Zajedničko: ugovor, CLI, AI |
+| Purple | Front end: understanding Fortran |
+| Green | Back end: producing and checking C++ |
+| Orange | Shared: contract, CLI, AI |
 
-### Projekti i zavisnosti
+### Projects and dependencies
 
-| Projekat | Uloga | Zavisi od |
+| Project | Role | Depends on |
 |---|---|---|
-| `Fortran2Cpp.Core` | Cela logika prevođenja: preprocesiranje, parsiranje, semantika, generisanje koda | ništa |
-| `Fortran2Cpp.Verification` | Pokretanje kompajlera, poređenje izlaza, izveštaj | `Core` |
-| `Fortran2Cpp.Ai` | Opcioni lokalni AI (nedelja 3); alat radi i bez njega | `Core` |
-| `Fortran2Cpp.Cli` | Konzolna aplikacija, spaja sve delove | sve |
+| `Fortran2Cpp.Core` | All of the translation logic: preprocessing, parsing, semantics, code generation | nothing |
+| `Fortran2Cpp.Verification` | Running compilers, comparing outputs, the report | `Core` |
+| `Fortran2Cpp.Ai` | Optional local AI; the tool works without it | `Core` |
+| `Fortran2Cpp.Cli` | Console application that wires everything together | everything |
 
-Unutar `Core`, `CodeGen` koristi samo `Ast`, `Diagnostics` i `SemanticModel`, a nikada `Parsing` ili ANTLR tipove.
+Inside `Core`, `CodeGen` uses only `Ast`, `Diagnostics` and `SemanticModel`, never `Parsing` or ANTLR types.
 
-### Ugovor
+### Contract
 
-`Ast/`, `Diagnostics/` i `Semantics/SemanticModel.cs` čine ugovor između front-end-a i back-end-a:
+`Ast/`, `Diagnostics/` and `Semantics/SemanticModel.cs` form the contract between the front end and the back end:
 
-- **AST:** nepromenljivi record-i, svaki sa `SourceSpan` (fajl, linija, kolona).
-- **SemanticModel:** čvor → simbol (promenljiva, procedura, modul) i tip (`Integer`, `Real`, `Double`, `Logical`, `Character(len)`, dimenzije, `Intent`).
-- **Diagnostic:** `Severity` (`Info`, `Warning`, `Unsupported`, `Error`), šifra, poruka i `SourceSpan`.
+- **AST:** immutable records, each with a `SourceSpan` (file, line, column).
+- **SemanticModel:** node → symbol (variable, procedure, module) and type (`Integer`, `Real`, `Double`, `Logical`, `Character(len)`, dimensions, `Intent`).
+- **Diagnostic:** `Severity` (`Info`, `Warning`, `Unsupported`, `Error`), code, message and `SourceSpan`.
 
 ```csharp
 public abstract record Node(SourceSpan Span);
@@ -98,7 +98,7 @@ public abstract record Expr(SourceSpan Span) : Node(Span);
 public abstract record Stmt(SourceSpan Span) : Node(Span);
 
 public sealed record BinaryExpr(BinaryOp Op, Expr Left, Expr Right, SourceSpan Span) : Expr(Span);
-public sealed record NameOrCall(string Name, ImmutableArray<Expr> Args, SourceSpan Span) : Expr(Span); // niz ili poziv, razrešava SemanticAnalyzer
+public sealed record NameOrCall(string Name, ImmutableArray<Expr> Args, SourceSpan Span) : Expr(Span); // array or call, resolved by SemanticAnalyzer
 public sealed record Assignment(Expr Target, Expr Value, SourceSpan Span) : Stmt(Span);
 public sealed record DoLoop(string Var, Expr Start, Expr End, Expr? Step,
                             ImmutableArray<Stmt> Body, SourceSpan Span) : Stmt(Span);
@@ -106,22 +106,22 @@ public sealed record DoLoop(string Var, Expr Start, Expr End, Expr? Step,
 
 ### Runtime
 
-`runtime/f2c/` je mala C++20 biblioteka (samo headeri, bez zavisnosti) koja se kopira uz svaki generisani projekat. Generisani kod uključuje samo `f2c/runtime.hpp`. Pokriva ono što Fortran ima, a C++ nema direktno:
+`runtime/f2c/` is a small C++20 library (header-only, no dependencies) that is copied next to every generated project. Generated code includes only `f2c/runtime.hpp`. It covers what Fortran has and C++ lacks directly:
 
-| Header | Sadrži | Fortran → C++ |
+| Header | Contains | Fortran → C++ |
 |---|---|---|
-| `array.hpp` | `f2c::Array<T, Rank>`: indeksi od 1 ili od zadate donje granice, column-major raspored, provera granica u debug build-u | `real :: m(2, 3)` → `Array<float, 2> m(2, 3);`<br>`real :: z(0:9)` → `Array<float, 1> z({Bounds(0, 9)});` |
-| `strings.hpp` | `f2c::FixedString` za `CHARACTER(len=n)`: dopunjava razmacima, odseca višak, poredi bez razmaka na kraju | `character(len=5) :: s` → `FixedString s(5);`<br>`s // t` → `concat(s, t)` |
-| `io.hpp` | `PRINT *`, `WRITE(*,*)` i `READ *`, sa formatom brojeva kao kod gfortrana i `T`/`F` za logičke vrednosti | `print *, x, 'a'` → `Print() << x << "a";`<br>`read *, n` → `Read() >> n;` |
-| `loop.hpp` | `f2c::tripCount`: broj prolaza `DO` petlje sa `REAL` ili `DOUBLE PRECISION` promenljivom, po formuli gfortrana | `do x = 0.0, 1.0, 0.1` → `for (long x_n = f2c::tripCount<float>(x, 1.0f, 0.1f); x_n > 0; x_n--, x += 0.1f)` |
+| `array.hpp` | `f2c::Array<T, Rank>`: indices from 1 or from a given lower bound, column-major layout, bounds checking in debug builds | `real :: m(2, 3)` → `Array<float, 2> m(2, 3);`<br>`real :: z(0:9)` → `Array<float, 1> z({Bounds(0, 9)});` |
+| `strings.hpp` | `f2c::FixedString` for `CHARACTER(len=n)`: pads with blanks, truncates the excess, compares ignoring trailing blanks | `character(len=5) :: s` → `FixedString s(5);`<br>`s // t` → `concat(s, t)` |
+| `io.hpp` | `PRINT *`, `WRITE(*,*)` and `READ *`, with number formatting as in gfortran and `T`/`F` for logical values | `print *, x, 'a'` → `Print() << x << "a";`<br>`read *, n` → `Read() >> n;` |
+| `loop.hpp` | `f2c::tripCount`: the trip count of a `DO` loop with a `REAL` or `DOUBLE PRECISION` variable, using gfortran's formula | `do x = 0.0, 1.0, 0.1` → `for (long x_n = f2c::tripCount<float>(x, 1.0f, 0.1f); x_n > 0; x_n--, x += 0.1f)` |
 | `ops.hpp` | `**` | `i ** n` → `ipow(i, n)`, `x ** y` → `rpow(x, y)` |
-| `stop.hpp` | `STOP`, sa porukom i izlaznim kodom kao kod gfortrana | `stop 3` → `stop(3);` |
+| `stop.hpp` | `STOP`, with the message and exit code as in gfortran | `stop 3` → `stop(3);` |
 
-Intrinsici koji se u C++-u ponašaju isto kao u gfortranu prevode se direktno, bez runtime funkcije: `mod(a, b)` → `a % b`, `sqrt(x)` → `std::sqrt(x)`. Runtime funkcija se dodaje samo kad C++ nema isto ponašanje (npr. `ipow`).
+Intrinsics that behave the same in C++ as in gfortran are translated directly, without a runtime function: `mod(a, b)` → `a % b`, `sqrt(x)` → `std::sqrt(x)`. A runtime function is added only when C++ does not behave the same (e.g. `ipow`).
 
-Obrazloženja (zašto C++20, zašto `std::vector`, zašto `Print()` objekat...) su u [docs/odluke.md](docs/odluke.md).
+The reasoning (why C++20, why `std::vector`, why a `Print()` object...) is in [docs/decisions.md](docs/decisions.md).
 
-Primer prevoda:
+Example translation:
 
 ```fortran
 program demo
@@ -142,155 +142,153 @@ using namespace f2c;
 
 int main() {
 	int i = 0;
-	Array<float, 1> a(5);              // indeksi 1..5
+	Array<float, 1> a(5);              // indices 1..5
 	for (i = 1; i <= 5; ++i) {
 		a(i) = static_cast<float>(ipow(i, 2));
 	}
-	Print() << a(3);                   // 9.00000000, kao gfortran
+	Print() << a(3);                   // 9.00000000, as in gfortran
 }
 ```
 
-## Podržani skup
+## Supported subset
 
-| Faza | Konstrukti |
+| Phase | Constructs |
 |---|---|
-| `[1]` | `PROGRAM`, `SUBROUTINE`, `FUNCTION`, `CONTAINS`, `CALL`, `RECURSIVE`; `INTEGER`, `REAL`, `DOUBLE PRECISION`, `LOGICAL`, `CHARACTER`, `PARAMETER`, `IMPLICIT NONE` i implicitni tipovi; statički 1D/2D nizovi; `+ - * / **`, relacioni i logički operatori; `IF / ELSE IF / ELSE`, `DO`, `DO WHILE`, `EXIT`, `CYCLE`; `PRINT *`, `WRITE(*,*)`, `READ *` |
-| `[3]` | Matematički intrinsici (`MOD`, `ABS`, `SQRT`, `SUM`, `MIN`/`MAX`...) |
-| Nepodržano | `GOTO`, `COMMON`, `EQUIVALENCE`, `FORMAT`, pokazivači, izvedeni tipovi. Prijavljuje se kao `Unsupported`. |
-| Van obima | Više fajlova (`MODULE`, `USE`, `INCLUDE`, eksterne procedure u drugim fajlovima), pretprocesiranje, fixed-form (Fortran 77), novine iz Fortrana 2003 i kasnijih verzija |
+| `[1]` | `PROGRAM`, `SUBROUTINE`, `FUNCTION`, `CONTAINS`, `CALL`, `RECURSIVE`; `INTEGER`, `REAL`, `DOUBLE PRECISION`, `LOGICAL`, `CHARACTER`, `PARAMETER`, `IMPLICIT NONE` and implicit types; static 1D/2D arrays; `+ - * / **`, relational and logical operators; `IF / ELSE IF / ELSE`, `DO`, `DO WHILE`, `EXIT`, `CYCLE`; `PRINT *`, `WRITE(*,*)`, `READ *` |
+| `[3]` | Math intrinsics (`MOD`, `ABS`, `SQRT`, `SUM`, `MIN`/`MAX`...) |
+| Unsupported | `GOTO`, `COMMON`, `EQUIVALENCE`, `FORMAT`, pointers, derived types. Reported as `Unsupported`. |
+| Out of scope | Multiple files (`MODULE`, `USE`, `INCLUDE`, external procedures in other files), preprocessing, fixed form (Fortran 77), features from Fortran 2003 and later |
 
-Na šta treba paziti pri prevođenju:
+Things to watch for when translating:
 
-- `REAL` je `float`, a literal `1.0` je single precision (`1.0f`). Double precision je `1.0d0`.
-- Broj prolaza `DO` petlje se računa unapred, `max((kraj - start + korak) / korak, 0)`, pa izmena granica u telu ne menja petlju. Promenljiva posle petlje ima vrednost `start + broj_prolaza * korak`, što je `kraj + korak` samo kad korak tačno pogađa kraj (`do i = 1, 10, 4` ostavlja `i = 13`, a prazna petlja ostavlja `i = start`).
-- Svi argumenti procedura se prosleđuju po referenci.
+- `REAL` is `float`, and the literal `1.0` is single precision (`1.0f`). Double precision is `1.0d0`.
+- The trip count of a `DO` loop is computed up front, `max((end - start + step) / step, 0)`, so changing the bounds in the body does not change the loop. After the loop the variable holds `start + trip_count * step`, which is `end + step` only when the step lands exactly on the end (`do i = 1, 10, 4` leaves `i = 13`, and an empty loop leaves `i = start`).
+- All procedure arguments are passed by reference.
 
-Detalji i obrazloženja su u [docs/analiza.md](docs/analiza.md) i [docs/odluke.md](docs/odluke.md), a poznata ograničenja potprograma i funkcija u [docs/ogranicenja.md](docs/ogranicenja.md).
+Details and reasoning are in [docs/decisions.md](docs/decisions.md), and the known limitations of subroutines and functions in [docs/limitations.md](docs/limitations.md).
 
-## Verifikacija i testiranje
+## Verification and testing
 
-Glavni metod je diferencijalno testiranje: originalni program i prevod se pokreću na istim ulazima i porede im se izlazi. Očekivani izlazi se ne čuvaju u repou, nego ih gfortran pravi pri svakom pokretanju.
+The main method is differential testing: the original program and the translation run on the same inputs and their outputs are compared. Expected outputs are not stored in the repo; gfortran produces them on every run.
 
-Uzorak bez ulaza je jedan `.f90` fajl, a uzorak koji koristi `READ` je folder:
+A sample without input is a single `.f90` file, and a sample that uses `READ` is a folder:
 
 ```
 samples/free-form/
-  01_hello.f90               # bez ulaza
+  01_hello.f90               # no input
   14_zbir/
     main.f90
-    inputs/                  # svaki .txt je jedan stdin
+    inputs/                  # each .txt is one stdin
       01_tipican.txt
       02_los_unos.txt
 ```
 
-- Uzorak bez `inputs/` pokreće se jednom, sa praznim stdin-om, a uzorak sa `inputs/` po jednom za svaki `inputs/*.txt`.
-- Verifikacija pokriva samo isprobane ulaze.
-- Porede se tri stvari:
-  - stdout, token po token. Razmaci i prelomi linija se ignorišu, a prijavljuje se prva razlika;
-  - izlazni kod programa. Kod različit od 0 nije greška sam po sebi, bitno je da je isti;
-  - `STOP` poruka na stderr. Ostale linije sa stderr se ne porede.
-- Tokeni se za sada porede kao tekst. Poređenje realnih brojeva sa tolerancijom (npr. 1e-5 za `REAL`, 1e-12 za `DOUBLE PRECISION`) je planirano, ali još nije urađeno.
-- Ulazi se biraju ovako:
-  - klase ekvivalencije (tipični ulazi);
-  - granične vrednosti (0, 1, prazan niz, petlja sa nula iteracija, negativan korak);
-  - pokrivenost grana (svaki `IF` u obe grane, proverava se sa `gfortran --coverage` + `gcov`);
-  - nasumični ulazi sa fiksnim seed-om.
-- `samples/negative/` (od nedelje 2) proverava da alat za nepodržan kod prijavi tačnu dijagnostiku, a ne da pukne.
-- Unit i snapshot testovi (xUnit + Verify) čuvaju odobreni AST i generisani C++ za svaki uzorak.
-- Mogući jači pristupi (verifikacija po funkcijama, fuzzing, sanitizeri, mutaciono testiranje) i predlog redosleda su u [docs/verifikacija-predlozi.md](docs/verifikacija-predlozi.md).
+- A sample without `inputs/` runs once, with empty stdin, and a sample with `inputs/` runs once for each `inputs/*.txt`.
+- Verification covers only the inputs that were tried.
+- Three things are compared:
+  - stdout, token by token. Spaces and line breaks are ignored, and the first difference is reported;
+  - the program's exit code. A non-zero code is not an error by itself; what matters is that it is the same;
+  - the `STOP` message on stderr. Other stderr lines are not compared.
+- Tokens are currently compared as text. Comparing real numbers with a tolerance (e.g. 1e-5 for `REAL`, 1e-12 for `DOUBLE PRECISION`) is planned but not done yet.
+- Inputs are chosen as follows:
+  - equivalence classes (typical inputs);
+  - boundary values (0, 1, an empty array, a loop with zero iterations, a negative step);
+  - branch coverage (every `IF` in both branches, checked with `gfortran --coverage` + `gcov`);
+  - random inputs with a fixed seed.
+- `samples/negative/` checks that for unsupported code the tool reports the exact diagnostic instead of crashing.
+- Unit and snapshot tests (xUnit + Verify) keep the approved AST and generated C++ for every sample.
+- Possible stronger approaches (function-level verification, fuzzing, sanitizers, mutation testing) and a proposed order are in [docs/verification-proposals.md](docs/verification-proposals.md).
 
-## Opcioni AI
+## Optional AI
 
-U nedelji 3, lokalni model (Ollama, preko `Microsoft.Extensions.AI`) predlaže čitljivija imena promenljivih. Model je opcion: alat radi i bez njega, a AI deo se uključuje posebno. Objašnjenja dijagnostika uz pomoć modela su otvoreno pitanje (`docs/odluke.md`, „Ispis dijagnostika i izveštaja”). AI nikada ne piše kod, samo vraća predloge u JSON-u. Alat ih primenjuje deterministički, kroz tabelu simbola, pa ponovo kompajlira i verifikuje. Ako verifikacija padne, ostaje deterministički izlaz. Zato AI ne može da promeni logiku ni matematiku.
+A local model (Ollama, through `Microsoft.Extensions.AI`) suggests more readable variable and procedure names. The model is optional: the tool works without it, and the AI part is enabled separately. Model-assisted explanations of diagnostics are an open question (`docs/decisions.md`, "Diagnostic and report output"). The AI never writes code; it only returns suggestions as JSON. The tool applies them deterministically, through the symbol table, then compiles and verifies again. If verification fails, the deterministic output stays. That is why the AI cannot change the logic or the math.
 
-## Zahtevi
+## Requirements
 
 - .NET 10 SDK
-- `gfortran`, `g++` 11 ili noviji (generisani kod je C++20)
-- (opciono, nedelja 3) [Ollama](https://ollama.com) sa lokalnim modelom; podrazumevani je `qwen2.5-coder:7b` (`ollama pull qwen2.5-coder:7b`, oko 4,7 GB), a manji se bira sa `--ai-model qwen2.5-coder:3b`
+- `gfortran`, `g++` 11 or newer (the generated code is C++20)
+- (optional) [Ollama](https://ollama.com) with a local model; the default is `qwen2.5-coder:7b` (`ollama pull qwen2.5-coder:7b`, about 4.7 GB), and a smaller one is chosen with `--ai-model qwen2.5-coder:3b`
 
-## Korišćenje
-
-> Komande su planirane i mogu se menjati tokom razvoja.
+## Usage
 
 ```bash
 dotnet build
 
-# prevođenje fajla ili foldera uzorka u projekat (<ime>.cpp + f2c/), pa provera prevoda; bez -o C++ ide na stdout
-# izveštaj provere ide na stderr; --no-verify samo prevodi (bez gfortrana i g++)
+# translate a file or a sample folder into a project (<name>.cpp + f2c/), then verify the translation; without -o the C++ goes to stdout
+# the verification report goes to stderr; --no-verify only translates (no gfortran or g++ needed)
 dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/14_zbir -o out/14_zbir
 dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/14_zbir --no-verify > 14_zbir.cpp
-# opcioni predlozi čitljivih imena lokalno preko Ollama, sa fallback-om na deterministička imena
-# Ollama mora da bude pokrenuta i izabrani model preuzet
-# Prihvaćene promene imena prikazuju se na stderr kao "AI name: staro -> novo"
- dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/14_zbir --no-verify --ai-names
-# --ai-timeout: koliko sekundi se čeka model po jedinici (podrazumevano 60); duže za spore mašine
+# optional readable name suggestions from a local Ollama model, falling back to deterministic names
+# Ollama must be running and the chosen model pulled
+# accepted name changes are printed to stderr as "AI name: old -> new"
+dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/14_zbir --no-verify --ai-names
+# --ai-timeout: how many seconds to wait for the model per unit (default 60); raise it on slow machines
 dotnet run --project src/Fortran2Cpp.Cli -- convert samples/free-form/14_zbir --no-verify --ai-names --ai-timeout 180
 
-# verifikacija prevoda: Fortran i C++ na istim ulazima (inputs/ uzorka ili --inputs) + izveštaj
+# verify a translation: Fortran and C++ on the same inputs (the sample's inputs/ or --inputs) + report
 dotnet run --project src/Fortran2Cpp.Cli -- verify samples/free-form/14_zbir out/14_zbir/14_zbir.cpp
 
-# objašnjenje šifre dijagnostike (bez argumenta: spisak svih šifara); ne traži kompajlere
+# explain a diagnostic code (without an argument: list all codes); no compilers needed
 dotnet run --project src/Fortran2Cpp.Cli -- explain F2C3003
 
-# ispis: --style auto (podrazumevano: lep ispis kad je izlaz terminal), pretty ili plain
+# output: --style auto (default: pretty output when the output is a terminal), pretty or plain
 dotnet run --project src/Fortran2Cpp.Cli -- convert samples/negative/array_section.f90 --style pretty
 
-# build generisanog projekta bez alata: samo g++, -I do foldera u kom je f2c/
+# build the generated project without the tool: just g++, with -I pointing to the folder that contains f2c/
 g++ -std=c++20 -I out/14_zbir out/14_zbir/14_zbir.cpp -o out/14_zbir/14_zbir
 ./out/14_zbir/14_zbir < samples/free-form/14_zbir/inputs/01_tipican.txt
 
-# testovi (bez E2E testova kojima trebaju kompajleri)
+# tests (without the E2E tests that need compilers)
 dotnet test --filter "Category!=E2E"
 
-# svi testovi (trebaju gfortran i g++ na PATH-u)
+# all tests (need gfortran and g++ on PATH)
 dotnet test
 ```
 
-#### Keš AI odgovora
+#### AI response cache
 
-Uz `--ai-names` alat čuva odgovore modela na disku, da isti ulaz ne bi ponovo čekao model. Jedan fajl je jedna jedinica (program ili procedura), a ime fajla je SHA-256 heš modela i prompta, pa izmena izvora ili prompta pravi nov unos. Fajlovi se ne brišu sami.
+With `--ai-names` the tool stores the model's responses on disk, so the same input does not wait for the model again. One file is one unit (program or procedure), and the file name is a SHA-256 hash of the model and the prompt, so a change to the source or the prompt creates a new entry. Files are never deleted automatically.
 
 - Linux: `~/.local/share/fortran2cpp/ai-cache/`
 - macOS: `~/Library/Application Support/fortran2cpp/ai-cache/`
 - Windows: `%LOCALAPPDATA%\fortran2cpp\ai-cache\`
 
-Stanje keša i brisanje unosa (`*.json` u tom folderu); sledeći `convert --ai-names` ponovo pita model:
+Show the cache state and delete the entries (`*.json` in that folder); the next `convert --ai-names` asks the model again:
 
 ```bash
 dotnet run --project src/Fortran2Cpp.Cli -- cache info
 dotnet run --project src/Fortran2Cpp.Cli -- cache clear
 ```
 
-### Instalacija kao alat (`fortran2cpp`)
+### Installing as a tool (`fortran2cpp`)
 
-CLI se pakuje kao .NET alat (NuGet paket), pa posle instalacije radi kao komanda `fortran2cpp` iz bilo kog foldera. Paket za svaku verziju je na [GitHub Releases](https://github.com/nole78/fortran-to-cpp/releases) i u GitHub Packages (vidi „Izdanje” ispod). Za instalaciju iz izdanja preuzmi `.nupkg` u neki folder, pa:
+The CLI is packaged as a .NET tool (NuGet package), so after installation it works as the `fortran2cpp` command from any folder. The package for every version is on [GitHub Releases](https://github.com/nole78/fortran-to-cpp/releases) and in GitHub Packages (see "Releases" below). To install from a release, download the `.nupkg` into a folder, then:
 
 ```bash
-dotnet tool install --global Fortran2Cpp.Cli --add-source <folder sa .nupkg>
+dotnet tool install --global Fortran2Cpp.Cli --add-source <folder with the .nupkg>
 ```
 
-Paket može da se napravi i lokalno, iz koda. Komande se pokreću iz korena repoa.
+The package can also be built locally, from source. Run the commands from the repo root.
 
-Pakovanje u `nupkg/`:
+Pack into `nupkg/`:
 
 ```bash
 dotnet pack src/Fortran2Cpp.Cli -o nupkg
 ```
 
-Instalacija iz tog foldera:
+Install from that folder:
 
 ```bash
 dotnet tool install --global Fortran2Cpp.Cli --add-source nupkg
 ```
 
-Posle izmena u kodu podigni verziju (vidi „Verzija” ispod), ponovo `dotnet pack`, pa ažuriranje:
+After changing the code, bump the version (see "Versioning" below), run `dotnet pack` again, then update:
 
 ```bash
 dotnet tool update --global Fortran2Cpp.Cli --add-source nupkg
 ```
 
-Korišćenje:
+Usage:
 
 ```bash
 fortran2cpp convert samples/free-form/14_zbir -o out/14_zbir
@@ -304,9 +302,9 @@ fortran2cpp verify samples/free-form/14_zbir out/14_zbir/14_zbir.cpp
 fortran2cpp explain F2C3003
 ```
 
-Na terminalu `convert` i `verify` ispisuju isečak koda sa `^` ispod mesta greške, savet i sažetak, a kad se izlaz preusmeri (skripta, CI, agent) ispis je jedan red po dijagnostici i po ulazu. Stil se zadaje sa `--style auto|pretty|plain`; `NO_COLOR` isključuje boje. Objašnjenja šifara su u [docs/diagnostics/](docs/diagnostics/).
+On a terminal, `convert` and `verify` print a code snippet with `^` under the error location, a hint and a summary; when the output is redirected (script, CI, agent), the output is one line per diagnostic and per input. The style is set with `--style auto|pretty|plain`; `NO_COLOR` turns colors off. Explanations of the codes are in [docs/diagnostics/](docs/diagnostics/).
 
-Uklanjanje:
+Uninstall:
 
 ```bash
 dotnet tool uninstall --global Fortran2Cpp.Cli
@@ -314,75 +312,75 @@ dotnet tool uninstall --global Fortran2Cpp.Cli
 
 #### Claude Code plugin
 
-Repo je i marketplace za Claude Code. Plugin `fortran2cpp` donosi skill koji agentu kaže kada i kako da koristi alat: da pozove `fortran2cpp` umesto da Fortran prevodi ručno, da nepodržane konstrukte prijavi korisniku i da neuspešnu proveru ne predstavi kao uspeh. Sam alat se i dalje instalira kao gore.
+The repo is also a Claude Code marketplace. The `fortran2cpp` plugin provides a skill that tells the agent when and how to use the tool: to call `fortran2cpp` instead of translating Fortran by hand, to report unsupported constructs to the user, and never to present a failed verification as a success. The tool itself is still installed as above.
 
 ```
 /plugin install fortran2cpp --marketplace nole78/fortran-to-cpp
 ```
 
-Na starijim verzijama Claude Code-a isto se radi u dva koraka:
+On older versions of Claude Code the same is done in two steps:
 
 ```
 /plugin marketplace add nole78/fortran-to-cpp
 /plugin install fortran2cpp@fortran-to-cpp
 ```
 
-Skill je u [plugins/fortran2cpp/skills/fortran2cpp/SKILL.md](plugins/fortran2cpp/skills/fortran2cpp/SKILL.md). Kad se promene komande ili opcije CLI-ja, menja se i skill, a `version` u `plugin.json` prati verziju alata.
+The skill is in [plugins/fortran2cpp/skills/fortran2cpp/SKILL.md](plugins/fortran2cpp/skills/fortran2cpp/SKILL.md). When CLI commands or options change, the skill changes too, and `version` in `plugin.json` follows the tool's version.
 
-#### Verzija
+#### Versioning
 
-Verzija alata je `<Version>` u `src/Fortran2Cpp.Cli/Fortran2Cpp.Cli.csproj` (sada `1.1.0`). `update` uzima novi paket samo ako je njegova verzija veća od instalirane, pa se pre `dotnet pack` verzija diže:
+The tool's version is `<Version>` in `src/Fortran2Cpp.Cli/Fortran2Cpp.Cli.csproj` (currently `1.1.0`). `update` takes a new package only if its version is higher than the installed one, so bump the version before `dotnet pack`:
 
-- `PATCH` (`1.0.0` → `1.0.1`): ispravka greške, komande se ponašaju isto;
-- `MINOR` (`1.0.1` → `1.1.0`): nova mogućnost, npr. nova opcija ili novi podržan konstrukt;
-- `MAJOR` (`1.x` → `2.0.0`): izmena koja kvari postojeću upotrebu (argumenti, izlazni kodovi).
+- `PATCH` (`1.0.0` → `1.0.1`): a bug fix; commands behave the same;
+- `MINOR` (`1.0.1` → `1.1.0`): a new capability, e.g. a new option or a newly supported construct;
+- `MAJOR` (`1.x` → `2.0.0`): a change that breaks existing usage (arguments, exit codes).
 
-`1.0.0` je prvo stabilno izdanje: komande, opcije i izlazni kodovi iz ovog README-a se od tada menjaju samo uz `MAJOR`.
+`1.0.0` is the first stable release: since then, the commands, options and exit codes in this README change only with a `MAJOR` bump.
 
-Za lokalnu probu verzija može da se zada samo za jedno pakovanje, bez izmene csproj-a:
+For a local trial, the version can be set for a single pack, without editing the csproj:
 
 ```bash
 dotnet pack src/Fortran2Cpp.Cli -o nupkg -p:Version=0.1.1
 ```
 
-Ako verzija nije podignuta, `update` ne menja instalirani alat. Tada uradi `uninstall` pa `install`.
+If the version was not bumped, `update` does not change the installed tool. In that case run `uninstall` and then `install`.
 
-#### Izdanje
+#### Releases
 
-Izdanje pravi [.github/workflows/release.yml](.github/workflows/release.yml) kad se push-uje tag `v*` (npr. `v1.0.0`): proveri format verzije, instalira `gfortran` i `g++`, pokrene sve testove, napravi paket sa verzijom iz taga i objavi ga kao GitHub Release i u GitHub Packages. Tag sa sufiksom (npr. `v1.1.0-rc.1`) daje prerelease. Ako neki test padne, izdanja nema.
+A release is produced by [.github/workflows/release.yml](.github/workflows/release.yml) when a `v*` tag is pushed (e.g. `v1.0.0`): it checks the version format, installs `gfortran` and `g++`, runs all tests, builds the package with the version from the tag and publishes it as a GitHub Release and to GitHub Packages. A tag with a suffix (e.g. `v1.1.0-rc.1`) gives a prerelease. If any test fails, there is no release.
 
-## Struktura repoa
+## Repository layout
 
-Oznake: `[1]` jedan fajl (nedelje 1 i 2), `[3]` nedelja 3 (intrinsici i AI), `[kasnije]` van plana. Oznaka `[2]` (više fajlova) je ukinuta kad je više fajlova izbačeno iz obima.
+Tags: `[1]` single file (weeks 1 and 2), `[3]` week 3 (intrinsics and AI), `[later]` outside the plan. The `[2]` tag (multiple files) was retired when multiple files were dropped from scope.
 
 ```
 Fortran2Cpp/
 ├── src/
 │   ├── Fortran2Cpp.Core/
 │   │   ├── Grammar/            Fortran.g4                                        [1]
-│   │   ├── Preprocessing/      SourceMap, LineJoiner [1], IncludeResolver [kasnije], FixedFormConverter [kasnije]
-│   │   ├── Ast/                AstNodes, SourceSpan                              [1]  ugovor
-│   │   ├── Diagnostics/        Diagnostic, DiagnosticBag                         [1]  ugovor
+│   │   ├── Preprocessing/      SourceMap, LineJoiner [1], IncludeResolver [later], FixedFormConverter [later]
+│   │   ├── Ast/                AstNodes, SourceSpan                              [1]  contract
+│   │   ├── Diagnostics/        Diagnostic, DiagnosticBag                         [1]  contract
 │   │   ├── Parsing/            AstBuilder, SyntaxErrorListener                   [1]
 │   │   ├── Semantics/          SymbolTable, SemanticAnalyzer, SemanticModel, UnsupportedDetector [1],
-│   │   │                       Intrinsics [3], ModuleGraph [kasnije]
+│   │   │                       Intrinsics [3], ModuleGraph [later]
 │   │   ├── CodeGen/            Generation/ (CodeGenerator, CppWriter, TypeMapper) [1],
-│   │   │                       Statements/, Declarations/, Expressions/ (emiteri) [1],
-│   │   │                       HeaderGenerator [kasnije]
+│   │   │                       Statements/, Declarations/, Expressions/ (emitters) [1],
+│   │   │                       HeaderGenerator [later]
 │   │   └── Transpiler.cs                                                         [1]
 │   ├── Fortran2Cpp.Verification/
 │   │   ├── Running/            CompilerRunner, ProgramRunner                     [1]
 │   │   ├── Comparison/         OutputComparer, ComparisonResult                  [1]
-│   │   ├── Report/             izveštaj o verifikaciji                          [1]
+│   │   ├── Report/             verification report                               [1]
 │   │   └── Verifying/          Verifier, VerifierOutput                          [1]
 │   ├── Fortran2Cpp.Ai/                                                           [3]
 │   └── Fortran2Cpp.Cli/        Program.cs                                        [1]
 ├── runtime/f2c/                runtime, array, strings, io, ops, stop [1]
-├── samples/                    free-form/ [1], negative/, multi-file/ [kasnije], fixed-form/ [kasnije]
+├── samples/                    free-form/ [1], negative/, multi-file/ [later], fixed-form/ [later]
 ├── tests/Fortran2Cpp.Tests/    Parsing/, Semantics/, CodeGen/, Verification/, EndToEnd/
-└── docs/                       analiza.md, odluke.md, diagnostics/ (objašnjenja šifara)
+└── docs/                       decisions.md, limitations.md, diagnostics/ (code explanations)
 ```
 
-## Tim
+## Team
 
-Anja i David, uz mentore. Ko šta radi i plan po nedeljama su u [CONTRIBUTING.md](CONTRIBUTING.md).
+Built by [@anja-sreckovic](https://github.com/anja-sreckovic) and [@nole78](https://github.com/nole78), with guidance from our mentors. Who does what, the weekly plan and how to contribute are in [CONTRIBUTING.md](CONTRIBUTING.md).

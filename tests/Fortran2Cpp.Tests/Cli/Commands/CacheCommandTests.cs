@@ -4,9 +4,9 @@ using static Fortran2Cpp.Tests.Cli.CliTestHelpers;
 namespace Fortran2Cpp.Tests.Cli.Commands;
 
 /// <summary>
-/// <c>cache info</c> i <c>cache clear</c> (odluke.md, „Komanda <c>cache</c>”): putanja, broj unosa i veličina, i brisanje
-/// samo <c>*.json</c> unosa direktno u folderu keša. Prazan ili nepostojeći keš je uspeh. Svaki test radi nad
-/// privremenim folderom, nikad nad pravim kešom.
+/// <c>cache info</c> and <c>cache clear</c> (decisions.md, "The <c>cache</c> command"): the path, the number of entries and the size, and deleting
+/// only <c>*.json</c> entries directly in the cache folder. An empty or missing cache is a success. Every test works on a
+/// temporary folder, never on the real cache.
 /// </summary>
 public sealed class CacheCommandTests : IDisposable
 {
@@ -70,7 +70,7 @@ public sealed class CacheCommandTests : IDisposable
         File.Exists(b).ShouldBeFalse();
     }
 
-    /// <summary>Briše se samo ono što je unos keša: <c>*.json</c> direktno u folderu.</summary>
+    /// <summary>Only cache entries are deleted: <c>*.json</c> directly in the folder.</summary>
     [Fact]
     public async Task CacheClear_OtherFilesAndSubfolders_ShouldStay()
     {
@@ -92,8 +92,8 @@ public sealed class CacheCommandTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]   // prazan folder
-    [InlineData(true)]    // folder ne postoji
+    [InlineData(false)]   // empty folder
+    [InlineData(true)]    // the folder does not exist
     public async Task CacheClear_EmptyOrMissing_ShouldSucceedWithMessage(bool missing)
     {
         // Arrange

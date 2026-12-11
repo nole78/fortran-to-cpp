@@ -13,8 +13,8 @@ namespace Fortran2Cpp.Cli.Commands;
 
 public static class ConvertCommand
 {
-    /// <param name="terminal">da li su stdout i stderr terminal, za <c>--style auto</c></param>
-    /// <param name="aiNameSuggesterFactory">opciona zamena za Ollama, prvenstveno za testove</param>
+    /// <param name="terminal">whether stdout and stderr are terminals, for <c>--style auto</c></param>
+    /// <param name="aiNameSuggesterFactory">an optional replacement for Ollama, mainly for tests</param>
     public static Command Create(
         TerminalInfo? terminal = null,
         Func<AiSettings, INameSuggester?>? aiNameSuggesterFactory = null)
@@ -32,7 +32,7 @@ public static class ConvertCommand
         ai.AddTo(convert);
         style.AddTo(convert);
 
-        // Opcije provere uz --no-verify ne bi ništa uradile, pa se ne prihvataju bez reči
+        // Verification options with --no-verify would do nothing, so they are not accepted silently
         convert.Validators.Add(result =>
         {
             if (result.GetValue(noVerifyOpt) && verification.AnySpecified(result))
@@ -41,7 +41,7 @@ public static class ConvertCommand
 
         convert.SetAction(async parse =>
         {
-            // Writer-i iz poziva (CliApp), da bi testovi mogli da uhvate izlaz
+            // Writers from the call (CliApp), so tests can capture the output
             var stdout = parse.InvocationConfiguration.Output;
             var stderr = parse.InvocationConfiguration.Error;
 
@@ -50,7 +50,7 @@ public static class ConvertCommand
             if (sample is null)
                 return (int)ExitCode.IncorrectUse;
 
-            // Izveštaj provere ide na stderr, kao i sve poruke alata (odluke, „convert sa proverom” #5)
+            // The verification report goes to stderr, like all tool messages (decisions, "convert with verification" #5)
             var writer = ReportWriters.Create(sample.SourcePath, style.Bind(parse), terminal ?? TerminalInfo.None, stderr, report: stderr, reportIsStdout: false);
 
             var aiSettings = ai.Bind(parse);
@@ -99,20 +99,20 @@ public static class ConvertCommand
                 return (int)ExitCode.IncorrectUse;
             }
 
-            // Tacne promene AI imena idu na stderr, da stdout ostane samo C++ (odluke, CLI #2)
+            // The exact AI name changes go to stderr, so stdout stays pure C++ (decisions, CLI #2)
             foreach (var change in result.NameChanges ?? [])
                 stderr.WriteLine($"AI name: {change.From} -> {change.To} (unit {change.UnitName})");
 
-            // Dijagnostike idu na stderr, da stdout ostane čist C++ (odluke, CLI #2)
+            // Diagnostics go to stderr, so stdout stays pure C++ (decisions, CLI #2)
             writer.WriteDiagnostics(result.Diagnostics.Ordered());
             writer.WriteTranslationSummary(result.Diagnostics, cppGenerated: result.Cpp is not null);
 
-            // Bez C++ koda se ništa ne upisuje, ni folder ni runtime (ugovor #8)
+            // Without C++ code nothing is written, neither the folder nor the runtime (contract #8)
             if (result.Cpp is null)
                 return (int)ExitCode.TranslationFailed;
 
-            // Provera se priprema posle prevoda, a pre pisanja: greška prevoda se prijavi i bez kompajlera,
-            // a alat ili folder ulaza koji fali ne ostavlja pola projekta (odluke, „convert sa proverom” #2)
+            // Verification is set up after translation but before writing: a translation error is reported even without compilers,
+            // and a missing tool or inputs folder does not leave half a project behind (decisions, "convert with verification" #2)
             VerificationRun? run = null;
             if (!parse.GetValue(noVerifyOpt))
             {
@@ -126,7 +126,7 @@ public static class ConvertCommand
             {
                 stdout.Write(result.Cpp);
 
-                // Bez -o se prevod za proveru upisuje u privremeni folder provere
+                // Without -o, the translation for verification is written to the verification temp folder
                 return run is null
                     ? (int)ExitCode.Success
                     : (int)await run.RunGeneratedAsync(sample, result.Cpp, writer);
@@ -136,7 +136,7 @@ public static class ConvertCommand
             if (cppPath is null)
                 return (int)ExitCode.IncorrectUse;
 
-            // Izveštaj ide na stderr da stdout ostane čist C++ (odluke, CLI #2)
+            // The report goes to stderr so stdout stays pure C++ (decisions, CLI #2)
             return run is null
                 ? (int)ExitCode.Success
                 : (int)await run.RunAsync(sample, cppPath, writer);
@@ -145,11 +145,11 @@ public static class ConvertCommand
         return convert;
     }
 
-    // Upisuje <sample>.cpp i kopiju f2c/ u izlazni folder (odluke, CLI #2, #3, #4).
-    // Vraća putanju do upisanog .cpp, ili null kad upis ne uspe (razlog je već na stderr).
+    // Writes <sample>.cpp and a copy of f2c/ to the output folder (decisions, CLI #2, #3, #4).
+    // Returns the path to the written .cpp, or null when writing fails (the reason is already on stderr).
     private static string? WriteProject(DirectoryInfo output, string sampleName, string cpp, TextWriter stderr)
     {
-        // Runtime se traži pre pisanja, da ne ostane pola projekta
+        // The runtime is located before writing, so half a project is not left behind
         var runtimePath = RuntimeLibrary.Locate();
         if (runtimePath is null)
         {

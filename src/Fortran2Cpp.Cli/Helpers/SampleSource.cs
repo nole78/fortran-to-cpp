@@ -1,17 +1,17 @@
 namespace Fortran2Cpp.Cli.Helpers;
 
 /// <summary>
-/// Fortran fajl koji se prevodi i ime uzorka po kom se zove generisani <c>.cpp</c> (odluke, CLI #3).
+/// The Fortran file being translated and the sample name the generated <c>.cpp</c> is named after (decisions, CLI #3).
 /// </summary>
-/// <param name="SourcePath">Apsolutna putanja do <c>.f90</c> fajla.</param>
-/// <param name="SampleName">Ime <c>.f90</c> fajla bez ekstenzije, a za <c>main.f90</c> ime njegovog foldera.</param>
+/// <param name="SourcePath">The absolute path to the <c>.f90</c> file.</param>
+/// <param name="SampleName">The name of the <c>.f90</c> file without the extension, and for <c>main.f90</c> the name of its folder.</param>
 public sealed record SampleSource(string SourcePath, string SampleName)
 {
     private const string MainFile = "main.f90";
 
     /// <summary>
-    /// Ulaz je putanja do <c>.f90</c> fajla ili do foldera uzorka koji ima <c>main.f90</c> (odluke, CLI #5).
-    /// Kad ulaz ne valja, ispisuje razlog na <paramref name="stderr"/> i vraća <c>null</c>.
+    /// The input is a path to a <c>.f90</c> file or to a sample folder that has <c>main.f90</c> (decisions, CLI #5).
+    /// When the input is not valid, prints the reason to <paramref name="stderr"/> and returns <c>null</c>.
     /// </summary>
     public static SampleSource? Resolve(string inputPath, TextWriter stderr)
     {
@@ -44,7 +44,7 @@ public sealed record SampleSource(string SourcePath, string SampleName)
         return null;
     }
 
-    // Isto pravilo kao u Verifier-u (odluke, Verifikacija #9), da prevod i izvršni fajlovi imaju isto ime.
+    // The same rule as in the Verifier (decisions, Verification #9), so the translation and the executables have the same name.
     private static string GetSampleName(string fullPath)
     {
         var fileName = Path.GetFileNameWithoutExtension(fullPath);

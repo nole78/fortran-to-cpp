@@ -5,15 +5,15 @@ using Fortran2Cpp.Core.Semantics;
 
 namespace Fortran2Cpp.Core.CodeGen.Declarations;
 
-// CHARACTER promenljive kao FixedString (odluke.md, runtime #6).
+// CHARACTER variables as FixedString (decisions.md, runtime #6).
 public partial class DeclEmitter
 {
     /// <summary>
-    /// Piše <c>CHARACTER</c> promenljivu kao <c>FixedString ime(dužina[, početna vrednost]);</c>.
-    /// <c>FixedString</c> nema podrazumevani konstruktor, pa dužina uvek mora da se prosledi.
-    /// Konstanta dobija <c>const</c>, a ne <c>constexpr</c>, jer <c>FixedString</c> nije literal tip.
+    /// Writes a <c>CHARACTER</c> variable as <c>FixedString name(length[, initial value]);</c>.
+    /// <c>FixedString</c> has no default constructor, so the length must always be passed.
+    /// A constant gets <c>const</c>, not <c>constexpr</c>, because <c>FixedString</c> is not a literal type.
     /// </summary>
-    /// <exception cref="NotSupportedException">Isto kao <see cref="GetStringInitializer"/>.</exception>
+    /// <exception cref="NotSupportedException">Same as <see cref="GetStringInitializer"/>.</exception>
     private void EmitString(VariableSymbol decl)
     {
         var line = new StringBuilder(Storage(decl));
@@ -27,14 +27,14 @@ public partial class DeclEmitter
     }
 
     /// <summary>
-    /// Vraća argumente konstruktora <c>FixedString</c>-a, bez zagrada: <c>20</c> ili <c>20, "Ana"</c>.
-    /// Različita dužina literala nije konverzija (<see cref="ConversionKind.Same"/>): <c>FixedString</c> sam
-    /// odseca ili dopunjava razmacima.
+    /// Returns the <c>FixedString</c> constructor arguments, without parentheses: <c>20</c> or <c>20, "Ana"</c>.
+    /// A different literal length is not a conversion (<see cref="ConversionKind.Same"/>): <c>FixedString</c> itself
+    /// truncates or pads with blanks.
     /// </summary>
     /// <exception cref="NotSupportedException">
-    /// Ako je <c>CharLength</c> <c>null</c> (<c>len=*</c>): to sme samo dummy argument, koga pozivalac ne šalje
-    /// ovde, i PARAMETER, kome analizator treba da upiše dužinu vrednosti. Takođe ako inicijalizator nije
-    /// string (npr. <c>character(len=5) :: s = 5</c>), što mora da odbije SemanticAnalyzer (F2C2006).
+    /// If <c>CharLength</c> is <c>null</c> (<c>len=*</c>): only a dummy argument may have that, and the caller does not send it
+    /// here, or a PARAMETER, for which the analyzer must record the value's length. Also if the initializer is not
+    /// a string (e.g. <c>character(len=5) :: s = 5</c>), which SemanticAnalyzer must reject (F2C2006).
     /// </exception>
     private string GetStringInitializer(VariableSymbol decl)
     {
@@ -46,8 +46,8 @@ public partial class DeclEmitter
             : GetStringArguments(decl, decl.Initializer);
     }
 
-    /// <summary>Argumenti <c>FixedString</c>-a sa vrednošću: <c>20, "Ana"</c>.</summary>
-    /// <exception cref="NotSupportedException">Isto kao <see cref="GetStringInitializer"/>.</exception>
+    /// <summary><c>FixedString</c> arguments with a value: <c>20, "Ana"</c>.</summary>
+    /// <exception cref="NotSupportedException">Same as <see cref="GetStringInitializer"/>.</exception>
     private string GetStringArguments(VariableSymbol decl, Expr value)
     {
         if (decl.Type.CharLength is null)

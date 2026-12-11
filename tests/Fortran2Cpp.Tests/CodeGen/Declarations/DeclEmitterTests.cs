@@ -9,15 +9,15 @@ using Shouldly;
 namespace Fortran2Cpp.Tests.CodeGen.Declarations;
 
 /// <summary>
-/// Testovi za DeclEmitter: jedna promenljiva (<see cref="VariableSymbol"/>) daje jednu C++ deklaraciju
-/// (odluka od 2026-12-02, #2). Tip dolazi iz modela (ugovor #5 i #6), promenljiva bez inicijalizatora
-/// kreće od nule (napomene za CodeGen, 2026-11-27), PARAMETER postaje <c>constexpr</c>/<c>const</c> (issue #14),
-/// a niz postaje <c>Array&lt;T, Rank&gt;</c> (odluka „Nizovi u CodeGen-u”, issue #16).
-/// Gde deklaracija završava (namespace ili telo funkcije) i filtriranje po Kind testira CodeGeneratorTests.
+/// Tests for DeclEmitter: one variable (<see cref="VariableSymbol"/>) gives one C++ declaration
+/// (decision from 2026-12-02, #2). The type comes from the model (contract #5 and #6), a variable without an initializer
+/// starts at zero (notes for CodeGen, 2026-11-27), a PARAMETER becomes <c>constexpr</c>/<c>const</c> (issue #14),
+/// and an array becomes <c>Array&lt;T, Rank&gt;</c> (decision "Arrays in CodeGen", issue #16).
+/// Where the declaration ends up (namespace or function body) and filtering by Kind are tested by CodeGeneratorTests.
 /// </summary>
 public partial class DeclEmitterTests
 {
-    // xUnit pravi novu instancu klase za svaki test, pa writer, bag i builder nisu deljeni između testova.
+    // xUnit creates a new class instance for every test, so the writer, bag and builder are not shared between tests.
     private readonly DiagnosticBag _diagnostics = new();
     private readonly CppWriter _writer = new();
     private readonly SemanticModelBuilder _builder = new();
@@ -29,8 +29,8 @@ public partial class DeclEmitterTests
     }
 
     /// <summary>
-    /// Emiter se pravi tek posle Arrange-a: <c>SemanticModelBuilder.Build()</c> kopira rečnike,
-    /// pa model napravljen u konstruktoru ne bi video promenljive ni tipove koje test kasnije doda.
+    /// The emitter is created only after Arrange: <c>SemanticModelBuilder.Build()</c> copies the dictionaries,
+    /// so a model built in the constructor would not see variables or types the test adds later.
     /// </summary>
     private DeclEmitter CreateEmitter()
     {
@@ -56,7 +56,7 @@ public partial class DeclEmitterTests
         _ => throw new ArgumentOutOfRangeException(nameof(baseType)),
     };
 
-    /// <summary>Tip literala onako kako bi ga zapisao SemanticAnalyzer; null za izraz koji nije literal.</summary>
+    /// <summary>The literal's type as the SemanticAnalyzer would record it; null for an expression that is not a literal.</summary>
     private static FortranType? LiteralType(Expr expr) => expr switch
     {
         IntLiteral => FortranType.Integer,
@@ -68,8 +68,8 @@ public partial class DeclEmitterTests
     };
 
     /// <summary>
-    /// Svaki izraz koji CodeGen čita mora da ima tip u modelu (ugovor #6). Literalu ga dodeljuje ovde;
-    /// složen izraz (npr. <c>n * 2</c>) test tipizuje sam, čvor po čvor.
+    /// Every expression CodeGen reads must have a type in the model (contract #6). A literal gets it here;
+    /// a compound expression (e.g. <c>n * 2</c>) is typed by the test itself, node by node.
     /// </summary>
     private void TypeLiteral(Expr? initializer)
     {
@@ -90,7 +90,7 @@ public partial class DeclEmitterTests
             initializer: initializer, constantValue: value, declaredAt: L(2));
     }
 
-    /// <summary>Emituje promenljive redom, jednim emiterom, i vraća sve što je napisano.</summary>
+    /// <summary>Emits the variables in order, with one emitter, and returns everything that was written.</summary>
     private string Emit(params VariableSymbol[] variables)
     {
         var emitter = CreateEmitter();
@@ -100,7 +100,7 @@ public partial class DeclEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // Promenljiva bez inicijalizatora kreće od nule
+    // A variable without an initializer starts at zero
     // ---------------------------------------------------------------------
 
     /// <summary>
@@ -110,8 +110,8 @@ public partial class DeclEmitterTests
     /// double precision :: a
     /// logical :: a
     /// </code>
-    /// gfortran promenljive glavnog programa kreću od nule, a ista deklaracija ide i u telo
-    /// funkcije, gde C++ ne nulira lokalne promenljive.
+    /// gfortran main program variables start at zero, and the same declaration also goes into a function
+    /// body, where C++ does not zero local variables.
     /// </summary>
     [Theory]
     [InlineData(BaseType.Integer, "int a = 0;\n")]
@@ -134,7 +134,7 @@ public partial class DeclEmitterTests
     /// <code>
     /// character(len=20) :: ime
     /// </code>
-    /// FixedString nema podrazumevani konstruktor: dužina se prosleđuje, a sadržaj su razmaci.
+    /// FixedString has no default constructor: the length is passed, and the content is blanks.
     /// </summary>
     [Theory]
     [InlineData(1)]
@@ -158,8 +158,8 @@ public partial class DeclEmitterTests
     ///   x = 2.0
     /// end program p
     /// </code>
-    /// Implicitne promenljive nemaju TypeDecl čvor, ali su u UnitSymbol.Variables sa tipom po
-    /// prvom slovu (I–N → INTEGER, ostalo REAL), pa se deklarišu isto kao deklarisane (ugovor #5).
+    /// Implicit variables have no TypeDecl node, but they are in UnitSymbol.Variables with a type from the
+    /// first letter (I–N → INTEGER, otherwise REAL), so they are declared like declared ones (contract #5).
     /// </summary>
     [Theory]
     [InlineData("i", BaseType.Integer, "int i = 0;\n")]
@@ -177,7 +177,7 @@ public partial class DeclEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // Promenljiva sa inicijalizatorom
+    // A variable with an initializer
     // ---------------------------------------------------------------------
 
     public static TheoryData<FortranType, Expr, string> InitializedScalars => new()
@@ -199,7 +199,7 @@ public partial class DeclEmitterTests
     /// double precision :: a = 1.5d0
     /// logical :: a = .true.
     /// </code>
-    /// Inicijalizator je AST izraz i prevodi se kao svaki drugi izraz (ExprEmitter), umesto nule.
+    /// The initializer is an AST expression and is translated like any other expression (ExprEmitter), instead of zero.
     /// </summary>
     [Theory]
     [MemberData(nameof(InitializedScalars))]
@@ -219,7 +219,7 @@ public partial class DeclEmitterTests
     /// <code>
     /// character(len=20) :: ime = 'Ana'
     /// </code>
-    /// Runtime: <c>FixedString(length, initial)</c>; dužina ostaje 20, ostatak su razmaci.
+    /// Runtime: <c>FixedString(length, initial)</c>; the length stays 20, the rest is blanks.
     /// </summary>
     [Fact]
     public void Emit_CharacterWithInitializer_ShouldPassLengthAndInitialValue()
@@ -257,7 +257,7 @@ public partial class DeclEmitterTests
     /// double precision, parameter :: c = 3.14d0
     /// logical, parameter :: c = .false.
     /// </code>
-    /// Realna konstanta zadržava originalni tekst literala (ugovor #9).
+    /// A real constant keeps the original text of the literal (contract #9).
     /// </summary>
     [Theory]
     [MemberData(nameof(ScalarConstants))]
@@ -277,7 +277,7 @@ public partial class DeclEmitterTests
     /// <code>
     /// character(len=3), parameter :: oznaka = 'abc'
     /// </code>
-    /// FixedString nije literal tip, pa <c>constexpr</c> ne bi kompajlirao; ide <c>const</c>.
+    /// FixedString is not a literal type, so <c>constexpr</c> would not compile; <c>const</c> is used.
     /// </summary>
     [Fact]
     public void Emit_CharacterParameter_ShouldBeConst()
@@ -297,7 +297,7 @@ public partial class DeclEmitterTests
     /// integer, parameter :: n = 3
     /// integer, parameter :: m = n * 2
     /// </code>
-    /// Konstanta koja zavisi od druge zadržava izraz (ne samo izračunatu vrednost 6).
+    /// A constant that depends on another keeps the expression (not just the computed value 6).
     /// </summary>
     [Fact]
     public void Emit_ParameterReferencingOtherParameter_ShouldKeepExpression()
@@ -321,7 +321,7 @@ public partial class DeclEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // Konverzija inicijalizatora (ugovor #11, odluka od 2026-12-02 #6 i #7)
+    // Initializer conversion (contract #11, decision from 2026-12-02 #6 and #7)
     // ---------------------------------------------------------------------
 
     public static TheoryData<FortranType, Expr, string> ConvertedInitializers => new()
@@ -346,7 +346,7 @@ public partial class DeclEmitterTests
     /// integer :: a = 2.7
     /// integer :: a = 2.7d0
     /// </code>
-    /// Tip inicijalizatora (GetType) se razlikuje od tipa promenljive, pa ide static_cast u tip promenljive.
+    /// The initializer type (GetType) differs from the variable type, so a static_cast to the variable type is used.
     /// </summary>
     [Theory]
     [MemberData(nameof(ConvertedInitializers))]
@@ -366,8 +366,8 @@ public partial class DeclEmitterTests
     /// <code>
     /// double precision :: d = 0.1
     /// </code>
-    /// <c>0.1</c> je REAL(4), pa gfortran upisuje 0.100000001490116..., ne 0.1. Literal mora da ostane
-    /// <c>0.1f</c> i tek onda da se proširi, inače se izlaz razlikuje od gfortranovog.
+    /// <c>0.1</c> is REAL(4), so gfortran stores 0.100000001490116..., not 0.1. The literal must stay
+    /// <c>0.1f</c> and only then be widened, otherwise the output differs from gfortran's.
     /// </summary>
     [Fact]
     public void Emit_RealLiteralIntoDouble_ShouldKeepSinglePrecisionLiteral()
@@ -387,7 +387,7 @@ public partial class DeclEmitterTests
     /// integer :: n
     /// real :: x = n * 2
     /// </code>
-    /// Fortran prvo računa <c>n * 2</c> celobrojno, pa tek onda konvertuje, pa cast obuhvata ceo izraz.
+    /// Fortran first computes <c>n * 2</c> as an integer and only then converts, so the cast covers the whole expression.
     /// </summary>
     [Fact]
     public void Emit_CompositeInitializerOfDifferentType_ShouldCastWholeExpression()
@@ -414,7 +414,7 @@ public partial class DeclEmitterTests
     /// <code>
     /// real, parameter :: c = 3
     /// </code>
-    /// static_cast je dozvoljen u constexpr, pa konstanta ostaje constexpr.
+    /// static_cast is allowed in constexpr, so the constant stays constexpr.
     /// </summary>
     [Fact]
     public void Emit_ParameterWithInitializerOfDifferentType_ShouldBeConstexprWithCast()
@@ -433,7 +433,7 @@ public partial class DeclEmitterTests
     /// <code>
     /// character(len=3) :: s = 'abcdef'
     /// </code>
-    /// Različita dužina stringa nije konverzija tipa: FixedString sam odseca na 3 znaka.
+    /// A different string length is not a type conversion: FixedString truncates to 3 characters itself.
     /// </summary>
     [Fact]
     public void Emit_CharacterInitializerOfDifferentLength_ShouldNotCast()
@@ -464,8 +464,8 @@ public partial class DeclEmitterTests
     /// logical :: a = 0
     /// integer :: a = .true.
     /// </code>
-    /// gfortranovo proširenje: broj ≠ 0 je .true., a .true. je 1. C++ konvertuje int ↔ bool isto,
-    /// pa ide bez static_cast (TypeConversions: Implicit, odluka od 2026-12-02 #8).
+    /// gfortran's extension: a number ≠ 0 is .true., and .true. is 1. C++ converts int ↔ bool the same way,
+    /// so no static_cast is needed (TypeConversions: Implicit, decision from 2026-12-02 #8).
     /// </summary>
     [Theory]
     [MemberData(nameof(IntegerLogicalInitializers))]
@@ -519,9 +519,9 @@ public partial class DeclEmitterTests
     /// character(len=5) :: a = .true.
     /// character(len=5) :: a = 2.5
     /// </code>
-    /// gfortran ove parove odbija ("Cannot convert ..."), pa ih mora odbiti SemanticAnalyzer (F2C2006)
-    /// i CodeGen ih nikad ne vidi. Ako ipak stignu, to je bug u alatu: izuzetak, a ne tiho pogrešan
-    /// C++ (npr. <c>static_cast&lt;int&gt;("x")</c> ili <c>float a = ;</c>).
+    /// gfortran rejects these pairs ("Cannot convert ..."), so the SemanticAnalyzer must reject them (F2C2006)
+    /// and CodeGen never sees them. If they arrive anyway, it is a bug in the tool: an exception, not silently wrong
+    /// C++ (e.g. <c>static_cast&lt;int&gt;("x")</c> or <c>float a = ;</c>).
     /// </summary>
     [Theory]
     [MemberData(nameof(InvalidInitializers))]
@@ -554,8 +554,8 @@ public partial class DeclEmitterTests
     /// integer :: a = 2.7
     /// integer :: a = 2.7d0
     /// </code>
-    /// Odsecanje decimala menja vrednost, pa ide upozorenje F2C4001 (odluka od 2026-12-02 #7).
-    /// Upozorenje ne blokira generisanje, pa se deklaracija i dalje piše.
+    /// Truncating the decimals changes the value, so warning F2C4001 is reported (decision from 2026-12-02 #7).
+    /// The warning does not block generation, so the declaration is still written.
     /// </summary>
     [Theory]
     [MemberData(nameof(RealInitializers))]
@@ -582,7 +582,7 @@ public partial class DeclEmitterTests
         { FortranType.Double, Int(1) },
         // double precision :: a = 0.1
         { FortranType.Double, Real("0.1") },
-        // real :: a = 1.5d0 (gubi se samo preciznost, odluka #7)
+        // real :: a = 1.5d0 (only precision is lost, decision #7)
         { FortranType.Real, Dbl("1.5d0") },
         // integer :: a = 5
         { FortranType.Integer, Int(5) },
@@ -651,8 +651,8 @@ public partial class DeclEmitterTests
     /// <code>
     /// integer :: a
     /// </code>
-    /// unutar <c>int main()</c>. Uvlačenje je posao CppWriter-a (jedan tab po nivou,
-    /// odluka od 2026-12-01), pa emiter ne dodaje svoje razmake ni prazne linije.
+    /// inside <c>int main()</c>. Indentation is CppWriter's job (one tab per level,
+    /// decision from 2026-12-01), so the emitter adds no spaces or blank lines of its own.
     /// </summary>
     [Fact]
     public void Emit_InsideOpenBlock_ShouldUseWriterIndentation()
@@ -669,7 +669,7 @@ public partial class DeclEmitterTests
     }
 
     /// <summary>
-    /// Deklaracije iz uzorka <c>samples/free-form/07_tipovi.f90</c>:
+    /// Declarations from the sample <c>samples/free-form/07_tipovi.f90</c>:
     /// <code>
     /// integer, parameter :: n = 3
     /// real(8) :: x, y
@@ -678,7 +678,7 @@ public partial class DeclEmitterTests
     /// character(len=20) :: ime
     /// logical :: ok
     /// </code>
-    /// <c>real(8)</c> SemanticAnalyzer predaje kao DOUBLE PRECISION (FortranType nema kind).
+    /// The SemanticAnalyzer passes <c>real(8)</c> as DOUBLE PRECISION (FortranType has no kind).
     /// </summary>
     [Fact]
     public Task Emit_Sample07Declarations_ShouldMatchSnapshot()

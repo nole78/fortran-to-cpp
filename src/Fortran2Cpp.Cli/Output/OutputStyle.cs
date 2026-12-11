@@ -1,14 +1,14 @@
 namespace Fortran2Cpp.Cli.Output;
 
-/// <summary>Izgled ispisa dijagnostika i izveštaja provere (odluke, „Čitljiv ispis i <c>explain</c> (#79)”).</summary>
+/// <summary>How diagnostics and the verification report are printed (decisions, "Readable output and <c>explain</c> (#79)").</summary>
 public enum OutputStyle
 {
-    /// <summary><c>Pretty</c> samo kad je izlaz na koji ide taj deo ispisa terminal, inače <c>Plain</c>.</summary>
+    /// <summary><c>Pretty</c> only when the output that part goes to is a terminal, otherwise <c>Plain</c>.</summary>
     Auto,
 
-    /// <summary>Isečak koda, savet i sažetak; boje samo na terminalu i bez <c>NO_COLOR</c>.</summary>
+    /// <summary>A code snippet, a hint and a summary; colors only on a terminal and without <c>NO_COLOR</c>.</summary>
     Pretty,
 
-    /// <summary>Jedan red po dijagnostici i izveštaju, za skripte, CI i agente.</summary>
+    /// <summary>One line per diagnostic and report entry, for scripts, CI and agents.</summary>
     Plain
 }

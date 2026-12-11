@@ -10,8 +10,8 @@ using Shouldly;
 namespace Fortran2Cpp.Tests.Cli.Output;
 
 /// <summary>
-/// <c>plain</c> je ugovor za skripte, CI i agente (<c>docs/odluke.md</c>, CLI #2): isti redovi kao pre
-/// issue-a #79, na istim izlazima.
+/// <c>plain</c> is the contract for scripts, CI and agents (<c>docs/decisions.md</c>, CLI #2): the same lines as before
+/// issue #79, on the same outputs.
 /// </summary>
 public sealed class PlainReportWriterTests
 {

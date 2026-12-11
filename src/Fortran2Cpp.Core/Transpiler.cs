@@ -26,16 +26,16 @@ public sealed class Transpiler
         {
             var tree = ParseSource(source, file, diag);
             if (diag.HasErrors)
-                return new FrontendResult(null, null, diag);   // pokvaren parse stablo se ne gradi dalje
+                return new FrontendResult(null, null, diag);   // a broken parse tree is not processed further
 
             var ast = (CompilationUnit)new AstBuilder(file, diag).Visit(tree);
             UnsupportedDetector.Check(ast, diag);
             var model = new SemanticAnalyzer(diag).Analyze(ast);
             return new FrontendResult(ast, model, diag);
         }
-        catch (Exception ex)   // greška u samom alatu, ne u korisnikovom kodu
+        catch (Exception ex)   // a bug in the tool itself, not in the user's code
         {
-            diag.Error(DiagnosticCodes.InternalError, $"Interna greška alata: {ex.Message}", SourceSpan.None);
+            diag.Error(DiagnosticCodes.InternalError, $"Internal tool error: {ex.Message}", SourceSpan.None);
             return new FrontendResult(null, null, diag);
         }
     }
@@ -75,7 +75,7 @@ public sealed class Transpiler
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var suggestions = await nameSuggester.SuggestAsync(front.Model, unit, names, cancellationToken);
-                // Rezultat funkcije menja ime samo zajedno sa funkcijom, pa nema svoj red
+                // A function result changes its name only together with the function, so it has no line of its own
                 var renamable = unit.Variables.Where(v => v.Kind != VariableKind.FunctionResult).Cast<Symbol>().ToList();
                 if (unit.Kind != UnitKind.Program) renamable.Insert(0, unit);
 
@@ -94,12 +94,12 @@ public sealed class Transpiler
         string? cpp = null;
         try
         {
-            // Generate sam vraća null ako dijagnostike ne dozvoljavaju generisanje
+            // Generate itself returns null if the diagnostics do not allow generation
             cpp = new CodeGenerator(front.Diagnostics, front.Model, front.Ast, names).Generate();
         }
-        catch (InvalidOperationException ex)   // model nije saglasan sa AST-om: greška u alatu, ne u korisnikovom kodu
+        catch (InvalidOperationException ex)   // the model does not match the AST: a bug in the tool, not in the user's code
         {
-            front.Diagnostics.Error(DiagnosticCodes.InternalError, $"Interna greška alata: {ex.Message}", SourceSpan.None);
+            front.Diagnostics.Error(DiagnosticCodes.InternalError, $"Internal tool error: {ex.Message}", SourceSpan.None);
         }
 
         return new TranspileResult(front.Diagnostics, cpp, nameChanges);

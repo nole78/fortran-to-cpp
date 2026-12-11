@@ -3,14 +3,14 @@ using System.CommandLine.Parsing;
 
 namespace Fortran2Cpp.Cli.Options;
 
-/// <summary>Podešavanja provere iz komandne linije: timeout jednog pokretanja (CLI #8) i folder ulaza (CLI #5).</summary>
-/// <param name="Timeout">Koliko najduže sme da radi jedno pokretanje programa.</param>
-/// <param name="Inputs">Vrednost <c>--inputs</c>, ili <c>null</c> ako nije zadata.</param>
+/// <summary>Command-line verification settings: the timeout of a single run (CLI #8) and the inputs folder (CLI #5).</summary>
+/// <param name="Timeout">How long a single program run may take at most.</param>
+/// <param name="Inputs">The value of <c>--inputs</c>, or <c>null</c> if not given.</param>
 public sealed record VerificationSettings(TimeSpan Timeout, DirectoryInfo? Inputs);
 
 /// <summary>
-/// Opcije provere (<c>--timeout</c>, <c>--inputs</c>) koje dele <c>verify</c> i <c>convert</c>.
-/// Svaka komanda pravi svoju instancu, pa ih dodaje sa <see cref="AddTo"/> i čita sa <see cref="Bind"/>.
+/// Verification options (<c>--timeout</c>, <c>--inputs</c>) shared by <c>verify</c> and <c>convert</c>.
+/// Each command creates its own instance, adds it with <see cref="AddTo"/> and reads it with <see cref="Bind"/>.
 /// </summary>
 public sealed class VerificationOptions
 {
@@ -45,7 +45,7 @@ public sealed class VerificationOptions
     public VerificationSettings Bind(ParseResult parse) =>
         new(TimeSpan.FromMilliseconds(parse.GetValue(Timeout)), parse.GetValue(Inputs));
 
-    /// <summary>Da li je korisnik zadao bar jednu od opcija (podrazumevana vrednost se ne računa).</summary>
+    /// <summary>Whether the user gave at least one of the options (the default value does not count).</summary>
     public bool AnySpecified(CommandResult result) =>
         result.GetResult(Timeout) is { Implicit: false } || result.GetResult(Inputs) is { Implicit: false };
 }

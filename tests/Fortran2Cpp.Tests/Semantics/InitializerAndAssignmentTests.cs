@@ -12,12 +12,12 @@ public class InitializerAndAssignmentTests
     private static DiagnosticBag Analyze(string body) =>
         Fortran2Cpp.Core.Transpiler
             .Analyze($"program p\nimplicit none\n{body}\nend program p\n", "test.f90")
-            .Diagnostics;   // preimenujte u Diagnostics ako ste popravili FrontendResult
+            .Diagnostics;   // rename to Diagnostics if you fixed FrontendResult
 
     private static bool HasTypeMismatch(DiagnosticBag diag) =>
         diag.Any(d => d.Code == DiagnosticCodes.TypeMismatch && d.Severity == Severity.Error);
 
-    // --- integer <-> logical je dozvoljeno ---
+    // --- integer <-> logical is allowed ---
 
     [Theory]
     [InlineData("integer :: n = .true.")]
@@ -27,7 +27,7 @@ public class InitializerAndAssignmentTests
     public void Analyze_IntegerLogicalConversion_IsAllowed(string body) =>
         HasTypeMismatch(Analyze(body)).ShouldBeFalse();
 
-    // --- nedozvoljene kombinacije ---
+    // --- disallowed combinations ---
 
     [Theory]
     [InlineData("real :: x = .true.")]
@@ -51,7 +51,7 @@ public class InitializerAndAssignmentTests
     public void Analyze_ValidInitializers_HasNoErrors(string body) =>
         Analyze(body).HasErrors.ShouldBeFalse();
 
-    // --- kriterijum prihvatanja: svaki par osnovnih tipova ---
+    // --- acceptance criterion: every pair of base types ---
 
     private static readonly (BaseType Type, string Decl, string Literal)[] Kinds =
     [
@@ -75,7 +75,7 @@ public class InitializerAndAssignmentTests
         var src = Kinds.Single(k => k.Type == from);
         var dst = Kinds.Single(k => k.Type == to);
 
-        // Get(target, source): target je promenljiva (to), source je vrednost (from)
+        // Get(target, source): target is the variable (to), source is the value (from)
         var expectError = TypeConversions.Get(to, from) == ConversionKind.Invalid;
 
         var initializer = Analyze($"{dst.Decl} :: x = {src.Literal}");

@@ -9,7 +9,7 @@ public static class VerifyCommand
 {
     static readonly string[] AllowedExtensions = [".cpp", ".cc", ".cxx"];
 
-    /// <param name="terminal">da li su stdout i stderr terminal, za <c>--style auto</c></param>
+    /// <param name="terminal">whether stdout and stderr are terminals, for <c>--style auto</c></param>
     public static Command Create(TerminalInfo? terminal = null)
     {
         var fortranInputArg = new Argument<string>("fortran") { Description = "Fortran source file (.f90) or sample folder containing main.f90" };
@@ -23,7 +23,7 @@ public static class VerifyCommand
 
         verify.SetAction(async parse =>
         {
-            // Writer-i iz poziva (CliApp), da bi testovi mogli da uhvate izlaz
+            // Writers from the call (CliApp), so tests can capture the output
             var stdout = parse.InvocationConfiguration.Output;
             var stderr = parse.InvocationConfiguration.Error;
 
@@ -40,7 +40,7 @@ public static class VerifyCommand
             if (run is null)
                 return (int)ExitCode.IncorrectUse;
 
-            // Izveštaj ide na stdout: verify ne piše ništa drugo tamo
+            // The report goes to stdout: verify writes nothing else there
             var writer = ReportWriters.Create(sample.SourcePath, style.Bind(parse), terminal ?? TerminalInfo.None, stderr, report: stdout, reportIsStdout: true);
             return (int)await run.RunAsync(sample, cppFilePath, writer);
         });

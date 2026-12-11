@@ -203,7 +203,7 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
         for (int i = 0; i < parameters.Length; i++)
         {
             var p = parameters[i];
-            var name = p.ID()?.GetText().ToLowerInvariant();    // "kind", "len" ili null
+            var name = p.ID()?.GetText().ToLowerInvariant();    // "kind", "len" or null
             bool isStar = p.expr() == null;                      // character(len=*)
             Expr? value = isStar ? null : Build<Expr>(p.expr());
 
@@ -451,7 +451,7 @@ public sealed class AstBuilder : FortranBaseVisitor<Node>
             Span(ctx));
     }
 
-    // RECURSIVE ne menja prevod (C++ funkcija sme da zove samu sebe), pa se ne pamti u AST-u
+    // RECURSIVE does not change the translation (a C++ function may call itself), so it is not recorded in the AST
     private void CheckPrefix(FortranParser.ProcPrefixContext? prefix)
     {
         if (prefix != null && !prefix.GetText().Equals("recursive", StringComparison.OrdinalIgnoreCase))

@@ -7,8 +7,8 @@ using Shouldly;
 namespace Fortran2Cpp.Tests.CodeGen.Expressions;
 
 /// <summary>
-/// Issue #17: poziv funkcije i argumenti. Argument koji nije promenljiva mora da se kompajlira i kad je
-/// parametar <c>T&amp;</c> (kompajliranje proverava <c>EndToEnd/ProcedureTests</c>).
+/// Issue #17: function calls and arguments. An argument that is not a variable must compile even when the
+/// parameter is <c>T&amp;</c> (compilation is checked by <c>EndToEnd/ProcedureTests</c>).
 /// </summary>
 public partial class ExprEmitterTests
 {
@@ -45,7 +45,7 @@ public partial class ExprEmitterTests
         public FortranType Vector(long lower, long upper) =>
             FortranType.Integer.WithDims(new ArrayDim(Int(lower), Int(upper)));
 
-        /// <summary><c>f(x)</c> za funkciju sa jednim parametrom datog tipa i INTENT-a.</summary>
+        /// <summary><c>f(x)</c> for a function with one parameter of the given type and INTENT.</summary>
         public NameOrCall Call(FortranType parameter, Intent? intent, Expr argument)
         {
             var name = "f" + ++_functions;
@@ -78,7 +78,7 @@ public partial class ExprEmitterTests
         fixture.Diagnostics.ShouldBeEmpty();
     }
 
-    /// <summary><code>f(2)</code>, parametar bez INTENT-a: literal ne može da se veže za <c>int&amp;</c>.</summary>
+    /// <summary><code>f(2)</code>, a parameter without INTENT: a literal cannot bind to <c>int&amp;</c>.</summary>
     [Fact]
     public void EmitCall_LiteralForMutableParameter_ShouldWrapInTemporary()
     {
@@ -108,7 +108,7 @@ public partial class ExprEmitterTests
         cpp.ShouldBe("f1(2)");
     }
 
-    /// <summary><code>f((n))</code>: zagrade znače kopiju, pa <c>n</c> ne sme da se promeni.</summary>
+    /// <summary><code>f((n))</code>: parentheses mean a copy, so <c>n</c> must not change.</summary>
     [Fact]
     public void EmitCall_ParenthesizedVariable_ShouldPassCopy()
     {
@@ -124,7 +124,7 @@ public partial class ExprEmitterTests
         cpp.ShouldBe("f1(Temporary(n))");
     }
 
-    /// <summary><code>f(2)</code> za <c>intent(out)</c> parametar: gfortran to ne kompajlira.</summary>
+    /// <summary><code>f(2)</code> for an <c>intent(out)</c> parameter: gfortran does not compile it.</summary>
     [Theory]
     [InlineData(Intent.Out)]
     [InlineData(Intent.InOut)]
@@ -143,7 +143,7 @@ public partial class ExprEmitterTests
         diagnostic.Severity.ShouldBe(Severity.Unsupported);
     }
 
-    /// <summary><code>f(n)</code> gde je <c>n</c> <c>intent(in)</c> pozivaoca, a parametar bez INTENT-a.</summary>
+    /// <summary><code>f(n)</code> where <c>n</c> is the caller's <c>intent(in)</c>, and the parameter has no INTENT.</summary>
     [Fact]
     public void EmitCall_IntentInArgumentForPlainParameter_ShouldKeepSameVariable()
     {
@@ -158,7 +158,7 @@ public partial class ExprEmitterTests
         cpp.ShouldBe("f1(const_cast<int&>(n))");
     }
 
-    /// <summary><code>f('ab')</code> za <c>character(len=*)</c> i <c>character(len=4)</c>.</summary>
+    /// <summary><code>f('ab')</code> for <c>character(len=*)</c> and <c>character(len=4)</c>.</summary>
     [Theory]
     [InlineData(null, "f1(FixedString(2, \"ab\"))")]
     [InlineData(2L, "f1(FixedString(2, \"ab\"))")]
@@ -176,8 +176,8 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>f('ab')</code> za <c>character(len=4)</c> (gfortran čita iza literala) i promenljiva druge dužine
-    /// (<c>FixedString&amp;</c> bi nosio dužinu argumenta, a ne parametra).
+    /// <code>f('ab')</code> for <c>character(len=4)</c> (gfortran reads past the literal) and a variable of another length
+    /// (<c>FixedString&amp;</c> would carry the argument's length, not the parameter's).
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -198,8 +198,8 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>f(v)</code> za <c>v(0:2)</c> i parametar sa istim ili drugim granicama: ide ceo niz, a granice mu
-    /// daje procedura.
+    /// <code>f(v)</code> for <c>v(0:2)</c> and a parameter with the same or other bounds: the whole array is passed, and the
+    /// procedure gives it its bounds.
     /// </summary>
     [Theory]
     [InlineData(0, 2)]
@@ -220,7 +220,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>f(v)</code> gde je <c>v</c> <c>intent(in)</c> niz pozivaoca (pogled na const elemente).
+    /// <code>f(v)</code> where <c>v</c> is the caller's <c>intent(in)</c> array (a view of const elements).
     /// </summary>
     [Theory]
     [InlineData(Intent.In, "f1(v)")]
@@ -238,7 +238,7 @@ public partial class ExprEmitterTests
         cpp.ShouldBe(expected);
     }
 
-    /// <summary><code>f(v)</code> za <c>intent(in)</c> niz i <c>intent(inout)</c> parametar.</summary>
+    /// <summary><code>f(v)</code> for an <c>intent(in)</c> array and an <c>intent(inout)</c> parameter.</summary>
     [Fact]
     public void EmitCall_IntentInArrayForOutputParameter_ShouldReportCodeGenUnsupported()
     {

@@ -4,8 +4,8 @@ using static Fortran2Cpp.Tests.Cli.CliTestHelpers;
 namespace Fortran2Cpp.Tests.Cli;
 
 /// <summary>
-/// Ulaz alata (<c>CliApp</c>): komande, <c>--help</c> i greške upotrebe (#39, <c>docs/odluke.md</c> CLI #1).
-/// Sve ide u prosleđene writer-e, ne na pravu konzolu.
+/// The tool's entry point (<c>CliApp</c>): commands, <c>--help</c> and usage errors (#39, <c>docs/decisions.md</c> CLI #1).
+/// Everything goes to the given writers, not to the real console.
 /// </summary>
 public sealed class CliAppTests
 {

@@ -4,10 +4,10 @@ using Fortran2Cpp.Core.Semantics;
 
 namespace Fortran2Cpp.Tests.CodeGen;
 
-/// <summary>Uzorci iz kriterijuma prihvatanja issue-a #17 (<c>09</c>–<c>12</c>).</summary>
+/// <summary>Samples from the acceptance criterion of issue #17 (<c>09</c>–<c>12</c>).</summary>
 internal static partial class Phase1Samples
 {
-    /// <summary><c>samples/free-form/09_potprogram.f90</c>: dva interna potprograma.</summary>
+    /// <summary><c>samples/free-form/09_potprogram.f90</c>: two internal subroutines.</summary>
     public static SampleAst Potprogram()
     {
         var s = new SampleBuilder("09_potprogram.f90", "glavni");
@@ -37,8 +37,8 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// <c>samples/free-form/10_funkcija.f90</c>: funkcija sa tipom u zaglavlju i funkcija sa
-    /// <c>result(r)</c> i <c>return</c> na kraju.
+    /// <c>samples/free-form/10_funkcija.f90</c>: a function with the type in the header and a function with
+    /// <c>result(r)</c> and <c>return</c> at the end.
     /// </summary>
     public static SampleAst Funkcija()
     {
@@ -86,7 +86,7 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// <c>samples/free-form/12_nastavak_i_komentari.f90</c>: komentari i nastavljene linije ne ostaju u AST-u.
+    /// <c>samples/free-form/12_nastavak_i_komentari.f90</c>: comments and continuation lines do not stay in the AST.
     /// </summary>
     public static SampleAst Nastavak()
     {
@@ -106,15 +106,15 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// <c>samples/free-form/16_rekurzija.f90</c>: rekurzivna funkcija sa <c>result(f)</c> koja menja host
-    /// promenljivu <c>pozivi</c> i rekurzivan potprogram sa jednolinijskim <c>if (...) return</c>.
-    /// <c>RECURSIVE</c> se ne pamti u AST-u (odluka „Potprogrami i funkcije u CodeGen-u” #10).
+    /// <c>samples/free-form/16_rekurzija.f90</c>: a recursive function with <c>result(f)</c> that changes the host
+    /// variable <c>pozivi</c>, and a recursive subroutine with a one-line <c>if (...) return</c>.
+    /// <c>RECURSIVE</c> is not kept in the AST (decision "Subroutines and functions in CodeGen" #10).
     /// </summary>
     /// <remarks>
-    /// Procedure se ne prave preko <see cref="ProcedureBuilder"/>: <c>faktorijel</c> koristi host promenljivu,
-    /// a <c>HostVariableAnalyzer</c> čita telo iz <c>UnitSymbol.Node</c>, koji mora da bude čvor sa telom, kao
-    /// kod <c>SemanticAnalyzer</c>-a. Zato se prvo prave nevezani izrazi i čvor sa telom, pa jedinica i
-    /// promenljive, pa se izrazi vezuju (<see cref="SampleBuilder.Unbound"/>).
+    /// Procedures are not built with <see cref="ProcedureBuilder"/>: <c>faktorijel</c> uses a host variable,
+    /// and <c>HostVariableAnalyzer</c> reads the body from <c>UnitSymbol.Node</c>, which must be the node with the body, as
+    /// in the <c>SemanticAnalyzer</c>. So the unbound expressions and the node with the body are made first, then the unit and
+    /// the variables, and then the expressions are bound (<see cref="SampleBuilder.Unbound"/>).
     /// </remarks>
     public static SampleAst Rekurzija()
     {
@@ -123,7 +123,7 @@ internal static partial class Phase1Samples
         var i = FortranType.Integer;
         var l = FortranType.Logical;
 
-        // faktorijel: n i f su nevezani dok jedinica ne postoji
+        // faktorijel: n and f are unbound until the unit exists
         var n = new List<Expr>();
         var f = new List<Expr>();
         Expr N() { var e = s.Unbound("n", i); n.Add(e); return e; }
@@ -206,10 +206,10 @@ internal static partial class Phase1Samples
 
         public SourceSpan Line(int line) => L(line);
 
-        // Procedure napravljene sa telom od početka (Rekurzija), redom kao u izvoru
+        // Procedures built with a body from the start (Rekurzija), in source order
         private readonly List<Procedure> _declaredProcedures = [];
 
-        /// <summary>Interna procedura nad čvorom koji već ima telo, pa je <c>UnitSymbol.Node</c> pravi čvor.</summary>
+        /// <summary>An internal procedure over a node that already has a body, so <c>UnitSymbol.Node</c> is the real node.</summary>
         public UnitSymbol DeclareProcedure(Procedure node)
         {
             _declaredProcedures.Add(node);
@@ -219,10 +219,10 @@ internal static partial class Phase1Samples
         public VariableSymbol Declare(UnitSymbol unit, string name, FortranType type, VariableKind kind, Intent? intent) =>
             _model.DeclareVariable(unit, name, type, kind, intent);
 
-        /// <summary>Ime sa tipom, bez simbola; vezuje se kasnije preko <see cref="BindAll"/>.</summary>
+        /// <summary>A name with a type, without a symbol; bound later through <see cref="BindAll"/>.</summary>
         public Expr Unbound(string name, FortranType type) => Typed(new NameExpr(name, L(_line)), type);
 
-        /// <summary>Poziv funkcije bez simbola; vezuje se kasnije preko <see cref="BindAll"/>.</summary>
+        /// <summary>A function call without a symbol; bound later through <see cref="BindAll"/>.</summary>
         public Expr UnboundFunctionCall(string name, FortranType type, params Expr[] args)
         {
             var call = Typed(new NameOrCall(name, [.. args], L(_line)), type);
@@ -240,10 +240,10 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// Interna procedura: simbol se deklariše nad čvorom bez tela (parametri su već u njemu), a
-    /// <c>Build</c> programa uzima čvor sa telom.
-    /// <c>UnitSymbol.Node</c> zato ostaje čvor bez tela, pa <c>HostVariableAnalyzer</c> ne vidi host promenljive
-    /// koje procedura koristi. Za proceduru sa host promenljivama koristi <see cref="SampleBuilder.DeclareProcedure"/>.
+    /// An internal procedure: the symbol is declared over a node without a body (the parameters are already in it), and
+    /// the program's <c>Build</c> takes the node with the body.
+    /// So <c>UnitSymbol.Node</c> stays the node without a body, and <c>HostVariableAnalyzer</c> does not see the host variables
+    /// the procedure uses. For a procedure with host variables use <see cref="SampleBuilder.DeclareProcedure"/>.
     /// </summary>
     private sealed class ProcedureBuilder(SemanticModelBuilder model, UnitSymbol symbol, Procedure placeholder)
     {

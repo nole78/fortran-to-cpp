@@ -3,7 +3,7 @@ using Fortran2Cpp.Core.Semantics;
 
 namespace Fortran2Cpp.Tests.CodeGen;
 
-/// <summary>Uzorak <c>08_nizovi</c> i mali programi sa nizovima (#16).</summary>
+/// <summary>The sample <c>08_nizovi</c> and small programs with arrays (#16).</summary>
 internal static partial class Phase1Samples
 {
     /// <summary>
@@ -62,7 +62,7 @@ internal static partial class Phase1Samples
     public static IEnumerable<ProgramCase> ArrayCases() =>
         [ColumnMajorPrint(), LowerBounds(), StringArray(), ScalarInitializers(), ConstructorInitializers()];
 
-    /// <summary>Ispis 2D niza ide po kolonama: <c>11 21 12 22 13 23</c>.</summary>
+    /// <summary>A 2D array is printed by columns: <c>11 21 12 22 13 23</c>.</summary>
     private static ProgramCase ColumnMajorPrint()
     {
         const string source = """
@@ -93,7 +93,7 @@ internal static partial class Phase1Samples
         ]));
     }
 
-    /// <summary>Donje granice 0 i -1, u rangu 1 i u rangu 2 uz dimenziju koja kreće od 1.</summary>
+    /// <summary>Lower bounds 0 and -1, in rank 1 and in rank 2 with a dimension that starts at 1.</summary>
     private static ProgramCase LowerBounds()
     {
         const string source = """
@@ -147,8 +147,8 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// Elementi imaju svoju dužinu (dopuna razmacima, odsecanje), a između susednih stringova u ispisu
-    /// nema razmaka.
+    /// Elements have their own length (blank padding, truncation), and there are no spaces between adjacent strings
+    /// in the output.
     /// </summary>
     private static ProgramCase StringArray()
     {
@@ -175,8 +175,8 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// Skalar u deklaraciji puni sve elemente, uz konverziju u tip elementa. Nizovi bez vrednosti se ne
-    /// ispisuju: u Fortranu je čitanje nedodeljene promenljive nedefinisano.
+    /// A scalar in a declaration fills all elements, converted to the element type. Arrays without a value are not
+    /// printed: in Fortran reading an unassigned variable is undefined.
     /// </summary>
     private static ProgramCase ScalarInitializers()
     {
@@ -209,9 +209,9 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// Konstruktor niza u deklaraciji, u oba zapisa: konverzije (integer → real, integer → logical), donja
-    /// granica 0, stringovi koji se dopunjavaju i odsecaju na dužinu niza i spiskovi sa jednom vrednošću
-    /// (u C++-u ne smeju da se protumače kao "ista vrednost u sve elemente").
+    /// An array constructor in a declaration, in both forms: conversions (integer → real, integer → logical), a lower
+    /// bound of 0, strings padded and truncated to the array's length, and lists with one value
+    /// (in C++ they must not be read as "the same value in all elements").
     /// </summary>
     private static ProgramCase ConstructorInitializers()
     {
@@ -270,8 +270,8 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// <c>integer :: v(3) = [...]</c> sa <paramref name="values"/> vrednosti. Kad ih nije 3, gfortran program
-    /// ne kompajlira, pa nema Fortran izvora za poređenje.
+    /// <c>integer :: v(3) = [...]</c> with <paramref name="values"/> values. When there are not 3, the gfortran program
+    /// does not compile, so there is no Fortran source to compare with.
     /// </summary>
     public static SampleAst ConstructorOfLength(int values)
     {
@@ -282,8 +282,8 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// Ulaz za ovaj program zadaje test: <c>1 2 3</c>, <c>4</c>, <c>7 8</c>, <c>1 9</c>. Poslednji <c>READ</c> čita
-    /// indeks pa element u istoj naredbi, kao Fortran: sleva nadesno.
+    /// The test gives the input for this program: <c>1 2 3</c>, <c>4</c>, <c>7 8</c>, <c>1 9</c>. The last <c>READ</c> reads
+    /// the index and then the element in the same statement, like Fortran: left to right.
     /// </summary>
     public static ProgramCase ReadArrays()
     {
@@ -319,7 +319,7 @@ internal static partial class Phase1Samples
 
     private sealed partial class SampleBuilder
     {
-        /// <summary>Negativan literal, kao u AST-u: unarni minus nad pozitivnim literalom.</summary>
+        /// <summary>A negative literal, as in the AST: a unary minus over a positive literal.</summary>
         public Expr Negative(long value) => Un(UnaryOp.Minus, Int(value), FortranType.Integer);
 
         public VariableSymbol LocalArray(string name, FortranType elementType, int line,
@@ -335,12 +335,12 @@ internal static partial class Phase1Samples
                 initializer: initializer, declaredAt: L(line));
         }
 
-        /// <summary>Konstruktor niza <c>[...]</c> sa vrednostima tipa <paramref name="elementType"/>.</summary>
+        /// <summary>An array constructor <c>[...]</c> with values of type <paramref name="elementType"/>.</summary>
         public Expr Constructor(FortranType elementType, params Expr[] items) =>
             Typed(new ArrayConstructor([.. items], L(_line)),
                 elementType.WithDims(new ArrayDim(Bound(1), Bound(items.Length))));
 
-        /// <summary>Element niza: <c>NameOrCall</c> vrste ArrayElement, vezan za niz, sa tipom elementa.</summary>
+        /// <summary>An array element: a <c>NameOrCall</c> of kind ArrayElement, bound to the array, with the element type.</summary>
         public Expr Element(VariableSymbol array, params Expr[] indices)
         {
             var element = Typed(new NameOrCall(array.Name, [.. indices], L(_line)), array.Type.ElementType);

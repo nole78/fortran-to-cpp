@@ -5,8 +5,8 @@ using Fortran2Cpp.Core.Diagnostics;
 namespace Fortran2Cpp.Cli.Commands;
 
 /// <summary>
-/// <c>explain [šifra]</c>: spisak šifara dijagnostika ili objašnjenje jedne od njih.
-/// Radi bez kompajlera i bez ulaznog fajla.
+/// <c>explain [code]</c>: the list of diagnostic codes or the explanation of one of them.
+/// Works without compilers and without an input file.
 /// </summary>
 public static class ExplainCommand
 {
@@ -40,7 +40,7 @@ public static class ExplainCommand
                 return (int)ExitCode.IncorrectUse;
             }
 
-            // Tekst se ispisuje kakav jeste; samo se "# " ispred naslova izbacuje
+            // The text is printed as is; only the "# " before the title is dropped
             var markdown = explanation.Markdown.StartsWith("# ", StringComparison.Ordinal)
                 ? explanation.Markdown[2..]
                 : explanation.Markdown;

@@ -1,17 +1,17 @@
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Verification.Verifying;
 using Shouldly;
-// Verify.Xunit ima svoju klasu istog imena
+// Verify.Xunit has its own class with the same name
 using Verifier = Fortran2Cpp.Verification.Verifying.Verifier;
 using FortranTranspiler = Fortran2Cpp.Core.Transpiler;
 
 namespace Fortran2Cpp.Tests.EndToEnd;
 
 /// <summary>
-/// Issue #75 (i preostale stavke #66): CodeGen piše imena iz <c>CppNameMap</c>, a privremene promenljive
-/// <c>DO</c> petlje dobijaju jedinstvena imena (<c>i_stop</c>, <c>i_stop2</c>), pa nema bloka oko petlje.
-/// Ceo put od Fortran izvora (<c>Transpiler</c>) do Verifier-a; izlaz mora da bude isti kao kod gfortrana.
-/// Traže gfortran i g++.
+/// Issue #75 (and the remaining items of #66): CodeGen writes names from <c>CppNameMap</c>, and the temporary variables
+/// of a <c>DO</c> loop get unique names (<c>i_stop</c>, <c>i_stop2</c>), so there is no block around the loop.
+/// The whole path from the Fortran source (<c>Transpiler</c>) to the Verifier; the output must be the same as gfortran's.
+/// They need gfortran and g++.
 /// </summary>
 [Trait("Category", "E2E")]
 public sealed class CppNameTests : IDisposable
@@ -26,7 +26,7 @@ public sealed class CppNameTests : IDisposable
 
     private static readonly Dictionary<string, string> Cases = new()
     {
-        // Fortran nema rezervisane reči: sve ovo su ispravna imena, a u C++-u ključne reči
+        // Fortran has no reserved words: all of these are valid names, and C++ keywords
         ["cpp_keywords"] = """
             program p
                 implicit none
@@ -45,7 +45,7 @@ public sealed class CppNameTests : IDisposable
                 end subroutine show
             end program p
             """,
-        // Dve petlje čiji kraj čita promenljivu petlje: obe privremene promenljive su u istom opsegu
+        // Two loops whose end reads the loop variable: both temporary variables are in the same scope
         ["two_loops_same_variable"] = """
             program p
                 implicit none
@@ -62,7 +62,7 @@ public sealed class CppNameTests : IDisposable
                 print *, n, i
             end program p
             """,
-        // Ime koje bi CodeGen izabrao već koristi promenljiva iz Fortrana
+        // The name CodeGen would choose is already used by a Fortran variable
         ["temporary_name_declared"] = """
             program p
                 implicit none
@@ -76,7 +76,7 @@ public sealed class CppNameTests : IDisposable
                 print *, n, i, i_stop
             end program p
             """,
-        // REAL petlja kojoj trebaju i x_step i x_stop
+        // A REAL loop that needs both x_step and x_stop
         ["real_step_and_stop"] = """
             program p
                 implicit none
@@ -92,7 +92,7 @@ public sealed class CppNameTests : IDisposable
                 print *, n, x, s
             end program p
             """,
-        // middle ima svoje a i a_host, a host a prosleđuje proceduri inner
+        // middle has its own a and a_host, and passes the host a to the procedure inner
         ["host_alias_taken"] = """
             program p
                 implicit none
@@ -113,7 +113,7 @@ public sealed class CppNameTests : IDisposable
                 end subroutine inner
             end program p
             """,
-        // Procedure čija su imena C++ ključne reči; delete_ već koristi promenljiva (odluke.md, „Imena procedura u CppNameMap” #1)
+        // Procedures whose names are C++ keywords; delete_ is already used by a variable (decisions.md, "Procedure names in CppNameMap" #1)
         ["cpp_keyword_procedures"] = """
             program p
                 implicit none
@@ -144,7 +144,7 @@ public sealed class CppNameTests : IDisposable
                 end function template
             end program p
             """,
-        // Procedura sa runtime imenom: bez preimenovanja bi x ** 1.5 pozvao nju umesto runtime funkcije rpow
+        // A procedure with a runtime name: without renaming, x ** 1.5 would call it instead of the runtime function rpow
         ["runtime_name_procedure"] = """
             program p
                 implicit none
@@ -179,7 +179,7 @@ public sealed class CppNameTests : IDisposable
         _diagnostics.ShouldBeEmpty();
     }
 
-    /// <summary>Ključna reč kao ime promenljive i parametra dobija ime iz mape (<c>new_</c>, <c>this_</c>).</summary>
+    /// <summary>A keyword as a variable and parameter name gets the name from the map (<c>new_</c>, <c>this_</c>).</summary>
     [Fact]
     public async Task Translate_CppKeywordNames_ShouldUseNamesFromMap()
     {
@@ -194,8 +194,8 @@ public sealed class CppNameTests : IDisposable
     }
 
     /// <summary>
-    /// Procedura sa imenom ključne reči dobija ime iz mape i u prototipu, definiciji i pozivu; rezultat funkcije
-    /// bez <c>RESULT</c> se zove kao funkcija, a zauzeto <c>delete_</c> daje <c>delete_2</c>.
+    /// A procedure named after a keyword gets the name from the map in the prototype, the definition and the call; the result of a function
+    /// without <c>RESULT</c> is named like the function, and the taken <c>delete_</c> gives <c>delete_2</c>.
     /// </summary>
     [Fact]
     public async Task Translate_CppKeywordProcedureNames_ShouldUseNamesFromMapAtDefinitionAndCall()
@@ -215,7 +215,7 @@ public sealed class CppNameTests : IDisposable
         cpp.ShouldNotContain("delete(");
     }
 
-    /// <summary>Druga petlja dobija <c>i_stop2</c>, a nijedna nema blok <c>{ }</c> oko sebe.</summary>
+    /// <summary>The second loop gets <c>i_stop2</c>, and neither has a <c>{ }</c> block around it.</summary>
     [Fact]
     public async Task Translate_TwoLoopsSameVariable_ShouldNumberTemporaryWithoutBlock()
     {
@@ -223,7 +223,7 @@ public sealed class CppNameTests : IDisposable
         var (_, _, cpp) = await Translate("two_loops", Cases["two_loops_same_variable"]);
 
         // Assert
-        // Jedan tab: privremena promenljiva je u telu main-a, a ne u bloku oko petlje
+        // One tab: the temporary variable is in the body of main, not in a block around the loop
         cpp.ShouldContain("\n\tint i_stop = i + 5;\n\tfor (i = 1; i <= i_stop; i++)");
         cpp.ShouldContain("\n\tint i_stop2 = i - 4;\n\tfor (i = 1; i <= i_stop2; i += 2)");
     }
@@ -249,6 +249,6 @@ public sealed class CppNameTests : IDisposable
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "runtime", "f2c", "runtime.hpp")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c nije pronađen");
+        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c not found");
     }
 }

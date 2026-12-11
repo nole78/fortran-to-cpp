@@ -1,13 +1,13 @@
 #ifndef F2C_STOP_HPP
 #define F2C_STOP_HPP
 
-// Naredba STOP. Ponašanje je provereno sa gfortranom:
+// The STOP statement. The behavior was checked against gfortran:
 //
-//   stop            →  f2c::stop();            ništa ne ispisuje, izlazni kod 0
-//   stop 3          →  f2c::stop(3);           "STOP 3" na stderr, izlazni kod 3
-//   stop 'poruka'   →  f2c::stop("poruka");    "STOP poruka" na stderr, izlazni kod 0
+//   stop            →  f2c::stop();            prints nothing, exit code 0
+//   stop 3          →  f2c::stop(3);           "STOP 3" on stderr, exit code 3
+//   stop 'message'  →  f2c::stop("message");   "STOP message" on stderr, exit code 0
 //
-// Verifier poredi izlazne kodove, pa ovo mora da se poklapa.
+// The Verifier compares exit codes, so this must match.
 
 #include <cstdio>
 #include <cstdlib>
@@ -16,7 +16,7 @@
 
 namespace f2c
 {
-    // [[noreturn]]: kompajler zna da se funkcija nikad ne vraća (npr. ne traži return posle nje).
+    // [[noreturn]]: the compiler knows the function never returns (e.g. it does not require a return after it).
     [[noreturn]] inline void stop()
     {
         std::cout.flush();
@@ -30,7 +30,7 @@ namespace f2c
         std::exit(code);
     }
 
-    // Prima i literal: stop("poruka") pravi std::string automatski.
+    // Also accepts a literal: stop("message") creates the std::string automatically.
     [[noreturn]] inline void stop(const std::string& message)
     {
         std::cout.flush();

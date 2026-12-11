@@ -5,19 +5,19 @@ using Fortran2Cpp.Core.Semantics;
 using Fortran2Cpp.Tests.CodeGen;
 using Fortran2Cpp.Verification.Verifying;
 using Shouldly;
-// Verify.Xunit ima svoju klasu istog imena
+// Verify.Xunit has its own class with the same name
 using Verifier = Fortran2Cpp.Verification.Verifying.Verifier;
 
 namespace Fortran2Cpp.Tests.EndToEnd;
 
 /// <summary>
-/// Kriterijumi prihvatanja issue-a #14 (<c>01_hello</c>, <c>02_aritmetika</c>, <c>07_tipovi</c>,
-/// <c>15_pravougaonik</c>), #15 (<c>03_if</c>, <c>06_logika</c>, <c>13_veliko_malo</c>, <c>14_zbir</c>) i #16
-/// (<c>08_nizovi</c>) i #17 (<c>09</c>–<c>12</c>):
-/// uzorci prevedeni iz ručno napravljenog AST-a (<see cref="Phase1Samples"/>) prolaze kroz Verifier sa
-/// rezultatom <c>Match</c> za svaki ulaz: isti izlaz i isti izlazni kod kao gfortran.
-/// Uz to, granični slučajevi DO petlje iz #15 (<see cref="Phase1Samples.DoLoopCases"/>).
-/// Traže gfortran i g++.
+/// Acceptance criteria of issues #14 (<c>01_hello</c>, <c>02_aritmetika</c>, <c>07_tipovi</c>,
+/// <c>15_pravougaonik</c>), #15 (<c>03_if</c>, <c>06_logika</c>, <c>13_veliko_malo</c>, <c>14_zbir</c>), #16
+/// (<c>08_nizovi</c>) and #17 (<c>09</c>–<c>12</c>):
+/// samples translated from a hand-made AST (<see cref="Phase1Samples"/>) go through the Verifier with
+/// the result <c>Match</c> for every input: the same output and the same exit code as gfortran.
+/// In addition, the DO loop edge cases from #15 (<see cref="Phase1Samples.DoLoopCases"/>).
+/// They need gfortran and g++.
 /// </summary>
 [Trait("Category", "E2E")]
 public sealed class Phase1SamplesTests : IDisposable
@@ -34,9 +34,9 @@ public sealed class Phase1SamplesTests : IDisposable
         new(Phase1Samples.All().Select(s => s.Name));
 
     /// <summary>
-    /// Fortran strana je pravi uzorak iz <c>samples/free-form/</c>, a C++ strana je izlaz CodeGenerator-a
-    /// za ručni AST istog uzorka. Uzorak sa folderom (<c>15_pravougaonik/</c>) se pokreće za svaki
-    /// ulaz iz <c>inputs/</c>, ostali jednom, bez ulaza (odluke.md, samples #2).
+    /// The Fortran side is the real sample from <c>samples/free-form/</c>, and the C++ side is the CodeGenerator output
+    /// for the hand-made AST of the same sample. A sample folder (<c>15_pravougaonik/</c>) runs for every
+    /// input from <c>inputs/</c>, the others once, without input (decisions.md, samples #2).
     /// </summary>
     [Theory]
     [MemberData(nameof(SampleNames))]
@@ -62,7 +62,7 @@ public sealed class Phase1SamplesTests : IDisposable
     }
 
     /// <summary>
-    /// Čuva gornji test od toga da 15_pravougaonik prođe naprazno: kriterijum traži oba ulaza.
+    /// Keeps the test above from passing vacuously for 15_pravougaonik: the criterion requires both inputs.
     /// </summary>
     [Fact]
     public void SampleFiles_Pravougaonik_ShouldHaveBothInputs()
@@ -78,7 +78,7 @@ public sealed class Phase1SamplesTests : IDisposable
     }
 
     /// <summary>
-    /// Čuva test iznad od toga da 14_zbir prođe naprazno: kriterijum iz #15 traži oba ulaza.
+    /// Keeps the test above from passing vacuously for 14_zbir: the criterion from #15 requires both inputs.
     /// </summary>
     [Fact]
     public void SampleFiles_Zbir_ShouldHaveBothInputs()
@@ -97,11 +97,11 @@ public sealed class Phase1SamplesTests : IDisposable
         new(Phase1Samples.DoLoopCases().Select(c => c.Name));
 
     /// <summary>
-    /// Issue #15: Fortran računa broj prolaza DO petlje unapred (<c>max((kraj - start + korak) / korak, 0)</c>),
-    /// a promenljiva posle petlje ima vrednost "jedan korak dalje". Svaki slučaj je mali program
-    /// (negativan korak, prazna petlja, donja granica različita od 1, granice koje telo menja, korak
-    /// koji ne pogađa kraj, korak iz promenljive, EXIT, CYCLE, ugnježdene petlje, DO bez kontrole), a
-    /// prevod mora da ispiše isto što i gfortran.
+    /// Issue #15: Fortran computes the trip count of a DO loop in advance (<c>max((end - start + step) / step, 0)</c>),
+    /// and the variable after the loop has the value "one step further". Every case is a small program
+    /// (negative step, empty loop, a lower bound other than 1, bounds the body changes, a step
+    /// that does not hit the end, a step from a variable, EXIT, CYCLE, nested loops, DO without control), and
+    /// the translation must print the same as gfortran.
     /// </summary>
     [Theory]
     [MemberData(nameof(DoLoopCaseNames))]
@@ -127,9 +127,9 @@ public sealed class Phase1SamplesTests : IDisposable
     }
 
     /// <summary>
-    /// <see cref="Phase1Samples.RealBounds"/>: REAL granice i korak uz INTEGER promenljivu petlje se pretvaraju
-    /// u tip promenljive odsecanjem, kao u gfortranu. Svako od tri odsecanja (korak <c>r</c>, start 1.9,
-    /// kraj 4.9) daje F2C4001 Warning, kao i odsecanje u dodeli.
+    /// <see cref="Phase1Samples.RealBounds"/>: REAL bounds and step with an INTEGER loop variable are converted
+    /// to the variable's type by truncation, as in gfortran. Each of the three truncations (step <c>r</c>, start 1.9,
+    /// end 4.9) gives an F2C4001 Warning, like truncation in an assignment.
     /// </summary>
     [Fact]
     public async Task VerifyMigration_DoLoopRealBounds_ShouldTruncateLikeGfortran()
@@ -159,10 +159,10 @@ public sealed class Phase1SamplesTests : IDisposable
     }
 
     /// <summary>
-    /// <see cref="Phase1Samples.KonverzijeSource"/>: dodele sa konverzijom tipa (ugovor #11, odluka od
-    /// 2026-12-02 #6–#8). Proverava da <c>static_cast</c> (odsecanje ka nuli, skraćivanje double → real,
-    /// proširivanje REAL(4) literala) i int ↔ logical bez cast-a daju isti izlaz kao gfortran.
-    /// Jedina očekivana dijagnostika je F2C4001 za dve dodele koje odsecaju decimale.
+    /// <see cref="Phase1Samples.KonverzijeSource"/>: assignments with type conversion (contract #11, decision from
+    /// 2026-12-02 #6–#8). Checks that <c>static_cast</c> (truncation toward zero, narrowing double → real,
+    /// widening a REAL(4) literal) and int ↔ logical without a cast give the same output as gfortran.
+    /// The only expected diagnostic is F2C4001 for the two assignments that truncate decimals.
     /// </summary>
     [Fact]
     public async Task VerifyMigration_AssignmentConversions_ShouldMatchGfortran()
@@ -194,9 +194,9 @@ public sealed class Phase1SamplesTests : IDisposable
         new(Phase1Samples.ArrayCases().Select(c => c.Name));
 
     /// <summary>
-    /// Issue #16: mali programi sa nizovima (<see cref="Phase1Samples.ArrayCases"/>): ispis 2D niza po kolonama,
-    /// donje granice 0 i -1, niz stringova i skalarni inicijalizator. Verifier build je Debug, pa pogrešna
-    /// donja granica pada na proveri granica u runtime-u.
+    /// Issue #16: small programs with arrays (<see cref="Phase1Samples.ArrayCases"/>): printing a 2D array by columns,
+    /// lower bounds 0 and -1, a string array and a scalar initializer. The Verifier build is Debug, so a wrong
+    /// lower bound fails the bounds check in the runtime.
     /// </summary>
     [Theory]
     [MemberData(nameof(ArrayCaseNames))]
@@ -222,9 +222,9 @@ public sealed class Phase1SamplesTests : IDisposable
     }
 
     /// <summary>
-    /// <c>integer :: v(3) = [1]</c>, <c>= [1, 2]</c> i <c>= [1, 2, 3, 4]</c>. Spisak sa jednom vrednošću ne sme da
-    /// popuni ceo niz. Analizator broj vrednosti ne proverava, pa ga u
-    /// Debug build-u hvata runtime, kao proveru granica: poruka na stderr i prekid, bez ispisa niza.
+    /// <c>integer :: v(3) = [1]</c>, <c>= [1, 2]</c> and <c>= [1, 2, 3, 4]</c>. A list with one value must not
+    /// fill the whole array. The analyzer does not check the number of values, so in a
+    /// Debug build the runtime catches it, like a bounds check: a message on stderr and a stop, without printing the array.
     /// </summary>
     [Theory]
     [InlineData(1)]
@@ -258,8 +258,8 @@ public sealed class Phase1SamplesTests : IDisposable
     }
 
     /// <summary>
-    /// <see cref="Phase1Samples.ReadArrays"/>: <c>READ</c> celog 2D niza puni ga po kolonama, a <c>READ</c> u
-    /// element upisuje na mesto po donjoj granici.
+    /// <see cref="Phase1Samples.ReadArrays"/>: <c>READ</c> of a whole 2D array fills it by columns, and <c>READ</c> into an
+    /// element writes at the position given by the lower bound.
     /// </summary>
     [Fact]
     public async Task VerifyMigration_ReadIntoArrays_ShouldMatchGfortran()
@@ -306,6 +306,6 @@ public sealed class Phase1SamplesTests : IDisposable
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "runtime", "f2c", "runtime.hpp")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c nije pronađen");
+        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c not found");
     }
 }

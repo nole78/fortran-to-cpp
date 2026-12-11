@@ -15,7 +15,7 @@ public class DiagnosticBagTests
         var bag = new DiagnosticBag();
 
         // Act
-        bag.Info(DiagnosticCodes.ImplicitlyTyped, "'x' je implicitno REAL", L(3));
+        bag.Info(DiagnosticCodes.ImplicitlyTyped, "'x' is implicitly REAL", L(3));
 
         // Assert
         bag.CanGenerate.ShouldBeTrue();
@@ -28,7 +28,7 @@ public class DiagnosticBagTests
         var bag = new DiagnosticBag();
 
         // Act
-        bag.Unsupported(DiagnosticCodes.UnsupportedStatement, "GOTO nije podržan", L(2));
+        bag.Unsupported(DiagnosticCodes.UnsupportedStatement, "GOTO is not supported", L(2));
 
         // Assert
         bag.CanGenerate.ShouldBeFalse();
@@ -41,7 +41,7 @@ public class DiagnosticBagTests
         var bag = new DiagnosticBag();
 
         // Act
-        bag.Error(DiagnosticCodes.SyntaxError, "očekivano ')'", L(1));
+        bag.Error(DiagnosticCodes.SyntaxError, "expected ')'", L(1));
 
         // Assert
         bag.CanGenerate.ShouldBeFalse();
@@ -53,8 +53,8 @@ public class DiagnosticBagTests
         // Arrange
         var bag = new DiagnosticBag();
         bag.Warning(DiagnosticCodes.LossyConversion, "real → integer", L(7));
-        bag.Unsupported(DiagnosticCodes.UnsupportedStatement, "GOTO nije podržan", L(2));
-        bag.Info(DiagnosticCodes.ImplicitlyTyped, "'x' je implicitno REAL", L(4));
+        bag.Unsupported(DiagnosticCodes.UnsupportedStatement, "GOTO is not supported", L(2));
+        bag.Info(DiagnosticCodes.ImplicitlyTyped, "'x' is implicitly REAL", L(4));
 
         // Act
         var lines = bag.Ordered().Select(d => d.Span.StartLine);

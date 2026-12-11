@@ -8,8 +8,8 @@ using Xunit;
 namespace Fortran2Cpp.Tests.Semantics;
 
 /// <summary>
-/// Negativni uzorci u samples/negative/ imaju komentar <c>! expect: F2C....</c>.
-/// Legacy type_mismatch.f90 se proverava odvojeno jer integer-to-logical conversion is allowed.
+/// The negative samples in samples/negative/ have a comment <c>! expect: F2C....</c>.
+/// The legacy type_mismatch.f90 is checked separately because integer-to-logical conversion is allowed.
 /// </summary>
 public class NegativeSamplesTests
 {
@@ -34,12 +34,12 @@ public class NegativeSamplesTests
             yield return [Path.GetFileName(file), file];
     }
 
-    /// <summary>Isti tok kao u prednjem delu transpajlera: parser → AstBuilder → detektor → analizator.</summary>
+    /// <summary>The same flow as in the transpiler's front end: parser → AstBuilder → detector → analyzer.</summary>
     private static DiagnosticBag Analyze(string text, string file)
     {
         var diag = new DiagnosticBag();
         var tree = TestParser.Parse(text, diag, p => p.compilationUnit(), file);
-        if (diag.HasErrors) return diag;   // sa sintaksnom greškom se AST ne gradi
+        if (diag.HasErrors) return diag;   // with a syntax error the AST is not built
 
         var ast = (CompilationUnit)new AstBuilder(file, diag).Visit(tree);
         UnsupportedDetector.Check(ast, diag);
@@ -54,7 +54,7 @@ public class NegativeSamplesTests
         // Arrange
         var text = File.ReadAllText(path);
         var first = text.Split('\n')[0].Trim();
-        first.ShouldStartWith("! expect:", customMessage: $"{name}: prva linija mora biti '! expect: F2C....'");
+        first.ShouldStartWith("! expect:", customMessage: $"{name}: the first line must be '! expect: F2C....'");
         var expected = first["! expect:".Length..].Trim();
 
         // Act
@@ -62,9 +62,9 @@ public class NegativeSamplesTests
 
         // Assert
         diag.Any(d => d.Code == expected)
-            .ShouldBeTrue($"{name}: očekivana šifra {expected}, dobijeno: " +
+            .ShouldBeTrue($"{name}: expected code {expected}, got: " +
                           string.Join(", ", diag.Select(d => d.Code)));
-        diag.CanGenerate.ShouldBeFalse($"{name}: kod se ne sme generisati");
+        diag.CanGenerate.ShouldBeFalse($"{name}: code must not be generated");
     }
 
     [Fact]

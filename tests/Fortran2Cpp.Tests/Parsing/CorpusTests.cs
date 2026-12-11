@@ -12,7 +12,7 @@ public class CorpusTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "samples", "free-form")))
             dir = dir.Parent;
-        if (dir == null) throw new DirectoryNotFoundException("samples/free-form nije pronađen");
+        if (dir == null) throw new DirectoryNotFoundException("samples/free-form not found");
 
         var root = Path.Combine(dir.FullName, "samples", "free-form");
         var files = Directory.GetFiles(root, "*.f90")

@@ -4,8 +4,8 @@ using Fortran2Cpp.Core.Ast;
 namespace Fortran2Cpp.Core.Diagnostics;
 
 /// <summary>
-/// Zajednička kesa dijagnostika u koju sve faze upisuju. Greške u ulazu se
-/// NE bacaju kao izuzeci, nego se upisuju ovde.
+/// A shared bag of diagnostics that every phase writes to. Input errors are
+/// NOT thrown as exceptions; they are recorded here.
 /// </summary>
 public sealed class DiagnosticBag : IReadOnlyList<Diagnostic>
 {
@@ -17,7 +17,7 @@ public sealed class DiagnosticBag : IReadOnlyList<Diagnostic>
     public bool HasErrors => _items.Exists(d => d.Severity == Severity.Error);
     public bool HasUnsupported => _items.Exists(d => d.Severity == Severity.Unsupported);
 
-    /// <summary>CodeGen se pokreće samo ako nema ni grešaka ni nepodržanih konstrukata.</summary>
+    /// <summary>CodeGen runs only if there are neither errors nor unsupported constructs.</summary>
     public bool CanGenerate => !HasErrors && !HasUnsupported;
 
     public void Add(Diagnostic diagnostic) => _items.Add(diagnostic);
@@ -36,7 +36,7 @@ public sealed class DiagnosticBag : IReadOnlyList<Diagnostic>
     public void Error(string code, string message, SourceSpan span) =>
         Add(new Diagnostic(Severity.Error, code, message, span));
 
-    /// <summary>Sortirano po fajlu i poziciji, za stabilan izveštaj i snapshot testove.</summary>
+    /// <summary>Sorted by file and position, for a stable report and snapshot tests.</summary>
     public IEnumerable<Diagnostic> Ordered() =>
         _items
             .OrderBy(d => d.Span.File, StringComparer.Ordinal)

@@ -5,16 +5,16 @@ using Shouldly;
 
 namespace Fortran2Cpp.Tests.CodeGen.Statements;
 
-// DO petlja sa brojačem (#15, #51).
+// Counted DO loop (#15, #51).
 public partial class StmtEmitterTests
 {
     // ---------------------------------------------------------------------
-    // DO (#15). Ponašanje (broj prolaza, negativan korak, prazna petlja, vrednost posle petlje)
-    // proveravaju E2E testovi. Oblik for-a propisuje odluka „Čitljiviji generisani kod” #2:
-    // privremene promenljive samo kad su potrebne. Imena (i_stop, i_step, x_n) daje CppNameMap (#75).
+    // DO (#15). The behavior (trip count, negative step, empty loop, value after the loop)
+    // is checked by E2E tests. The shape of the for loop is set by the decision "More readable generated code" #2:
+    // temporary variables only when needed. The names (i_stop, i_step, x_n) come from CppNameMap (#75).
     // ---------------------------------------------------------------------
 
-    /// <summary>DO petlja vezana za promenljivu petlje, kao što radi SemanticAnalyzer.</summary>
+    /// <summary>A DO loop bound to the loop variable, as the SemanticAnalyzer does.</summary>
     private DoLoop Loop(string variable, Expr start, Expr end, Expr? step, params Stmt[] body)
     {
         Var(variable, FortranType.Integer);
@@ -40,7 +40,7 @@ public partial class StmtEmitterTests
     /// do i = 1, 5, -1
     /// do i = -2, 2
     /// </code>
-    /// sa telom <c>print *, i</c>. Sve su podržane petlje, pa nema dijagnostika, a telo je napisano tačno jednom.
+    /// with the body <c>print *, i</c>. All are supported loops, so there are no diagnostics, and the body is written exactly once.
     /// </summary>
     [Theory]
     [InlineData(1L, 10L, null)]
@@ -69,7 +69,7 @@ public partial class StmtEmitterTests
     /// end do
     /// print *, 1
     /// </code>
-    /// Prazno telo: nema dijagnostika, a naredba posle petlje je na nivou petlje (blok je zatvoren).
+    /// An empty body: no diagnostics, and the statement after the loop is at the loop's level (the block is closed).
     /// </summary>
     [Fact]
     public void EmitDoLoop_EmptyBody_ShouldCloseBlockBeforeNextStatement()
@@ -92,7 +92,7 @@ public partial class StmtEmitterTests
     ///     exit
     /// end do
     /// </code>
-    /// EXIT u DO petlji je <c>break</c>.
+    /// EXIT in a DO loop is <c>break</c>.
     /// </summary>
     [Fact]
     public void EmitDoLoop_ExitInBody_ShouldEmitBreak()
@@ -114,7 +114,7 @@ public partial class StmtEmitterTests
     ///     goto 10
     /// end do
     /// </code>
-    /// Nepodržana naredba u telu petlje se prijavljuje na svom mestu (odluka od 2026-12-02 #1).
+    /// An unsupported statement in the loop body is reported where it is (decision from 2026-12-02 #1).
     /// </summary>
     [Fact]
     public void EmitDoLoop_UnsupportedStatementInBody_ShouldReportIt()
@@ -136,8 +136,8 @@ public partial class StmtEmitterTests
     ///     print *, 1
     /// end do
     /// </code>
-    /// i isto sa <c>double precision :: x</c>. Promenljiva petlje koja nije INTEGER se podržava preko broja
-    /// prolaza (#51, odluka od 2026-12-09), pa CodeGen ne prijavljuje dijagnostike.
+    /// and the same with <c>double precision :: x</c>. A loop variable that is not INTEGER is supported through the trip
+    /// count (#51, decision from 2026-12-09), so CodeGen reports no diagnostics.
     /// </summary>
     [Theory]
     [InlineData(BaseType.Real)]
@@ -158,7 +158,7 @@ public partial class StmtEmitterTests
         _diagnostics.ShouldBeEmpty();
     }
 
-    // DO petlja sa REAL ili DOUBLE PRECISION promenljivom (#51)
+    // A DO loop with a REAL or DOUBLE PRECISION variable (#51)
 
     private DoLoop RealLoop(FortranType type, Expr start, Expr end, Expr? step, params Stmt[] body)
     {
@@ -172,7 +172,7 @@ public partial class StmtEmitterTests
     /// <code>
     /// do x = 0.0, 1.0, 0.1
     /// </code>
-    /// i isto sa <c>double precision</c>. Broj prolaza računa <c>f2c::tripCount</c> u tipu promenljive.
+    /// and the same with <c>double precision</c>. <c>f2c::tripCount</c> computes the trip count in the variable's type.
     /// </summary>
     [Theory]
     [InlineData(BaseType.Real, "float")]
@@ -197,7 +197,7 @@ public partial class StmtEmitterTests
     /// <code>
     /// do x = 0.0, 1.0, 0.1
     /// </code>
-    /// Uslov <c>x &lt;= kraj</c> gomila grešku zaokruživanja i daje drugačiji broj prolaza od gfortrana.
+    /// The condition <c>x &lt;= end</c> accumulates rounding error and gives a different trip count than gfortran.
     /// </summary>
     [Fact]
     public void EmitDoLoop_RealVariable_ShouldNotCompareVariableWithEnd()
@@ -221,7 +221,7 @@ public partial class StmtEmitterTests
     ///     cycle
     /// end do
     /// </code>
-    /// Brojač i promenljiva se pomeraju u for-increment-u, pa ih <c>continue</c> ne preskače.
+    /// The counter and the variable advance in the for increment, so <c>continue</c> does not skip them.
     /// </summary>
     [Fact]
     public void EmitDoLoop_RealVariableWithCycle_ShouldAdvanceInForIncrement()
@@ -243,10 +243,10 @@ public partial class StmtEmitterTests
     /// <summary>
     /// <code>
     /// real :: x
-    /// do x = 1, 3, 1.5d0    ! integer start, double korak
+    /// do x = 1, 3, 1.5d0    ! integer start, double step
     /// </code>
-    /// Granice drugog tipa se pretvaraju u tip promenljive kao u dodeli: <c>Cast</c> (integer u real,
-    /// real u double) je <c>static_cast</c> bez F2C4001.
+    /// Bounds of another type are converted to the variable's type as in an assignment: <c>Cast</c> (integer to real,
+    /// real to double) is a <c>static_cast</c> without F2C4001.
     /// </summary>
     [Theory]
     [InlineData(BaseType.Integer, BaseType.Real, "static_cast<float>(")]
@@ -273,7 +273,7 @@ public partial class StmtEmitterTests
     ///     s = 1.0
     /// end do
     /// </code>
-    /// Telo menja korak, pa se on računa jednom u <c>x_step</c>, pre <c>x = start</c> i bez bloka oko petlje (#75).
+    /// The body changes the step, so it is computed once in <c>x_step</c>, before <c>x = start</c> and without a block around the loop (#75).
     /// </summary>
     [Fact]
     public void EmitDoLoop_RealVariableStepModifiedInBody_ShouldUseStepTemporary()
@@ -297,8 +297,8 @@ public partial class StmtEmitterTests
     ///     b = 0.0
     /// end do
     /// </code>
-    /// Kraj se čita jednom, u <c>tripCount</c> pre prvog prolaza, pa izmena u telu ne utiče na njega:
-    /// ide direktno, bez <c>x_stop</c> i bez bloka.
+    /// The end is read once, in <c>tripCount</c> before the first iteration, so a change in the body does not affect it:
+    /// it goes directly, without <c>x_stop</c> and without a block.
     /// </summary>
     [Fact]
     public void EmitDoLoop_RealVariableEndModifiedInBody_ShouldPassEndDirectly()
@@ -321,7 +321,7 @@ public partial class StmtEmitterTests
     /// <code>
     /// do x = 0.0, f(2.0), 0.1
     /// </code>
-    /// Poziv funkcije koja ne čita <c>x</c> u kraju takođe ide direktno u <c>tripCount</c>.
+    /// A call to a function that does not read <c>x</c> in the end also goes directly into <c>tripCount</c>.
     /// </summary>
     [Fact]
     public void EmitDoLoop_RealVariableEndIsFunctionCall_ShouldPassEndDirectly()
@@ -346,7 +346,7 @@ public partial class StmtEmitterTests
     /// <code>
     /// do x = 1.0, x + 5.0
     /// </code>
-    /// Kraj čita promenljivu petlje: računa se sa starom vrednošću, pre <c>x = start</c>.
+    /// The end reads the loop variable: it is computed with the old value, before <c>x = start</c>.
     /// </summary>
     [Fact]
     public void EmitDoLoop_RealVariableBoundReadsLoopVariable_ShouldComputeBeforeSettingVariable()
@@ -369,8 +369,8 @@ public partial class StmtEmitterTests
     ///     print *, i
     /// end do
     /// </code>
-    /// Literali za granice: običan for, bez bloka oko petlje i bez privremenih promenljivih
-    /// (odluke, Čitljiviji generisani kod #2).
+    /// Literal bounds: a plain for, without a block around the loop and without temporary variables
+    /// (decisions, More readable generated code #2).
     /// </summary>
     [Fact]
     public void EmitDoLoop_LiteralBounds_ShouldEmitPlainForWithoutTemporaries()
@@ -388,10 +388,10 @@ public partial class StmtEmitterTests
 
     /// <summary>
     /// <code>
-    /// do i = 1, 10[, korak]
+    /// do i = 1, 10[, step]
     /// </code>
-    /// Korak koji je celobrojni literal ima poznat znak: uslov je <c>&lt;=</c> ili <c>&gt;=</c>, bez provere
-    /// u toku rada, a pomeraj je <c>i++</c>, <c>i--</c>, <c>i += k</c> ili <c>i -= k</c>.
+    /// A step that is an integer literal has a known sign: the condition is <c>&lt;=</c> or <c>&gt;=</c>, with no run-time
+    /// check, and the increment is <c>i++</c>, <c>i--</c>, <c>i += k</c> or <c>i -= k</c>.
     /// </summary>
     [Theory]
     [InlineData(null, "for (i = 1; i <= 10; i++)")]
@@ -425,7 +425,7 @@ public partial class StmtEmitterTests
     /// integer, parameter :: m = 3
     /// do i = 1, 10, m
     /// </code>
-    /// Imenovana konstanta kao korak ima poznat znak, a u pomeraju ostaje njeno ime.
+    /// A named constant as the step has a known sign, and its name stays in the increment.
     /// </summary>
     [Fact]
     public void EmitDoLoop_ParameterStep_ShouldUseKnownSignAndKeepName()
@@ -449,7 +449,7 @@ public partial class StmtEmitterTests
     ///     print *, i
     /// end do
     /// </code>
-    /// Kraj je promenljiva koju telo ne menja, pa ide direktno u uslov.
+    /// The end is a variable the body does not change, so it goes directly into the condition.
     /// </summary>
     [Fact]
     public void EmitDoLoop_EndVariableNotModified_ShouldGoDirectlyIntoCondition()
@@ -470,12 +470,12 @@ public partial class StmtEmitterTests
     /// <summary>
     /// <code>
     /// do i = 1, n
-    ///     n = 0                 ! ili: read *, n / if (...) n = 0 / a(1) kao kraj / do n = 1, 2
+    ///     n = 0                 ! or: read *, n / if (...) n = 0 / a(1) as the end / do n = 1, 2
     /// end do
     /// </code>
-    /// Kad telo može da promeni kraj, on se računa jednom, u <c>i_stop</c>, pa broj prolaza ostaje isti
-    /// (Kontrola toka #1). Promenljiva petlje se postavlja pre for-a, a <c>i_stop</c> se deklariše u
-    /// for-init, pa blok oko petlje nije potreban.
+    /// When the body can change the end, it is computed once, in <c>i_stop</c>, so the trip count stays the same
+    /// (Control flow #1). The loop variable is set before the for, and <c>i_stop</c> is declared in the
+    /// for-init, so no block around the loop is needed.
     /// </summary>
     [Theory]
     [InlineData("assignment")]
@@ -511,7 +511,7 @@ public partial class StmtEmitterTests
     /// <code>
     /// do i = 1, a(1)
     /// </code>
-    /// Element niza (i poziv funkcije) u kraju se uvek računa u <c>i_stop</c>.
+    /// An array element (and a function call) in the end is always computed in <c>i_stop</c>.
     /// </summary>
     [Fact]
     public void EmitDoLoop_EndWithArrayElement_ShouldUseStopTemporary()
@@ -533,8 +533,8 @@ public partial class StmtEmitterTests
     ///     print *, i
     /// end do
     /// </code>
-    /// Znak promenljivog koraka se zna tek u toku rada, pa uslov ima proveru (Kontrola toka #1). Telo ne
-    /// menja <c>k</c>, pa privremena promenljiva nije potrebna.
+    /// The sign of a variable step is known only at run time, so the condition has a check (Control flow #1). The body does not
+    /// change <c>k</c>, so no temporary variable is needed.
     /// </summary>
     [Fact]
     public void EmitDoLoop_VariableStepNotModified_ShouldCheckSignWithoutTemporary()
@@ -558,7 +558,7 @@ public partial class StmtEmitterTests
     ///     k = 1
     /// end do
     /// </code>
-    /// Telo menja korak, pa se on računa jednom, u <c>i_step</c> u for-init; kraj je literal i ide direktno.
+    /// The body changes the step, so it is computed once, in <c>i_step</c> in the for-init; the end is a literal and goes directly.
     /// </summary>
     [Fact]
     public void EmitDoLoop_VariableStepModifiedInBody_ShouldUseStepTemporary()
@@ -583,7 +583,7 @@ public partial class StmtEmitterTests
     ///     k = 1
     /// end do
     /// </code>
-    /// Obe privremene promenljive su u istoj deklaraciji u for-init, korak pa kraj.
+    /// Both temporary variables are in the same declaration in the for-init, step then end.
     /// </summary>
     [Fact]
     public void EmitDoLoop_EndAndStepModifiedInBody_ShouldDeclareBothInForInit()
@@ -603,12 +603,12 @@ public partial class StmtEmitterTests
 
     /// <summary>
     /// <code>
-    /// do i = 1, i + 5       ! ili korak koji čita i: do i = 1, 10, i
+    /// do i = 1, i + 5       ! or a step that reads i: do i = 1, 10, i
     /// end do
     /// </code>
-    /// Fortran računa kraj i korak sa starom vrednošću promenljive petlje, pre nego što postavi
-    /// <c>i = 1</c>. Zato se privremena promenljiva računa pre for-a, a ne posle <c>i = 1</c> (dopuna odluke
-    /// Čitljiviji generisani kod #2). Ime je jedinstveno u jedinici, pa blok oko petlje ne treba (#75).
+    /// Fortran computes the end and the step with the old value of the loop variable, before it sets
+    /// <c>i = 1</c>. So the temporary variable is computed before the for, not after <c>i = 1</c> (addendum to decision
+    /// More readable generated code #2). The name is unique in the unit, so no block around the loop is needed (#75).
     /// </summary>
     [Theory]
     [InlineData("end")]
@@ -633,7 +633,7 @@ public partial class StmtEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // Imena iz CppNameMap (#75)
+    // Names from CppNameMap (#75)
     // ---------------------------------------------------------------------
 
     /// <summary>
@@ -643,7 +643,7 @@ public partial class StmtEmitterTests
     /// do i = 1, i + 5
     /// end do
     /// </code>
-    /// Obe privremene promenljive su u istom opsegu (bez bloka), pa druga dobija sledeće slobodno ime.
+    /// Both temporary variables are in the same scope (no block), so the second one gets the next free name.
     /// </summary>
     [Fact]
     public void EmitDoLoop_TwoLoopsWithTemporaries_ShouldNumberSecondName()
@@ -667,7 +667,7 @@ public partial class StmtEmitterTests
     /// integer :: i_stop
     /// do i = 1, i + 5
     /// </code>
-    /// Ime koje već koristi promenljiva iz Fortrana nije slobodno.
+    /// A name already used by a Fortran variable is not free.
     /// </summary>
     [Fact]
     public void EmitDoLoop_TemporaryNameDeclaredInFortran_ShouldPickNextFreeName()
@@ -687,7 +687,7 @@ public partial class StmtEmitterTests
     /// <code>
     /// do new = 1, 10
     /// </code>
-    /// Promenljiva petlje čije je ime C++ ključna reč ide pod imenom iz mape.
+    /// A loop variable whose name is a C++ keyword goes under the name from the map.
     /// </summary>
     [Fact]
     public void EmitDoLoop_LoopVariableIsCppKeyword_ShouldUseNameFromMap()
@@ -709,7 +709,7 @@ public partial class StmtEmitterTests
     /// do x = 0.0, 1.0, 0.1
     /// end do
     /// </code>
-    /// Brojač je u for-init, ali ime ipak dobija iz mape, pa je i ono jedinstveno.
+    /// The counter is in the for-init, but it still gets its name from the map, so it is unique too.
     /// </summary>
     [Fact]
     public void EmitDoLoop_TwoRealLoops_ShouldNumberSecondCounter()

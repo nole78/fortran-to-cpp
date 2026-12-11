@@ -1,26 +1,26 @@
 #ifndef F2C_IO_HPP
 #define F2C_IO_HPP
 
-// List-directed ulaz i izlaz: PRINT *, WRITE(*,*) i READ *.
+// List-directed input and output: PRINT *, WRITE(*,*) and READ *.
 //
-// Primeri prevoda:
-//   print *, x, i, 'tekst'     →  f2c::Print() << x << i << "tekst";
-//   write(*,*) a               →  f2c::Print() << a;          (ceo niz, po kolonama)
+// Translation examples:
+//   print *, x, i, 'text'      →  f2c::Print() << x << i << "text";
+//   write(*,*) a               →  f2c::Print() << a;          (whole array, by columns)
 //   read *, n, x               →  f2c::Read() >> n >> x;
 //
-// Jedna naredba je jedan privremeni objekat:
-//   - Print() na kraju naredbe (u destruktoru) završava liniju sa '\n';
-//   - Read() počinje čitanje od NOVE linije, kao Fortran READ. Ono što je prethodni
-//     READ ostavio u svojoj liniji se preskače.
+// One statement is one temporary object:
+//   - Print() ends the line with '\n' at the end of the statement (in the destructor);
+//   - Read() starts reading from a NEW line, like Fortran READ. Whatever the previous
+//     READ left on its line is skipped.
 //
-// Format ispisa je usklađen sa gfortranom:
+// The output format matches gfortran:
 //   INTEGER        42
 //   REAL           0.333333343      1.00000000      100000000.      9.99900028E-02
 //   DOUBLE         0.33333333333333331      1.0000000000000000E-002
 //   LOGICAL        T  F
-//   CHARACTER      sadržaj sa razmacima na kraju
-// Razmaci između stavki NISU isti kao kod gfortrana (OutputComparer ih ignoriše),
-// ali su tokeni (brojevi i reči) isti.
+//   CHARACTER      the content with trailing blanks
+// Spacing between items is NOT the same as in gfortran (OutputComparer ignores it),
+// but the tokens (numbers and words) are the same.
 
 #include <charconv>
 #include <cmath>
@@ -39,13 +39,13 @@ namespace f2c
 {
     namespace detail
     {
-        // Realan broj kao kod gfortrana: tačno `digits` značajnih cifara
-        // (9 za REAL, 17 za DOUBLE PRECISION).
+        // A real number as in gfortran: exactly `digits` significant digits
+        // (9 for REAL, 17 for DOUBLE PRECISION).
         //
-        // Pravilo (izmereno na gfortranu 14):
-        //   - ako je 0.1 <= |x| < 10^digits, ispisuje se bez eksponenta:
+        // Rule (measured on gfortran 14):
+        //   - if 0.1 <= |x| < 10^digits, it is printed without an exponent:
         //       1.00000000   0.500000000   123.456001   100000000.
-        //   - inače sa eksponentom, čija je širina 2 za REAL, a 3 za DOUBLE:
+        //   - otherwise with an exponent, 2 wide for REAL and 3 wide for DOUBLE:
         //       9.99900028E-02   1.0000000000000000E-002
         inline std::string formatReal(double value, int digits, int exponentWidth)
         {
@@ -54,8 +54,8 @@ namespace f2c
             if (std::isinf(value))
                 return value > 0 ? "Infinity" : "-Infinity";
 
-            // Eksponent posle zaokruživanja na `digits` cifara (9.9999999999 postaje 1.0E+01),
-            // pa ga ne računamo preko log10, nego pustimo printf da zaokruži.
+            // The exponent after rounding to `digits` digits (9.9999999999 becomes 1.0E+01),
+            // so we do not compute it with log10; we let printf do the rounding.
             char scientific[64];
             std::snprintf(scientific, sizeof scientific, "%.*e", digits - 1, value);
             char* e = std::strchr(scientific, 'e');
@@ -63,26 +63,26 @@ namespace f2c
 
             if (exponent >= -1 && exponent < digits)
             {
-                // Bez eksponenta: decimala ima koliko preostane do `digits` značajnih cifara.
+                // Without an exponent: as many decimals as remain up to `digits` significant digits.
                 const int decimals = digits - 1 - exponent;
                 char fixed[64];
                 std::snprintf(fixed, sizeof fixed, "%.*f", decimals, value);
                 return decimals == 0 ? std::string(fixed) + '.' : fixed; // gfortran: "100000000."
             }
 
-            // Sa eksponentom: mantisa iz printf-a, a eksponent prepisan na Fortran način.
+            // With an exponent: the mantissa from printf, and the exponent rewritten the Fortran way.
             char exponentText[16];
             std::snprintf(exponentText, sizeof exponentText, "E%c%0*d",
                           exponent < 0 ? '-' : '+', exponentWidth, std::abs(exponent));
             return std::string(scientific, e) + exponentText;
         }
 
-        // Greška u ulazu (kraj ulaza, slovo umesto broja...). gfortran tada završava
-        // sa izlaznim kodom 2, pa i mi; Verifier poredi izlazne kodove.
+        // An input error (end of input, a letter instead of a number...). gfortran then exits
+        // with exit code 2, and so do we; the Verifier compares exit codes.
         [[noreturn]] inline void inputError(const std::string& message)
         {
             std::cout.flush();
-            std::fprintf(stderr, "f2c: greška pri čitanju: %s\n", message.c_str());
+            std::fprintf(stderr, "f2c: read error: %s\n", message.c_str());
             std::exit(2);
         }
     }
@@ -95,10 +95,10 @@ namespace f2c
     {
     public:
         Print() = default;
-        Print(const Print&) = delete;            // kopija bi dvaput ispisala kraj linije
+        Print(const Print&) = delete;            // a copy would print the end of line twice
         Print& operator=(const Print&) = delete;
 
-        // Kraj naredbe PRINT: kraj linije.
+        // End of the PRINT statement: end of line.
         ~Print() { std::cout << '\n'; }
 
         Print& operator<<(int value) { return number(std::to_string(value)); }
@@ -107,13 +107,13 @@ namespace f2c
         Print& operator<<(double value) { return number(detail::formatReal(value, 17, 3)); }
         Print& operator<<(bool value) { return number(value ? "T" : "F"); }
 
-        // Literal mora imati svoj overload: bez njega bi se "tekst" (const char*)
-        // pretvorio u bool i ispisao kao T, jer je ta konverzija jača od one u std::string.
+        // A literal needs its own overload: without it, "text" (const char*) would be
+        // converted to bool and printed as T, because that conversion beats the one to std::string.
         Print& operator<<(const char* value) { return text(value); }
-        // Važi i za FixedString, koji se sam pretvara u const std::string&.
+        // This also covers FixedString, which converts itself to const std::string&.
         Print& operator<<(const std::string& value) { return text(value); }
 
-        // Ceo niz: svaki element kao posebna stavka, redom iz memorije (po kolonama).
+        // A whole array: every element as a separate item, in memory order (by columns).
         template <typename T, int Rank>
         Print& operator<<(const Array<T, Rank>& array)
         {
@@ -122,7 +122,7 @@ namespace f2c
             return *this;
         }
 
-        // Dummy niz: koliko ima elemenata po svojoj deklaraciji.
+        // A dummy array: as many elements as its own declaration has.
         template <typename T, int Rank>
         Print& operator<<(const ArrayView<T, Rank>& array)
         {
@@ -132,7 +132,7 @@ namespace f2c
         }
 
     private:
-        // gfortran stavlja razmak ispred svake stavke, OSIM između dva stringa:
+        // gfortran puts a space before every item, EXCEPT between two strings:
         //   print *, 'a', 'b', 1, 'c'   →   " ab 1 c"
         Print& number(const std::string& value)
         {
@@ -155,15 +155,15 @@ namespace f2c
     // READ *
     // -------------------------------------------------------------------------
     //
-    // Pravila list-directed čitanja (provereno na gfortranu):
-    //   - vrednosti su razdvojene razmacima i/ili jednim zarezom: "1 2", "1,2", "1 , 2";
-    //   - ako u liniji nema dovoljno vrednosti, čita se sledeća linija;
-    //   - svaki READ počinje od nove linije (ostatak prethodne se preskače);
-    //   - dva zareza zaredom ("1,,3") znače "preskoči": promenljiva ostaje nepromenjena;
-    //   - '/' završava READ: preostale promenljive ostaju nepromenjene;
-    //   - realni brojevi mogu imati 'd' eksponent: 2.5d1;
-    //   - LOGICAL: T, F, .true., .false. (bitno je samo prvo slovo posle tačke);
-    //   - string: 'pod navodnicima' (može sadržati razmake) ili jedna reč bez navodnika.
+    // List-directed read rules (checked on gfortran):
+    //   - values are separated by blanks and/or a single comma: "1 2", "1,2", "1 , 2";
+    //   - if a line does not have enough values, the next line is read;
+    //   - every READ starts on a new line (the rest of the previous one is skipped);
+    //   - two commas in a row ("1,,3") mean "skip": the variable stays unchanged;
+    //   - '/' ends the READ: the remaining variables stay unchanged;
+    //   - real numbers may have a 'd' exponent: 2.5d1;
+    //   - LOGICAL: T, F, .true., .false. (only the first letter after the dot matters);
+    //   - string: 'in quotes' (may contain blanks) or a single word without quotes.
 
     class Read
     {
@@ -172,8 +172,8 @@ namespace f2c
         Read(const Read&) = delete;
         Read& operator=(const Read&) = delete;
 
-        // INTEGER, REAL i DOUBLE PRECISION. bool je u C++-u takođe "integral", pa je
-        // izuzet i ima svoj overload ispod.
+        // INTEGER, REAL and DOUBLE PRECISION. bool is also "integral" in C++, so it is
+        // excluded and has its own overload below.
         template <typename Number>
             requires((std::integral<Number> || std::floating_point<Number>) && !std::same_as<Number, bool>)
         Read& operator>>(Number& target)
@@ -182,7 +182,7 @@ namespace f2c
             if (!nextValue(value))
                 return *this;
 
-            // Fortran dozvoljava 2.5d1 i vodeći '+'; std::from_chars ne razume ni jedno.
+            // Fortran allows 2.5d1 and a leading '+'; std::from_chars understands neither.
             std::string normalized = value;
             for (char& c : normalized)
                 if (c == 'd' || c == 'D')
@@ -216,7 +216,7 @@ namespace f2c
             return *this;
         }
 
-        // Dodela u FixedString sama dopunjava ili odseca na dužinu promenljive.
+        // Assigning to a FixedString pads or truncates to the variable's length by itself.
         Read& operator>>(FixedString& target)
         {
             std::string value;
@@ -225,7 +225,7 @@ namespace f2c
             return *this;
         }
 
-        // read *, a: čita sve elemente redom iz memorije (po kolonama).
+        // read *, a: reads all elements in memory order (by columns).
         template <typename T, int Rank>
         Read& operator>>(Array<T, Rank>& array)
         {
@@ -234,7 +234,7 @@ namespace f2c
             return *this;
         }
 
-        // Isto za dummy niz; po vrednosti, jer pogled samo pokazuje na elemente.
+        // The same for a dummy array; by value, because the view only points to the elements.
         template <typename T, int Rank>
         Read& operator>>(ArrayView<T, Rank> array)
         {
@@ -248,15 +248,15 @@ namespace f2c
         bool atEndOfLine() const { return position_ >= line_.size(); }
         char current() const { return line_[position_]; }
 
-        // Pronađi sledeću vrednost i vrati njen tekst.
-        // Vraća false ako promenljivu treba ostaviti nepromenjenu ("1,,3" ili posle '/').
+        // Find the next value and return its text.
+        // Returns false if the variable should stay unchanged ("1,,3" or after '/').
         bool nextValue(std::string& value)
         {
             ++itemNumber_;
             if (terminated_)
                 return false;
 
-            // Preskoči razmake; kad se linija završi, uzmi sledeću.
+            // Skip blanks; when the line ends, take the next one.
             while (true)
             {
                 while (lineLoaded_ && !atEndOfLine() && isBlank(current()))
@@ -264,12 +264,12 @@ namespace f2c
                 if (lineLoaded_ && !atEndOfLine())
                     break;
                 if (!std::getline(std::cin, line_))
-                    detail::inputError("kraj ulaza pre stavke " + std::to_string(itemNumber_));
+                    detail::inputError("end of input before item " + std::to_string(itemNumber_));
                 lineLoaded_ = true;
                 position_ = 0;
             }
 
-            if (current() == ',') // zarez odmah na mestu vrednosti: promenljiva se ne menja
+            if (current() == ',') // a comma right where a value should be: the variable does not change
             {
                 ++position_;
                 return false;
@@ -282,7 +282,7 @@ namespace f2c
 
             value = (current() == '\'' || current() == '"') ? quotedString() : plainToken();
 
-            // Posle vrednosti: preskoči razmake i najviše jedan zarez (separator).
+            // After the value: skip blanks and at most one comma (separator).
             while (!atEndOfLine() && isBlank(current()))
                 ++position_;
             if (!atEndOfLine() && current() == ',')
@@ -290,7 +290,7 @@ namespace f2c
             return true;
         }
 
-        // 'it''s'  →  it's   (udvojen navodnik je jedan navodnik)
+        // 'it''s'  →  it's   (a doubled quote is a single quote)
         std::string quotedString()
         {
             const char quote = line_[position_++];
@@ -303,12 +303,12 @@ namespace f2c
                 else if (!atEndOfLine() && current() == quote)
                     value += line_[position_++];
                 else
-                    break; // zatvoren navodnik
+                    break; // closing quote
             }
             return value;
         }
 
-        // Sve do razmaka, zareza, '/' ili kraja linije.
+        // Everything up to a blank, a comma, '/' or the end of the line.
         std::string plainToken()
         {
             const std::size_t start = position_;
@@ -319,15 +319,15 @@ namespace f2c
 
         [[noreturn]] void badValue(const std::string& value, const char* expectedType)
         {
-            detail::inputError("'" + value + "' nije ispravan " + expectedType +
-                               " (stavka " + std::to_string(itemNumber_) + ")");
+            detail::inputError("'" + value + "' is not a valid " + expectedType +
+                               " (item " + std::to_string(itemNumber_) + ")");
         }
 
-        std::string line_;          // trenutna linija ulaza
-        std::size_t position_ = 0;  // dokle smo stigli u liniji
-        bool lineLoaded_ = false;   // da li je ovaj READ već uzeo neku liniju
-        bool terminated_ = false;   // naišli smo na '/'
-        int itemNumber_ = 0;        // redni broj stavke, za poruke o greškama
+        std::string line_;          // the current input line
+        std::size_t position_ = 0;  // how far into the line we are
+        bool lineLoaded_ = false;   // whether this READ has already taken a line
+        bool terminated_ = false;   // we hit a '/'
+        int itemNumber_ = 0;        // item number, for error messages
     };
 }
 

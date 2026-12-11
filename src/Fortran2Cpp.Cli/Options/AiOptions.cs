@@ -3,16 +3,16 @@ using System.CommandLine.Parsing;
 
 namespace Fortran2Cpp.Cli.Options;
 
-/// <summary>Podešavanja AI predloga imena iz komandne linije (odluke, „AI opcije u CLI-u”).</summary>
-/// <param name="NamesEnabled">Da li je zadat <c>--ai-names</c>.</param>
-/// <param name="Model">Ime Ollama modela.</param>
-/// <param name="Endpoint">Adresa Ollama servera.</param>
-/// <param name="Timeout">Koliko najduže sme da se čeka odgovor modela za jednu jedinicu.</param>
+/// <summary>Command-line settings for AI name suggestions (decisions, "AI options in the CLI").</summary>
+/// <param name="NamesEnabled">Whether <c>--ai-names</c> was given.</param>
+/// <param name="Model">The Ollama model name.</param>
+/// <param name="Endpoint">The Ollama server address.</param>
+/// <param name="Timeout">How long to wait at most for the model's response for one unit.</param>
 public sealed record AiSettings(bool NamesEnabled, string Model, Uri Endpoint, TimeSpan Timeout);
 
 /// <summary>
-/// Opcije za AI predloge imena (<c>--ai-names</c>, <c>--ai-model</c>, <c>--ai-endpoint</c>, <c>--ai-timeout</c>), samo za <c>convert</c>:
-/// <c>verify</c> nikad ne ide kroz model (odluke, „AI predlozi imena” #7). Podrazumevane vrednosti su iz #69.
+/// Options for AI name suggestions (<c>--ai-names</c>, <c>--ai-model</c>, <c>--ai-endpoint</c>, <c>--ai-timeout</c>), for <c>convert</c> only:
+/// <c>verify</c> never goes through the model (decisions, "AI name suggestions" #7). The defaults are from #69.
 /// </summary>
 public sealed class AiOptions
 {
@@ -46,12 +46,12 @@ public sealed class AiOptions
         }
     };
 
-    // U sekundama, a ne u ms kao --timeout: odgovor modela traje desetine sekundi do minuta
+    // In seconds, not in ms like --timeout: a model response takes tens of seconds to minutes
     public Option<int> Timeout { get; } = new("--ai-timeout")
     {
         Description = $"Seconds to wait for the model per unit for --ai-names (at least 1, default is {DefaultTimeoutSeconds})",
         DefaultValueFactory = _ => DefaultTimeoutSeconds,
-        // Parser umesto validatora: validator bi bacio izuzetak za vrednost koja nije broj
+        // A parser instead of a validator: a validator would throw for a value that is not a number
         CustomParser = result =>
         {
             var token = result.Tokens.Single().Value;
@@ -70,7 +70,7 @@ public sealed class AiOptions
         command.Options.Add(Endpoint);
         command.Options.Add(Timeout);
 
-        // Model, adresa i rok bez --ai-names ne bi ništa uradili, pa se ne prihvataju bez reči
+        // A model, an address and a timeout without --ai-names would do nothing, so they are not accepted silently
         command.Validators.Add(result =>
         {
             var namesEnabled = result.GetValue(Names);

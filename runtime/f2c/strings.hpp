@@ -1,22 +1,22 @@
 #ifndef F2C_STRINGS_HPP
 #define F2C_STRINGS_HPP
 
-// Fortran stringovi fiksne dužine: f2c::FixedString.
+// Fixed-length Fortran strings: f2c::FixedString.
 //
-// CHARACTER(len=5) :: s ima UVEK tačno 5 znakova:
-//   s = 'ab'         →  "ab   "  (dopunjava se razmacima)
-//   s = 'abcdefg'    →  "abcde"  (višak se odseca)
-//   'ab' == 'ab   '  je tačno    (kraći string se pri poređenju dopuni razmacima)
+// CHARACTER(len=5) :: s ALWAYS has exactly 5 characters:
+//   s = 'ab'         →  "ab   "  (padded with blanks)
+//   s = 'abcdefg'    →  "abcde"  (the excess is truncated)
+//   'ab' == 'ab   '  is true     (the shorter string is padded with blanks when comparing)
 //
-// Primeri prevoda:
+// Translation examples:
 //   character(len=5) :: s     →  f2c::FixedString s(5);
 //   character :: c            →  f2c::FixedString c(1);
 //   s = 'ab'                  →  s = "ab";
-//   s == t, s < t, s /= 'x'   →  s == t, s < t, s != "x"   (operatori rade direktno)
+//   s == t, s < t, s /= 'x'   →  s == t, s < t, s != "x"   (the operators work directly)
 //   s // t                    →  f2c::concat(s, t)
 //
-// Dužina se pamti u toku rada (ne kao template parametar), jer dummy argument
-// character(len=*) dobija dužinu od stvarnog argumenta: character(len=*) :: s → FixedString& s.
+// The length is kept at run time (not as a template parameter), because a dummy argument
+// character(len=*) takes its length from the actual argument: character(len=*) :: s → FixedString& s.
 
 #include <algorithm>
 #include <compare>
@@ -25,8 +25,8 @@
 
 namespace f2c
 {
-    // Fortran poređenje: kraći string se dopuni razmacima do dužine dužeg,
-    // pa se porede znak po znak. Vraća <0, 0 ili >0, kao std::strcmp.
+    // Fortran comparison: the shorter string is padded with blanks to the length of the longer one,
+    // then they are compared character by character. Returns <0, 0 or >0, like std::strcmp.
     inline int compare(const std::string& left, const std::string& right)
     {
         const std::size_t length = std::max(left.size(), right.size());
@@ -40,7 +40,7 @@ namespace f2c
         return 0;
     }
 
-    // s // t: rezultat je dužine len(s) + len(t), zajedno sa razmacima na kraju s.
+    // s // t: the result has length len(s) + len(t), including the trailing blanks of s.
     inline std::string concat(const std::string& left, const std::string& right)
     {
         return left + right;
@@ -60,15 +60,15 @@ namespace f2c
 
         FixedString(const FixedString&) = default;
 
-        // Dodela NE menja dužinu levog stringa. Podrazumevana dodela bi je menjala
-        // (kopirala bi i dužinu desnog), pa je napisana ručno.
+        // Assignment does NOT change the length of the left-hand string. The default assignment would
+        // (it would also copy the length of the right-hand one), so it is written by hand.
         FixedString& operator=(const FixedString& other)
         {
             assign(other.text_);
             return *this;
         }
 
-        // Prima i literal: s = "ab" pravi std::string automatski.
+        // Also accepts a literal: s = "ab" creates the std::string automatically.
         FixedString& operator=(const std::string& value)
         {
             assign(value);
@@ -77,22 +77,22 @@ namespace f2c
 
         std::size_t length() const { return text_.size(); }
 
-        // Sadržaj sa svim razmacima na kraju, kao što ga Fortran ispisuje.
+        // The content with all trailing blanks, as Fortran prints it.
         const std::string& str() const { return text_; }
 
-        // FixedString može da se prosledi svuda gde se traži const std::string&
+        // A FixedString can be passed anywhere a const std::string& is expected
         // (compare, concat, Print...).
         operator const std::string&() const { return text_; }
 
-        // Poređenje po Fortran pravilu. Iz == i <=> C++20 sam izvodi !=, <, <=, >, >=,
-        // i obrnut redosled ("ab" == s), pa ne pišemo svih 12 operatora.
+        // Comparison by the Fortran rule. From == and <=>, C++20 derives !=, <, <=, >, >=
+        // and the reversed order ("ab" == s) by itself, so we do not write all 12 operators.
         friend bool operator==(const FixedString& a, const FixedString& b) { return compare(a.text_, b.text_) == 0; }
         friend bool operator==(const FixedString& a, const std::string& b) { return compare(a.text_, b) == 0; }
         friend std::strong_ordering operator<=>(const FixedString& a, const FixedString& b) { return compare(a.text_, b.text_) <=> 0; }
         friend std::strong_ordering operator<=>(const FixedString& a, const std::string& b) { return compare(a.text_, b) <=> 0; }
 
     private:
-        // Upiši vrednost u postojeću dužinu: dopuni razmacima ili odseci višak.
+        // Write a value into the existing length: pad with blanks or truncate the excess.
         void assign(const std::string& value)
         {
             const std::size_t length = text_.size();

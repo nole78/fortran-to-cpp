@@ -3,7 +3,7 @@
    = help: Open the kept build folder and compile the `.cpp` file with `g++ -std=c++20` to see the full error
    = more: fortran2cpp explain F2C5002
 
-error[F2C9001]: Interna greška alata: boom
+error[F2C9001]: Internal tool error: boom
    = help: Report it as a bug with the input file and the message of the error
    = more: fortran2cpp explain F2C9001
 

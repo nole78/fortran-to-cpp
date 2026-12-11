@@ -5,13 +5,13 @@ using Shouldly;
 
 namespace Fortran2Cpp.Tests.CodeGen.Generation;
 
-// Standardna zaglavlja koja traže intrinsici (#50, odluka „Intrinsici u CodeGen-u”).
+// Standard headers that intrinsics need (#50, decision "Intrinsics in CodeGen").
 public partial class CodeGeneratorTests
 {
     /// <summary>
     /// <c>samples/free-form/17_intrinsici.f90</c> (<see cref="Phase1Samples.Intrinsici"/>).
-    /// <c>mod</c> je <c>%</c> u zagradama, celobrojni <c>sign</c> je runtime <c>intSign</c>, redukcije su metode niza,
-    /// a zaglavlja su samo ona koja kod koristi.
+    /// <c>mod</c> is <c>%</c> in parentheses, the integer <c>sign</c> is the runtime <c>intSign</c>, reductions are array methods,
+    /// and the headers are only the ones the code uses.
     /// </summary>
     [Fact]
     public Task Generate_Sample17Intrinsici_ShouldMatchSnapshot()
@@ -32,7 +32,7 @@ public partial class CodeGeneratorTests
         cpp.ShouldContain("static_cast<int>(std::lround(y))");
         cpp.ShouldContain("k.sum()");
         cpp.ShouldContain("static_cast<int>(g.size(2))");
-        // runtime mod više ne postoji; jedini "mod(" je u std::fmod
+        // the runtime mod no longer exists; the only "mod(" is in std::fmod
         cpp.Replace("std::fmod(", "").ShouldNotContain("mod(");
         return Verify(cpp);
     }
@@ -83,7 +83,7 @@ public partial class CodeGeneratorTests
     ///     print *, abs(a)
     /// end subroutine s
     /// </code>
-    /// Zaglavlje koje traži procedura ide na vrh fajla, a sledeći <c>Generate</c> ga ne udvaja.
+    /// A header a procedure needs goes to the top of the file, and the next <c>Generate</c> does not duplicate it.
     /// </summary>
     [Fact]
     public void Generate_IntrinsicInProcedureTwice_ShouldIncludeHeaderOnce()

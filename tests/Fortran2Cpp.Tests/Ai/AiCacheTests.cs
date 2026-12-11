@@ -5,8 +5,8 @@ using Xunit;
 namespace Fortran2Cpp.Tests.Ai;
 
 /// <summary>
-/// <c>AiCache</c> (odluke.md, „Komanda <c>cache</c>”): isti folder koji koristi <c>convert --ai-names</c>, a fajl koji
-/// ne može da se obriše se prijavljuje dok se ostali brišu.
+/// <c>AiCache</c> (decisions.md, "The <c>cache</c> command"): the same folder <c>convert --ai-names</c> uses, and a file that
+/// cannot be deleted is reported while the others are deleted.
 /// </summary>
 public sealed class AiCacheTests : IDisposable
 {
@@ -30,11 +30,11 @@ public sealed class AiCacheTests : IDisposable
         AiCache.DefaultDirectory.ShouldEndWith(Path.Combine("fortran2cpp", "ai-cache"));
     }
 
-    /// <summary>Folder bez prava upisa: unos ne može da se obriše, pa ide u <c>Failed</c>, a ništa se ne baca.</summary>
+    /// <summary>A folder without write permission: the entry cannot be deleted, so it goes into <c>Failed</c>, and nothing is thrown.</summary>
     [Fact]
     public void Clear_ReadOnlyFolder_ShouldReportFailedFile()
     {
-        if (OperatingSystem.IsWindows()) return;   // prava na folder se ovako postavljaju samo na Unix-u
+        if (OperatingSystem.IsWindows()) return;   // folder permissions are set this way only on Unix
 
         // Arrange
         var entry = Path.Combine(_cache, "a.json");

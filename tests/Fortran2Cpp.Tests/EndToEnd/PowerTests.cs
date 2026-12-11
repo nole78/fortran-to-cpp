@@ -1,16 +1,16 @@
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Verification.Verifying;
 using Shouldly;
-// Verify.Xunit ima svoju klasu istog imena
+// Verify.Xunit has its own class with the same name
 using Verifier = Fortran2Cpp.Verification.Verifying.Verifier;
 
 namespace Fortran2Cpp.Tests.EndToEnd;
 
 /// <summary>
-/// Operator <c>**</c> kroz ceo lanac (parser, analizator, CodeGen) protiv gfortrana: ceo eksponent ide u
-/// <c>ipow</c>, realan u <c>rpow</c> (odluke o runtime-u #10), a mešani tipovi se svode na promovisani tip
-/// (ugovor #11). Svaki slučaj je mali program čiji prevod mora da ispiše isto što i gfortran.
-/// Traže gfortran i g++.
+/// The <c>**</c> operator through the whole chain (parser, analyzer, CodeGen) against gfortran: an integer exponent goes to
+/// <c>ipow</c>, a real one to <c>rpow</c> (runtime decisions #10), and mixed types are reduced to the promoted type
+/// (contract #11). Every case is a small program whose translation must print the same as gfortran.
+/// They need gfortran and g++.
 /// </summary>
 [Trait("Category", "E2E")]
 public sealed class PowerTests : IDisposable
@@ -25,7 +25,7 @@ public sealed class PowerTests : IDisposable
 
     private static readonly Dictionary<string, string> Cases = new()
     {
-        // REAL ** REAL: rpow (ipow bi dao 1.0 umesto 1.41421354)
+        // REAL ** REAL: rpow (ipow would give 1.0 instead of 1.41421354)
         ["real_real"] = """
             program p
               real :: x
@@ -34,7 +34,7 @@ public sealed class PowerTests : IDisposable
               print *, 2.0 ** 0.5
             end program p
             """,
-        // INTEGER ** INTEGER: ipow, rezultat INTEGER
+        // INTEGER ** INTEGER: ipow, an INTEGER result
         ["int_int"] = """
             program p
               integer :: i
@@ -43,7 +43,7 @@ public sealed class PowerTests : IDisposable
               print *, 2 ** 10, 2 ** (-1)
             end program p
             """,
-        // DOUBLE ** DOUBLE: rpow u double, 17 cifara
+        // DOUBLE ** DOUBLE: rpow in double, 17 digits
         ["double_double"] = """
             program p
               double precision :: d
@@ -51,7 +51,7 @@ public sealed class PowerTests : IDisposable
               print *, d
             end program p
             """,
-        // REAL ** INTEGER sa negativnom osnovom: ipow, znak ostaje tačan (std::pow bi isto radio, ali sporije)
+        // REAL ** INTEGER with a negative base: ipow, the sign stays correct (std::pow would work too, but slower)
         ["negative_real_int"] = """
             program p
               real :: x
@@ -60,7 +60,7 @@ public sealed class PowerTests : IDisposable
               print *, (-8.0) ** 3, 2.0 ** (-2)
             end program p
             """,
-        // INTEGER ** REAL: osnova se pretvara u REAL
+        // INTEGER ** REAL: the base is converted to REAL
         ["int_real"] = """
             program p
               integer :: i
@@ -70,7 +70,7 @@ public sealed class PowerTests : IDisposable
               print *, x
             end program p
             """,
-        // DOUBLE ** REAL: eksponent se pretvara u DOUBLE (0.1 kao REAL pa proširen, kao u gfortranu)
+        // DOUBLE ** REAL: the exponent is converted to DOUBLE (0.1 as REAL then widened, as in gfortran)
         ["double_real"] = """
             program p
               double precision :: d
@@ -78,7 +78,7 @@ public sealed class PowerTests : IDisposable
               print *, d
             end program p
             """,
-        // REAL ** DOUBLE: osnova se pretvara u DOUBLE
+        // REAL ** DOUBLE: the base is converted to DOUBLE
         ["real_double"] = """
             program p
               real :: x
@@ -120,6 +120,6 @@ public sealed class PowerTests : IDisposable
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "runtime", "f2c", "runtime.hpp")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c nije pronađen");
+        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c not found");
     }
 }

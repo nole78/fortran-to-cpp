@@ -7,10 +7,10 @@ using Shouldly;
 
 namespace Fortran2Cpp.Tests.CodeGen.Statements;
 
-/// <summary>Issue #17: CALL, RETURN, STOP i DO petlja čije granice poziv može da promeni.</summary>
+/// <summary>Issue #17: CALL, RETURN, STOP and a DO loop whose bounds a call can change.</summary>
 public partial class StmtEmitterTests
 {
-    // Emiter u jedinici: RETURN zna šta vraća, a pozivi šta menjaju
+    // An emitter in a unit: RETURN knows what it returns, and calls know what they change
     private string EmitIn(UnitSymbol unit, params Stmt[] statements)
     {
         var model = _builder.Build();
@@ -35,7 +35,7 @@ public partial class StmtEmitterTests
         cpp.ShouldBe("return;\n");
     }
 
-    /// <summary><code>function f() result(r)  ...  return</code> (ugovor #14).</summary>
+    /// <summary><code>function f() result(r)  ...  return</code> (contract #14).</summary>
     [Fact]
     public void EmitReturn_InFunction_ShouldReturnResult()
     {
@@ -113,7 +113,7 @@ public partial class StmtEmitterTests
     ///     call s(n)
     /// end do
     /// </code>
-    /// Argument poziva može da se promeni, pa se kraj računa jednom (Čitljiviji generisani kod #2).
+    /// A call argument can change, so the end is computed once (More readable generated code #2).
     /// </summary>
     [Fact]
     public void EmitDoLoop_EndPassedToCall_ShouldUseTemporary()
@@ -135,10 +135,10 @@ public partial class StmtEmitterTests
     /// <summary>
     /// <code>
     /// do i = 1, n
-    ///     call outer()        ! outer zove inner, a inner menja n iz programa
+    ///     call outer()        ! outer calls inner, and inner changes n from the program
     /// end do
     /// </code>
-    /// Host promenljiva pozvane procedure se smatra menjanom, i preko drugih procedura.
+    /// A host variable of a called procedure is treated as changed, also through other procedures.
     /// </summary>
     [Fact]
     public void EmitDoLoop_EndIsHostVariableOfCalledProcedure_ShouldUseTemporary()
@@ -165,7 +165,7 @@ public partial class StmtEmitterTests
     /// <summary>
     /// <code>
     /// do i = 1, n
-    ///     print *, f(n)       ! poziv funkcije u izrazu
+    ///     print *, f(n)       ! a function call in an expression
     /// end do
     /// </code>
     /// </summary>

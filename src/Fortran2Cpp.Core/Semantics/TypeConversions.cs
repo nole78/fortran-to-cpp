@@ -3,73 +3,73 @@ using Fortran2Cpp.Core.Ast;
 namespace Fortran2Cpp.Core.Semantics;
 
 /// <summary>
-/// Šta se dešava kad se vrednost jednog osnovnog tipa upiše u promenljivu drugog
-/// (dodela <c>x = ...</c> ili inicijalizator u deklaraciji). Vidi <see cref="TypeConversions"/>.
+/// What happens when a value of one base type is stored in a variable of another
+/// (an assignment <c>x = ...</c> or an initializer in a declaration). See <see cref="TypeConversions"/>.
 /// </summary>
 public enum ConversionKind
 {
-    /// <summary>Isti osnovni tip. Izraz ide bez izmene (za string dužinu sređuje <c>FixedString</c>).</summary>
+    /// <summary>The same base type. The expression is used unchanged (<c>FixedString</c> handles the string length).</summary>
     Same,
 
     /// <summary>
-    /// Različit tip, ali C++ ga sam konvertuje isto kao gfortran, pa cast ne treba.
-    /// Samo integer ↔ logical (gfortranovo proširenje): broj ≠ 0 je <c>.true.</c>, a <c>.true.</c> je 1.
+    /// A different type, but C++ converts it on its own the same way gfortran does, so no cast is needed.
+    /// Only integer ↔ logical (a gfortran extension): a non-zero number is <c>.true.</c>, and <c>.true.</c> is 1.
     /// </summary>
     Implicit,
 
-    /// <summary>Numerički tip u numerički, bez gubitka celog dela: <c>static_cast&lt;T&gt;(izraz)</c>.</summary>
+    /// <summary>A numeric type to a numeric type, without losing the integer part: <c>static_cast&lt;T&gt;(expr)</c>.</summary>
     Cast,
 
-    /// <summary>Real/double u integer: <c>static_cast&lt;int&gt;(izraz)</c> odseca decimale, uz upozorenje F2C4001.</summary>
+    /// <summary>Real/double to integer: <c>static_cast&lt;int&gt;(expr)</c> drops the fraction, with warning F2C4001.</summary>
     LossyCast,
 
-    /// <summary>gfortran odbija ("Cannot convert ..."). Analizator prijavljuje grešku (F2C2006).</summary>
+    /// <summary>gfortran rejects it ("Cannot convert ..."). The analyzer reports an error (F2C2006).</summary>
     Invalid,
 }
 
 /// <summary>
-/// Jedno mesto za pravila konverzije osnovnih tipova, po ponašanju gfortrana 14.2.
-/// Koriste ga i SemanticAnalyzer (da li je dodela dozvoljena) i CodeGen (kako se piše).
+/// One place for the conversion rules between base types, following gfortran 14.2.
+/// Both SemanticAnalyzer (is an assignment allowed) and CodeGen (how it is written) use it.
 /// </summary>
 /// <remarks>
-/// Gleda samo <see cref="BaseType"/>: rang niza i dužinu stringa proverava pozivalac.
-/// Odluka od 2026-12-02 (Deklaracije u CodeGen-u, #6–#8) u <c>docs/odluke.md</c>.
+/// Looks only at <see cref="BaseType"/>: the caller checks array rank and string length.
+/// The decision from 2026-12-02 (CodeGen declarations, #6–#8) in <c>docs/decisions.md</c>.
 /// </remarks>
 public static class TypeConversions
 {
-    // Ključ je (tip promenljive, tip vrednosti). Svaki od 5 × 5 parova je naveden,
-    // da nijedan ne padne u "podrazumevano" (vidi Get).
+    // The key is (variable type, value type). Every one of the 5 × 5 pairs is listed,
+    // so none falls through to a "default" (see Get).
     private static readonly Dictionary<(BaseType Target, BaseType Source), ConversionKind> Table = new()
     {
-        // promenljiva INTEGER
+        // variable INTEGER
         [(BaseType.Integer, BaseType.Integer)] = ConversionKind.Same,
         [(BaseType.Integer, BaseType.Real)] = ConversionKind.LossyCast,
         [(BaseType.Integer, BaseType.DoublePrecision)] = ConversionKind.LossyCast,
         [(BaseType.Integer, BaseType.Logical)] = ConversionKind.Implicit,
         [(BaseType.Integer, BaseType.Character)] = ConversionKind.Invalid,
 
-        // promenljiva REAL
+        // variable REAL
         [(BaseType.Real, BaseType.Integer)] = ConversionKind.Cast,
         [(BaseType.Real, BaseType.Real)] = ConversionKind.Same,
         [(BaseType.Real, BaseType.DoublePrecision)] = ConversionKind.Cast,
         [(BaseType.Real, BaseType.Logical)] = ConversionKind.Invalid,
         [(BaseType.Real, BaseType.Character)] = ConversionKind.Invalid,
 
-        // promenljiva DOUBLE PRECISION
+        // variable DOUBLE PRECISION
         [(BaseType.DoublePrecision, BaseType.Integer)] = ConversionKind.Cast,
         [(BaseType.DoublePrecision, BaseType.Real)] = ConversionKind.Cast,
         [(BaseType.DoublePrecision, BaseType.DoublePrecision)] = ConversionKind.Same,
         [(BaseType.DoublePrecision, BaseType.Logical)] = ConversionKind.Invalid,
         [(BaseType.DoublePrecision, BaseType.Character)] = ConversionKind.Invalid,
 
-        // promenljiva LOGICAL
+        // variable LOGICAL
         [(BaseType.Logical, BaseType.Integer)] = ConversionKind.Implicit,
         [(BaseType.Logical, BaseType.Real)] = ConversionKind.Invalid,
         [(BaseType.Logical, BaseType.DoublePrecision)] = ConversionKind.Invalid,
         [(BaseType.Logical, BaseType.Logical)] = ConversionKind.Same,
         [(BaseType.Logical, BaseType.Character)] = ConversionKind.Invalid,
 
-        // promenljiva CHARACTER
+        // variable CHARACTER
         [(BaseType.Character, BaseType.Integer)] = ConversionKind.Invalid,
         [(BaseType.Character, BaseType.Real)] = ConversionKind.Invalid,
         [(BaseType.Character, BaseType.DoublePrecision)] = ConversionKind.Invalid,
@@ -77,17 +77,17 @@ public static class TypeConversions
         [(BaseType.Character, BaseType.Character)] = ConversionKind.Same,
     };
 
-    /// <summary>Kako se vrednost tipa <paramref name="source"/> upisuje u promenljivu tipa <paramref name="target"/>.</summary>
+    /// <summary>How a value of type <paramref name="source"/> is stored in a variable of type <paramref name="target"/>.</summary>
     /// <exception cref="NotSupportedException">
-    /// Par nije u tabeli. Dešava se samo kad se <see cref="BaseType"/> proširi (npr. <c>Complex</c>), a tabela
-    /// ne dopuni: greška u alatu, ne u korisnikovom ulazu.
+    /// The pair is not in the table. This happens only when <see cref="BaseType"/> is extended (e.g. <c>Complex</c>) and the table
+    /// is not: a bug in the tool, not in the user's input.
     /// </exception>
     public static ConversionKind Get(BaseType target, BaseType source) =>
         Table.TryGetValue((target, source), out var conversion)
             ? conversion
-            : throw new NotSupportedException($"Konverzija {source} → {target} nije u tabeli TypeConversions.");
+            : throw new NotSupportedException($"Conversion {source} → {target} is not in the TypeConversions table.");
 
-    /// <summary>Da li gfortran dozvoljava ovu dodelu (sve osim <see cref="ConversionKind.Invalid"/>).</summary>
+    /// <summary>Whether gfortran allows this assignment (everything except <see cref="ConversionKind.Invalid"/>).</summary>
     public static bool IsAllowed(BaseType target, BaseType source) =>
         Get(target, source) != ConversionKind.Invalid;
 }

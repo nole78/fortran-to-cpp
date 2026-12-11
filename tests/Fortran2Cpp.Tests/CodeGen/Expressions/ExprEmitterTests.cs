@@ -9,7 +9,7 @@ namespace Fortran2Cpp.Tests.CodeGen.Expressions;
 
 public partial class ExprEmitterTests
 {
-    // xUnit pravi novu instancu klase za svaki test, pa bag i emiter nisu deljeni između testova.
+    // xUnit creates a new class instance for every test, so the bag and emitter are not shared between tests.
     private readonly DiagnosticBag _diagnostics = new();
     private readonly ExprEmitter _emitter;
 
@@ -28,8 +28,8 @@ public partial class ExprEmitterTests
     private static FortranType Scalar(BaseType type) => new(type, []);
 
     /// <summary>
-    /// Emiter sa modelom u kome zadati izrazi imaju zadate tipove. <c>**</c> bira <c>ipow</c> ili <c>rpow</c>
-    /// po tipovima operanada iz modela (ugovor #6), pa im testovi za <c>**</c> moraju dati tip.
+    /// An emitter with a model in which the given expressions have the given types. <c>**</c> picks <c>ipow</c> or <c>rpow</c>
+    /// by the operand types from the model (contract #6), so tests for <c>**</c> must give them a type.
     /// </summary>
     private ExprEmitter EmitterWithTypes(params (Expr Expr, FortranType Type)[] types)
     {
@@ -40,7 +40,7 @@ public partial class ExprEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // Literali i imena
+    // Literals and names
     // ---------------------------------------------------------------------
 
     [Theory]
@@ -90,7 +90,7 @@ public partial class ExprEmitterTests
         cpp.ShouldBe(expected);
     }
 
-    // Single precision dobija sufiks f, a d/D eksponent double literala postaje e.
+    // Single precision gets the suffix f, and the d/D exponent of a double literal becomes e.
     [Theory]
     [InlineData("1.0", false, "1.0f")]
     [InlineData("1.5e3", false, "1.5e3f")]
@@ -143,11 +143,11 @@ public partial class ExprEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // Binarni operatori
+    // Binary operators
     // ---------------------------------------------------------------------
 
     /// <summary>
-    /// <code>a + b</code>  (isto za -, *, /)
+    /// <code>a + b</code>  (the same for -, *, /)
     /// </summary>
     [Theory]
     [InlineData(BinaryOp.Add, "a + b")]
@@ -167,7 +167,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>a == b</code> i <code>a .eq. b</code> su isti operator.
+    /// <code>a == b</code> and <code>a .eq. b</code> are the same operator.
     /// </summary>
     [Theory]
     [InlineData(BinaryOp.Eq, "a == b")]
@@ -228,7 +228,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>2 ** 3 ** 2</code>  (desno asocijativno: 2 ** (3 ** 2))
+    /// <code>2 ** 3 ** 2</code>  (right associative: 2 ** (3 ** 2))
     /// </summary>
     [Fact]
     public void Emit_NestedPow_ShouldNestIpowCalls()
@@ -251,11 +251,11 @@ public partial class ExprEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // ** : ipow za ceo eksponent, rpow za realan (odluke o runtime-u #10)
+    // ** : ipow for an integer exponent, rpow for a real one (runtime decisions #10)
     // ---------------------------------------------------------------------
 
     /// <summary>
-    /// <code>x ** n</code>  (n INTEGER; x INTEGER, REAL ili DOUBLE PRECISION)
+    /// <code>x ** n</code>  (n INTEGER; x INTEGER, REAL or DOUBLE PRECISION)
     /// </summary>
     [Theory]
     [InlineData(BaseType.Integer)]
@@ -277,7 +277,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>x ** y</code>  (oba REAL ili oba DOUBLE PRECISION)
+    /// <code>x ** y</code>  (both REAL or both DOUBLE PRECISION)
     /// </summary>
     [Theory]
     [InlineData(BaseType.Real)]
@@ -298,8 +298,8 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>x ** y</code>  (y realan, x drugog tipa): operand se pretvara u promovisani tip, kao u Fortranu
-    /// (ugovor #11), jer <c>rpow</c> traži isti tip oba argumenta.
+    /// <code>x ** y</code>  (y real, x of another type): the operand is converted to the promoted type, as in Fortran
+    /// (contract #11), because <c>rpow</c> needs the same type for both arguments.
     /// </summary>
     [Theory]
     [InlineData(BaseType.Integer, BaseType.Real, "rpow(static_cast<float>(x), y)")]
@@ -323,7 +323,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>2.0 ** 0.5</code>  (bio je ipow(2.0f, 0.5f), što daje 1.0 umesto 1.41421354)
+    /// <code>2.0 ** 0.5</code>  (it used to be ipow(2.0f, 0.5f), which gives 1.0 instead of 1.41421354)
     /// </summary>
     [Fact]
     public void Emit_PowOfRealLiterals_ShouldBeRpowCall()
@@ -342,8 +342,8 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>a ** 2</code>  (emiter bez SemanticModel-a): bez tipa eksponenta ne zna se ipow ili rpow,
-    /// a pogađanje bi tiho dalo pogrešan rezultat, pa je to greška u alatu.
+    /// <code>a ** 2</code>  (emitter without a SemanticModel): without the exponent type it is unknown whether ipow or rpow,
+    /// and guessing would silently give a wrong result, so it is a bug in the tool.
     /// </summary>
     [Fact]
     public void Emit_PowWithoutModel_ShouldThrowInvalidOperation()
@@ -359,7 +359,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>a ** n</code>  (model nema tip za n; ugovor #6)
+    /// <code>a ** n</code>  (the model has no type for n; contract #6)
     /// </summary>
     [Fact]
     public void Emit_PowWithUntypedExponent_ShouldThrowInvalidOperation()
@@ -377,7 +377,7 @@ public partial class ExprEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // Unarni operatori
+    // Unary operators
     // ---------------------------------------------------------------------
 
     /// <summary>
@@ -404,7 +404,7 @@ public partial class ExprEmitterTests
     // ---------------------------------------------------------------------
 
     /// <summary>
-    /// <code>(a + b) * 3</code>  (zagrade iz izvora, bez dodatnih)
+    /// <code>(a + b) * 3</code>  (parentheses from the source, no extra ones)
     /// </summary>
     [Fact]
     public void Emit_ParenExprAsOperand_ShouldNotAddExtraParentheses()
@@ -452,7 +452,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>a - b - 3</code>  (levo asocijativno: (a - b) - 3)
+    /// <code>a - b - 3</code>  (left associative: (a - b) - 3)
     /// </summary>
     [Fact]
     public void Emit_LeftNestedBinary_ShouldParenthesizeLeftOperand()
@@ -468,7 +468,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// Stablo je desno ugnježdeno: Add(3, Add(5, 6)).
+    /// The tree is nested to the right: Add(3, Add(5, 6)).
     /// <code>3 + (5 + 6)</code>
     /// </summary>
     [Fact]
@@ -485,7 +485,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>-a * b</code>  (u Fortranu je to -(a * b))
+    /// <code>-a * b</code>  (in Fortran this is -(a * b))
     /// </summary>
     [Fact]
     public void Emit_UnaryOfBinary_ShouldParenthesizeOperand()
@@ -501,7 +501,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>- (-a)</code>  (bez zagrada bi u C++-u ispalo <c>--a</c>, dekrement)
+    /// <code>- (-a)</code>  (without parentheses C++ would get <c>--a</c>, a decrement)
     /// </summary>
     [Fact]
     public void Emit_UnaryOfUnary_ShouldParenthesizeOperand()
@@ -517,7 +517,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>(-a) * b</code>  (unarni izraz kao operand binarnog)
+    /// <code>(-a) * b</code>  (a unary expression as an operand of a binary one)
     /// </summary>
     [Fact]
     public void Emit_UnaryAsBinaryOperand_ShouldParenthesizeUnary()
@@ -533,7 +533,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>-a ** 2</code>  (stablo: -(a ** 2); Pow je poziv funkcije, pa mu zagrade ne trebaju)
+    /// <code>-a ** 2</code>  (tree: -(a ** 2); Pow is a function call, so it needs no parentheses)
     /// </summary>
     [Fact]
     public void Emit_UnaryOfPow_ShouldNotWrapIpowCall()
@@ -593,7 +593,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>a // b // c</code>  (levo asocijativno)
+    /// <code>a // b // c</code>  (left associative)
     /// </summary>
     [Fact]
     public void Emit_NestedConcat_ShouldNestConcatCalls()
@@ -649,7 +649,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>a &lt; b .and. c &gt; d</code>  (stablo: (a &lt; b) .and. (c &gt; d))
+    /// <code>a &lt; b .and. c &gt; d</code>  (tree: (a &lt; b) .and. (c &gt; d))
     /// </summary>
     [Fact]
     public void Emit_RelationalsInsideAnd_ShouldParenthesizeBothOperands()
@@ -685,10 +685,10 @@ public partial class ExprEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // Element niza (#16)
+    // Array element (#16)
     // ---------------------------------------------------------------------
 
-    /// <summary>Element niza kako ga predaje SemanticAnalyzer: vrsta ArrayElement i tipovi indeksa.</summary>
+    /// <summary>An array element as the SemanticAnalyzer passes it: kind ArrayElement and the index types.</summary>
     private static NameOrCall Element(SemanticModelBuilder builder, string name, params Expr[] indices)
     {
         var element = new NameOrCall(name, [.. indices], L(1));
@@ -762,10 +762,10 @@ public partial class ExprEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // Nepodržani čvorovi (dijagnostike)
+    // Unsupported nodes (diagnostics)
     // ---------------------------------------------------------------------
 
-    // Čvorovi koje parser podržava, a CodeGen još ne (nizovi i pozivi dolaze u kasnijim issue-ima).
+    // Nodes the parser supports, but CodeGen does not yet (arrays and calls come in later issues).
     public static TheoryData<Expr> UnsupportedNodes => new()
     {
         new NameOrCall("f", [new IntLiteral(1, "1", L(7))], L(7)),
@@ -774,7 +774,7 @@ public partial class ExprEmitterTests
     };
 
     /// <summary>
-    /// <code>f(1)</code>, <code>(/ 1 /)</code>  (čvor koji CodeGen ne podržava)
+    /// <code>f(1)</code>, <code>(/ 1 /)</code>  (a node CodeGen does not support)
     /// </summary>
     [Theory]
     [MemberData(nameof(UnsupportedNodes))]
@@ -809,7 +809,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>f(1) + g(2)</code>  (emitovanje se nastavlja, pa se prijavljuju obe greške)
+    /// <code>f(1) + g(2)</code>  (emitting continues, so both errors are reported)
     /// </summary>
     [Fact]
     public void Emit_TwoUnsupportedNodes_ShouldReportBothAndKeepEmitting()
@@ -830,7 +830,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>a + f(1)</code>  (podržani deo ostaje ispravno emitovan)
+    /// <code>a + f(1)</code>  (the supported part is still emitted correctly)
     /// </summary>
     [Fact]
     public void Emit_UnsupportedNodeInsideSupportedExpr_ShouldKeepSupportedPart()
@@ -848,7 +848,7 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>f(1)</code>  (posle ovoga CodeGen ne sme da vrati kod)
+    /// <code>f(1)</code>  (after this CodeGen must not return code)
     /// </summary>
     [Fact]
     public void Emit_UnsupportedNode_ShouldMakeCanGenerateFalse()
@@ -881,10 +881,10 @@ public partial class ExprEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // Reflection: svaki konkretan Expr (issue #14, ugovor #15)
+    // Reflection: every concrete Expr (issue #14, contract #15)
     // ---------------------------------------------------------------------
 
-    /// <summary>Izrazi koje ExprEmitter prevodi u issue-u #14. Ostali moraju da daju F2C4002.</summary>
+    /// <summary>The expressions ExprEmitter translates in issue #14. The others must give F2C4002.</summary>
     private static readonly Type[] SupportedExpressions =
     [
         typeof(IntLiteral), typeof(RealLiteral), typeof(LogicalLiteral), typeof(StringLiteral),
@@ -896,7 +896,7 @@ public partial class ExprEmitterTests
             .Where(t => t.IsSubclassOf(typeof(Expr)) && !t.IsAbstract)
             .OrderBy(t => t.Name, StringComparer.Ordinal);
 
-    /// <summary>Svaki konkretan Expr record koji ExprEmitter još ne prevodi, otkriven preko reflection-a.</summary>
+    /// <summary>Every concrete Expr record that ExprEmitter does not translate yet, found through reflection.</summary>
     public static TheoryData<Type> UnsupportedExpressionTypes()
     {
         var data = new TheoryData<Type>();
@@ -906,11 +906,11 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// Reflection test iz issue-a #14: <c>switch</c> ne proverava potpunost (ugovor #15), pa za svaki
-    /// konkretan Expr koji nije u <see cref="SupportedExpressions"/> (NameOrCall, RangeExpr,
-    /// ArrayConstructor i svaki novi record koji se doda u AST) emiter mora da prijavi F2C4002
-    /// Unsupported na mestu čvora i vrati placeholder, a ne da baci izuzetak ili tiho napiše nešto.
-    /// Čvor se pravi bez konstruktora: emiter za nepodržan izraz sme da pročita samo tip i Span.
+    /// Reflection test from issue #14: <c>switch</c> does not check exhaustiveness (contract #15), so for every
+    /// concrete Expr that is not in <see cref="SupportedExpressions"/> (NameOrCall, RangeExpr,
+    /// ArrayConstructor and every new record added to the AST) the emitter must report F2C4002
+    /// Unsupported at the node and return a placeholder, not throw an exception or silently write something.
+    /// The node is created without a constructor: the emitter for an unsupported expression may read only the type and Span.
     /// </summary>
     [Theory]
     [MemberData(nameof(UnsupportedExpressionTypes))]
@@ -932,8 +932,8 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// Čuva reflection test od toga da prođe naprazno: lista podržanih mora da postoji u AST-u
-    /// (inače je zastarela), a van opsega mora da ostane bar jedan poznat čvor.
+    /// Keeps the reflection test from passing vacuously: the supported list must exist in the AST
+    /// (otherwise it is outdated), and at least one known node must stay outside it.
     /// </summary>
     [Fact]
     public void ConcreteExpressionTypes_ShouldIncludeSupportedAndOutOfScopeExpressions()
@@ -951,11 +951,11 @@ public partial class ExprEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // Interne greške (izuzeci)
+    // Internal errors (exceptions)
     // ---------------------------------------------------------------------
 
-    // Nevažeći operator nije greška u korisnikovom ulazu nego u alatu, pa se baca izuzetak
-    // umesto da se upiše dijagnostika.
+    // An invalid operator is not an error in the user's input but in the tool, so an exception is thrown
+    // instead of writing a diagnostic.
     [Fact]
     public void Emit_UndefinedBinaryOp_ShouldThrowInsteadOfEmittingWrongCode()
     {

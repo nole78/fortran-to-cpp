@@ -1,117 +1,117 @@
 # CLAUDE.md
 
-Fortran2Cpp prevodi podržani skup Fortrana u C++. Arhitektura je u [README.md](README.md), plan i pravila rada u [CONTRIBUTING.md](CONTRIBUTING.md), a tehničke odluke u [docs/odluke.md](docs/odluke.md).
+Fortran2Cpp translates a supported subset of Fortran to C++. The architecture is in [README.md](README.md), the plan and working rules in [CONTRIBUTING.md](CONTRIBUTING.md), and technical decisions in [docs/decisions.md](docs/decisions.md).
 
-## Uloga AI-ja u ovom projektu
+## The role of AI in this project
 
-AI u ovom repou piše testove, dokumentaciju i komentare, a kad zadatak to traži i implementaciju u `src/` i `runtime/`. Pomaže i oko issue-a i PR-ova.
+In this repo AI writes tests, documentation and comments, and, when the task asks for it, the implementation in `src/` and `runtime/`. It also helps with issues and PRs.
 
-- Smeš da menjaš `src/`, `runtime/`, `tests/` i dokumentaciju (`docs/`, `README.md`, `CONTRIBUTING.md`).
-- Radi ono što zadatak traži. Ako zadatak traži samo testove, ne piši implementaciju; ako traži implementaciju, uz nju idu i testovi.
-- U `samples/` smeš da dodaš nov uzorak za nov konstrukt (CONTRIBUTING, „Novi podržani konstrukt”). Postojeće uzorke ne menjaj bez pitanja, jer na njima stoje E2E testovi i očekivane dijagnostike.
-- Ne prilagođavaj test kodu da bi prošao. Ako test pada jer je implementacija pogrešna, popravlja se implementacija; ako je pogrešan test (ne prati specifikaciju), reci zašto pre nego što ga menjaš.
-- Ako ti je zadatak samo test, a u implementaciji fali nešto (npr. klasa ili metoda), napiši šta fali i stani, umesto da je napraviš.
+- You may change `src/`, `runtime/`, `tests/` and the documentation (`docs/`, `README.md`, `CONTRIBUTING.md`).
+- Do what the task asks. If the task asks only for tests, do not write the implementation; if it asks for the implementation, tests come with it.
+- In `samples/` you may add a new sample for a new construct (CONTRIBUTING, "A newly supported construct"). Do not change existing samples without asking, because E2E tests and expected diagnostics depend on them.
+- Do not adapt a test to the code just to make it pass. If a test fails because the implementation is wrong, fix the implementation; if the test is wrong (does not follow the specification), say why before you change it.
+- If your task is only a test, and something is missing in the implementation (e.g. a class or a method), write down what is missing and stop, instead of creating it.
 
-## Pisanje koda
+## Writing code
 
-### Pre nego što počneš
+### Before you start
 
-- Pročitaj odeljke u [docs/odluke.md](docs/odluke.md) koji se tiču dela koda koji menjaš. Odluke su obavezujuće: ako zadatak traži nešto što im protivreči, stani i pitaj, ne biraj sam.
-- Ako najnovija odluka zamenjuje stariju (oznaka *Zamenjeno* ili *Zastarelo*), važi novija.
-- Obim je jedan fajl, u podskupu Fortrana 90 (`odluke.md`, „Obim za poslednju nedelju”). Ne dodaji podršku za više fajlova, `MODULE`/`USE`, pretprocesiranje ni Fortran 2003+, osim ako to zadatak izričito traži.
+- Read the sections of [docs/decisions.md](docs/decisions.md) that concern the part of the code you are changing. Decisions are binding: if the task asks for something that contradicts them, stop and ask, do not choose yourself.
+- If a newer decision replaces an older one (marked *Superseded* or *Obsolete*), the newer one applies.
+- The scope is one file, in a subset of Fortran 90 (`decisions.md`, "Scope for the final week"). Do not add support for multiple files, `MODULE`/`USE`, preprocessing or Fortran 2003+, unless the task explicitly asks for it.
 
-### Struktura i zavisnosti
+### Structure and dependencies
 
-- Projekti: `Fortran2Cpp.Core` (parsiranje, semantika, CodeGen), `Fortran2Cpp.Verification` (kompajleri, poređenje, izveštaj), `Fortran2Cpp.Cli` (komande), `Fortran2Cpp.Ai` (opcioni model).
-- `Core` ne zavisi ni od čega. `Verification` i `Ai` zavise samo od `Core`. Samo `Cli` spaja sve.
-- `CodeGen` koristi samo `Ast`, `Diagnostics` i `SemanticModel`, nikad `Parsing` ni ANTLR tipove.
-- Alat mora da radi bez `Fortran2Cpp.Ai` i bez pokrenutog modela. AI se uključuje opcijom i nikad ne menja izlazne kodove ni dijagnostike.
-- Namespace prati folder: `src/Fortran2Cpp.Core/CodeGen/Statements/` → `Fortran2Cpp.Core.CodeGen.Statements`.
-- `CodeGen/` ima foldere `Generation/` (`CodeGenerator`, `CppWriter`, `TypeMapper` i ostalo što dele emiteri), `Statements/`, `Declarations/` i `Expressions/` (emiteri). Veliki emiter se deli na `partial` fajlove po temi (`StmtEmitter.DoLoop.cs`).
+- Projects: `Fortran2Cpp.Core` (parsing, semantics, CodeGen), `Fortran2Cpp.Verification` (compilers, comparison, report), `Fortran2Cpp.Cli` (commands), `Fortran2Cpp.Ai` (optional model).
+- `Core` depends on nothing. `Verification` and `Ai` depend only on `Core`. Only `Cli` ties everything together.
+- `CodeGen` uses only `Ast`, `Diagnostics` and `SemanticModel`, never `Parsing` or ANTLR types.
+- The tool must work without `Fortran2Cpp.Ai` and without a running model. AI is turned on with an option and never changes exit codes or diagnostics.
+- The namespace follows the folder: `src/Fortran2Cpp.Core/CodeGen/Statements/` → `Fortran2Cpp.Core.CodeGen.Statements`.
+- `CodeGen/` has the folders `Generation/` (`CodeGenerator`, `CppWriter`, `TypeMapper` and everything else the emitters share), `Statements/`, `Declarations/` and `Expressions/` (emitters). A large emitter is split into `partial` files by topic (`StmtEmitter.DoLoop.cs`).
 
-### Ugovor (AST, `SemanticModel`, dijagnostike)
+### Contract (AST, `SemanticModel`, diagnostics)
 
-- `Ast/`, `Diagnostics/` i `Semantics/SemanticModel.cs` su ugovor između front-end-a i back-end-a. Izmena ugovora ide kroz PR koji pregledaju oboje, i upisuje se u `odluke.md`.
-- AST čvorovi su nepromenljivi `record`-i sa `SourceSpan`-om i verna slika sintakse: bez tipova i razrešenih simbola (ugovor #1).
-- CodeGen ne zaključuje tipove sam: svaki tip čita iz `SemanticModel`-a (ugovor #6).
+- `Ast/`, `Diagnostics/` and `Semantics/SemanticModel.cs` are the contract between the front end and the back end. A contract change goes through a PR reviewed by both, and is recorded in `decisions.md`.
+- AST nodes are immutable `record`s with a `SourceSpan` and a faithful image of the syntax: no types and no resolved symbols (contract #1).
+- CodeGen does not infer types itself: it reads every type from the `SemanticModel` (contract #6).
 
-### Pravila u kodu
+### Rules in code
 
-- **Dijagnostika ili izuzetak.** Pitanje je: može li korisnikov Fortran kod da stigne do te grane? (`odluke.md`, „Greške u CodeGen-u” #1, #2 i #5)
-  - **Može** (pogrešan ili nepodržan Fortran): upisuje se u `DiagnosticBag`, sa šifrom iz odgovarajućeg opsega (ugovor #10), i rad se nastavlja da bi se prijavile sve greške. U CodeGen-u čvor koji parser podržava, a CodeGen još ne, dobija `F2C4002` (`CodeGenUnsupportedNode`) i placeholder `/* unsupported */`. Nova šifra se dodaje u `DiagnosticCodes`.
-  - **Ne može**, jer bi to bila nesaglasnost u samom alatu: baca se izuzetak, da bug ne prođe tiho iza placeholdera ili pogrešnog koda. Primeri iz CodeGen-a:
-    - vrednost enuma koju `switch` ne poznaje (`MapBinaryOp`, `TypeMapper`; `ArgumentOutOfRangeException` za `default` grane);
-    - `ConversionKind.Invalid` koji je stigao do CodeGen-a, a morao je da ga odbije analizator (F2C2006);
-    - `CHARACTER` bez dužine, podrazumevana vrednost za niz, izraz bez tipa u `SemanticModel`-u;
-    - `CppWriter` zatvara blok koji nije otvoren.
-  - Izuzetak ima poruku koja kaže šta je nesaglasno, a metoda ima `/// <exception>` u komentaru. Koristi `NotSupportedException`, `InvalidOperationException` ili `ArgumentOutOfRangeException` kao postojeći kod, ne goli `Exception`.
-  - Izuzetke hvata samo `Transpiler` i pretvara ih u `F2C9001` (`InternalError`, severity `Error`), pa korisnik dobija grešku prevoda (izlazni kod 2), a ne stack trace. Ne hvataj ih usput da bi alat nastavio.
-- Generisani C++ mora da da isti izlaz i izlazni kod kao gfortran. Ako ne možeš da prevedeš tačno, prijavi `Unsupported`; nikad ne generiši kod koji tiho radi drugačije.
-- Spoljni programi se pokreću preko CliWrap-a, a argumenti se zadaju kao lista, ne kao jedan string.
-- `runtime/f2c/` je C++20, samo headeri, bez zavisnosti, u `namespace f2c`. Runtime funkcija se dodaje samo kad C++ nema isto ponašanje kao gfortran (`odluke.md`, „Čitljiviji generisani kod” #4).
-- Prati stil fajla koji menjaš. Komentari su na srpskom, imena u kodu na engleskom.
+- **Diagnostic or exception.** The question is: can the user's Fortran code reach that branch? (`decisions.md`, "CodeGen errors" #1, #2 and #5)
+  - **It can** (wrong or unsupported Fortran): it is written to the `DiagnosticBag`, with a code from the matching range (contract #10), and work continues so that all errors are reported. In CodeGen a node the parser supports but CodeGen does not yet gets `F2C4002` (`CodeGenUnsupportedNode`) and the placeholder `/* unsupported */`. A new code is added to `DiagnosticCodes`.
+  - **It cannot**, because that would be an inconsistency in the tool itself: an exception is thrown, so a bug does not slip through silently behind a placeholder or wrong code. Examples from CodeGen:
+    - an enum value a `switch` does not know (`MapBinaryOp`, `TypeMapper`; `ArgumentOutOfRangeException` for `default` branches);
+    - a `ConversionKind.Invalid` that reached CodeGen, when the analyzer should have rejected it (F2C2006);
+    - `CHARACTER` without a length, a default value for an array, an expression without a type in the `SemanticModel`;
+    - `CppWriter` closing a block that is not open.
+  - The exception has a message that says what is inconsistent, and the method has `/// <exception>` in its comment. Use `NotSupportedException`, `InvalidOperationException` or `ArgumentOutOfRangeException` like the existing code, not a bare `Exception`.
+  - Only the `Transpiler` catches exceptions and turns them into `F2C9001` (`InternalError`, severity `Error`), so the user gets a translation error (exit code 2), not a stack trace. Do not catch them along the way to let the tool continue.
+- The generated C++ must give the same output and exit code as gfortran. If you cannot translate exactly, report `Unsupported`; never generate code that silently behaves differently.
+- External programs are run through CliWrap, and arguments are given as a list, not as one string.
+- `runtime/f2c/` is C++20, header-only, without dependencies, in `namespace f2c`. A runtime function is added only when C++ does not behave the same as gfortran (`decisions.md`, "More readable generated code" #4).
+- Follow the style of the file you are changing. Comments and documentation are in English, as are names in code.
 
-### Odluke
+### Decisions
 
-Kad u kodu doneseš tehničku odluku koju `odluke.md` ne pokriva (oblik generisanog koda, nova dijagnostika, izmena ugovora, novi izlazni kod), upiši je u `odluke.md` u formatu tog fajla: datum, šta je odlučeno, *Zašto*, *Odbačeno*. Sitne implementacione detalje ne upisuj. Ako nisi siguran da li je nešto odluka, pitaj.
+When you make a technical decision in code that `decisions.md` does not cover (the shape of generated code, a new diagnostic, a contract change, a new exit code), record it in `decisions.md` in that file's format: date, what was decided, *Why*, *Rejected*. Do not record small implementation details. If you are not sure whether something is a decision, ask.
 
-## Testovi se pišu iz specifikacije, ne iz koda
+## Tests are written from the specification, not from the code
 
-Test kaže šta kod **treba** da radi. Izvori istine, ovim redom:
+A test says what the code **should** do. Sources of truth, in this order:
 
-1. Issue na koji se test odnosi (cilj, zadaci, kriterijum prihvatanja).
-2. `docs/odluke.md`: ugovor (AST, `SemanticModel`, dijagnostike) i odluke o runtime-u i CodeGen-u.
-3. Ponašanje gfortrana: generisani C++ mora da da isti izlaz i izlazni kod.
+1. The issue the test relates to (goal, tasks, acceptance criterion).
+2. `docs/decisions.md`: the contract (AST, `SemanticModel`, diagnostics) and the decisions on the runtime and CodeGen.
+3. gfortran's behavior: the generated C++ must give the same output and exit code.
 
-Implementaciju čitaj samo da vidiš imena i potpise. Kad se kod i specifikacija ne slažu, test prati specifikaciju, a razliku prijavi.
+Read the implementation only to see names and signatures. When the code and the specification disagree, the test follows the specification, and you report the difference.
 
-## Konvencije
+## Conventions
 
-- xUnit (`[Fact]`, `[Theory]` sa `[InlineData]`/`[MemberData]` za varijante), Shouldly za provere, Verify za snapshot-ove.
-- Jedna test klasa po klasi koja se testira: `ExprEmitter` → `ExprEmitterTests`.
-- Folder i namespace prate `src/`: `src/Fortran2Cpp.Core/CodeGen/Expressions/ExprEmitter.cs` → `tests/Fortran2Cpp.Tests/CodeGen/Expressions/ExprEmitterTests.cs`, `namespace Fortran2Cpp.Tests.CodeGen.Expressions;`. Testovi za `Fortran2Cpp.Verification` idu u `Verification/`.
-- Ime testa: `Akcija_Uslov_OčekivaniRezultat`, na engleskom, bez dijakritika. Primeri: `CanGenerate_UnsupportedDiagnostic_ShouldBeFalse`, `EmitDoLoop_NegativeStep_ShouldCountDown`.
-- Telo testa je podeljeno komentarima `// Arrange`, `// Act`, `// Assert`.
-- Iznad testa koji gradi AST ide `/// <summary>` sa Fortran kodom koji taj AST predstavlja.
-- Jedan test proverava jedno ponašanje. Više slučajeva istog ponašanja ide u `[Theory]`.
-- Pokrij i granične slučajeve iz specifikacije (prazna petlja, negativan korak, donja granica različita od 1, prazan ulaz), ne samo srećan put.
+- xUnit (`[Fact]`, `[Theory]` with `[InlineData]`/`[MemberData]` for variants), Shouldly for checks, Verify for snapshots.
+- One test class per tested class: `ExprEmitter` → `ExprEmitterTests`.
+- Folder and namespace follow `src/`: `src/Fortran2Cpp.Core/CodeGen/Expressions/ExprEmitter.cs` → `tests/Fortran2Cpp.Tests/CodeGen/Expressions/ExprEmitterTests.cs`, `namespace Fortran2Cpp.Tests.CodeGen.Expressions;`. Tests for `Fortran2Cpp.Verification` go into `Verification/`.
+- Test name: `Action_Condition_ExpectedResult`, in English, without diacritics. Examples: `CanGenerate_UnsupportedDiagnostic_ShouldBeFalse`, `EmitDoLoop_NegativeStep_ShouldCountDown`.
+- The test body is split by the comments `// Arrange`, `// Act`, `// Assert`.
+- A test that builds an AST has a `/// <summary>` above it with the Fortran code that AST represents.
+- One test checks one behavior. Several cases of the same behavior go into a `[Theory]`.
+- Cover the edge cases from the specification too (empty loop, negative step, a lower bound other than 1, empty input), not just the happy path.
 
-## Vrste testova
+## Kinds of tests
 
-### Unit testovi za CodeGen i Semantics
+### Unit tests for CodeGen and Semantics
 
-AST i `SemanticModel` se prave ručno, bez parsera. Obrazac je u [tests/Fortran2Cpp.Tests/Semantics/SemanticModelTests.cs](tests/Fortran2Cpp.Tests/Semantics/SemanticModelTests.cs):
+The AST and the `SemanticModel` are built by hand, without the parser. The pattern is in [tests/Fortran2Cpp.Tests/Semantics/SemanticModelTests.cs](tests/Fortran2Cpp.Tests/Semantics/SemanticModelTests.cs):
 
-- `SourceSpan` preko pomoćne metode `L(line)`.
-- Model preko `SemanticModelBuilder`-a: `DeclareUnit`, `DeclareVariable`, `Bind`, `SetType`, `SetKind`, `SetConstant`.
-- `SemanticModel` prepoznaje čvorove po referenci (ugovor #3): isti objekat čvora mora da se koristi i u AST-u i u `Bind`/`SetType`. Dva čvora sa istim sadržajem nisu isti ključ.
-- Svaki izraz koji CodeGen čita mora da ima tip u modelu (ugovor #6).
+- `SourceSpan` through the helper method `L(line)`.
+- The model through `SemanticModelBuilder`: `DeclareUnit`, `DeclareVariable`, `Bind`, `SetType`, `SetKind`, `SetConstant`.
+- `SemanticModel` recognizes nodes by reference (contract #3): the same node object must be used both in the AST and in `Bind`/`SetType`. Two nodes with the same content are not the same key.
+- Every expression CodeGen reads must have a type in the model (contract #6).
 
-### Snapshot testovi (Verify)
+### Snapshot tests (Verify)
 
-Za generisani C++ kod: test vraća `Verify(cppText)`.
+For generated C++ code: the test returns `Verify(cppText)`.
 
-- `.verified.txt` fajlovi se commit-uju, `.received.txt` su u `.gitignore`.
-- Nikad ne prihvataj novi snapshot (preimenovanje `.received` u `.verified`) bez provere. Novi ili promenjen snapshot pomeni u izveštaju, da ga čovek pregleda.
-- Snapshot ne zamenjuje proveru ponašanja: uz snapshot ide i E2E ili Shouldly provera onoga što je bitno (npr. da se `**` prevodi u `f2c::ipow`).
+- `.verified.txt` files are committed, `.received.txt` files are in `.gitignore`.
+- Never accept a new snapshot (renaming `.received` to `.verified`) without checking it. Mention a new or changed snapshot in the report, so a human reviews it.
+- A snapshot does not replace a behavior check: a snapshot comes with an E2E or Shouldly check of what matters (e.g. that `**` is translated to `f2c::ipow`).
 
-### Parser testovi
+### Parser tests
 
-Preko `TestParser` ([tests/Fortran2Cpp.Tests/Parsing/TestParser.cs](tests/Fortran2Cpp.Tests/Parsing/TestParser.cs)): `ParseOk` kad ulaz mora da prođe, `Parse` sa `DiagnosticBag` kad se očekuje greška.
+Through `TestParser` ([tests/Fortran2Cpp.Tests/Parsing/TestParser.cs](tests/Fortran2Cpp.Tests/Parsing/TestParser.cs)): `ParseOk` when the input must pass, `Parse` with a `DiagnosticBag` when an error is expected.
 
-### E2E testovi
+### E2E tests
 
-Kompajliraju i pokreću Fortran i C++ (`gfortran`, `g++`, CMake), pa su sporiji i traže alate.
+They compile and run Fortran and C++ (`gfortran`, `g++`), so they are slower and need the tools.
 
-- Označeni sa `[Trait("Category", "E2E")]`.
-- Uzorci su u `samples/free-form/`, a ručno pisan par Fortran/C++ je u `tests/Fortran2Cpp.Tests/Verification/Fixtures/demo-runtime/`.
-- Za proveru da poređenje hvata grešku koristi namerno pokvaren `.cpp` kao fixture u `tests/`, ne menjaj uzorke.
+- Marked with `[Trait("Category", "E2E")]`.
+- The samples are in `samples/free-form/`, and a hand-written Fortran/C++ pair is in `tests/Fortran2Cpp.Tests/Verification/Fixtures/demo-runtime/`.
+- To check that the comparison catches an error, use a deliberately broken `.cpp` as a fixture in `tests/`, do not change the samples.
 
-### Dijagnostike
+### Diagnostics
 
-Greške se ne bacaju kao izuzeci, nego upisuju u `DiagnosticBag`. Test proverava šifru (`DiagnosticCodes`) i `Severity`, ne tekst poruke. Opsezi šifara su u ugovoru #10.
+Errors are not thrown as exceptions, but written to the `DiagnosticBag`. A test checks the code (`DiagnosticCodes`) and the `Severity`, not the message text. The code ranges are in contract #10.
 
-## Pokretanje
+## Running
 
 ```bash
 dotnet test
@@ -119,17 +119,17 @@ dotnet test --filter "Category!=E2E"
 dotnet test --filter "FullyQualifiedName~CodeGen"
 ```
 
-Pre kraja pokreni testove i u izveštaju navedi: koje testove si dodao, koji prolaze, koji padaju i zašto (npr. "pada jer `ExprEmitter` još ne postoji"). Kad menjaš CodeGen, runtime ili verifikaciju, pokreni i E2E testove (`dotnet test` bez filtera); ako ne mogu da se pokrenu (fale `gfortran` ili `g++`), reci to. Navedi i koje odluke si dodao ili izmenio u `odluke.md`.
+Before you finish, run the tests and state in the report: which tests you added, which pass, which fail and why (e.g. "fails because `ExprEmitter` does not exist yet"). When you change CodeGen, the runtime or verification, also run the E2E tests (`dotnet test` without a filter); if they cannot run (`gfortran` or `g++` is missing), say so. Also state which decisions you added or changed in `decisions.md`.
 
 ## Release
 
-- Ne pravi i ne push-uj git tagove i ne pokreći release (`.github/workflows/release.yml` se pokreće na tag `v*`). Release radi čovek.
-- Ne menjaj `<Version>` u `.csproj` fajlovima, osim ako to zadatak izričito traži.
+- Do not create or push git tags and do not start a release (`.github/workflows/release.yml` runs on a `v*` tag). A human does the release.
+- Do not change `<Version>` in `.csproj` files, unless the task explicitly asks for it.
 
-## PR-ovi
+## PRs
 
-Opis PR-a prati [.github/pull_request_template.md](.github/pull_request_template.md): iste sekcije, istim redom, sve popunjene. `gh pr create --body` ne učitava template sam, pa ga popuni ručno.
+The PR description follows [.github/pull_request_template.md](.github/pull_request_template.md): the same sections, in the same order, all filled in. `gh pr create --body` does not load the template itself, so fill it in by hand.
 
-- Kratko i konkretno: stavke, bez uvoda i ponavljanja issue-a.
-- `Issue:` je `Closes #N`, da se issue zatvori pri merge-u.
-- `Verification:` navodi samo ono što je stvarno pokrenuto, i šta nije provereno.
+- Short and concrete: bullet points, no introduction and no repeating the issue.
+- `Issue:` is `Closes #N`, so the issue is closed on merge.
+- `Verification:` lists only what was actually run, and what was not checked.

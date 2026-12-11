@@ -11,7 +11,7 @@ namespace Fortran2Cpp.Tests.Ai;
 
 public class OllamaNameSuggesterTests
 {
-    /// <summary>Lažni klijent: ponašanje zadaje test, Ollame nema.</summary>
+    /// <summary>A fake client: the test sets the behavior, there is no Ollama.</summary>
     private sealed class FakeChatClient(Func<CancellationToken, Task<ChatResponse>> reply) : IChatClient
     {
         public int Calls { get; private set; }
@@ -33,7 +33,7 @@ public class OllamaNameSuggesterTests
         public void Dispose() { }
     }
 
-    /// <summary>Svaki odgovor čita kao „ime promenljive n postaje tekst odgovora“.</summary>
+    /// <summary>Reads every response as "the variable name n becomes the response text".</summary>
     private sealed class FakeFormat(string cacheKey = "fake") : IUnitPromptFormat
     {
         public ChatResponseFormat ResponseFormat => ChatResponseFormat.Json;
@@ -181,7 +181,7 @@ public class OllamaNameSuggesterTests
     [Fact]
     public async Task SuggestAsync_FirstAnswerRejected_RetryKeepsValidNamesAndIncludesAssistantTurn()
     {
-        // Arrange: n je validan, m dobija C++ ključnu reč i mora da se popravi u retry-ju
+        // Arrange: n is valid, m gets a C++ keyword and must be fixed in the retry
         var (model, unit) = Analyze();
         var client = Replies("n=counter,m=int", "m=total");
         var names = CppNameMap.Build(model);
@@ -208,7 +208,7 @@ public class OllamaNameSuggesterTests
         // Act
         await Suggester(client, []).SuggestAsync(model, unit, CppNameMap.Build(model), CancellationToken.None);
 
-        // Assert: više krugova nema smisla; konačno odbijanje je posao NameValidator-a
+        // Assert: more rounds make no sense; the final rejection is NameValidator's job
         client.Calls.ShouldBe(2);
     }
 
@@ -242,7 +242,7 @@ public class OllamaNameSuggesterTests
     [Fact]
     public async Task SuggestAsync_ChangedRetryTemplateOrSchema_DoesNotUseOldCacheEntry()
     {
-        // Arrange: iste poruke, ali drugi CacheKey formata (npr. izmenjen retry.txt)
+        // Arrange: the same messages, but a different format CacheKey (e.g. a changed retry.txt)
         var (model, unit) = Analyze();
         var dir = Path.Combine(Path.GetTempPath(), "f2c-cache-key-test-" + Guid.NewGuid());
         var client = Replies("counter", "next_counter");

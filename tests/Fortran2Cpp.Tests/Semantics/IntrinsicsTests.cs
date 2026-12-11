@@ -36,7 +36,7 @@ public class IntrinsicsAndChecksTests
         return Scalar(type).WithDims([.. Enumerable.Repeat(new ArrayDim(bound, bound), rank)]);
     }
 
-    /// <summary>Svaki intrinsik iz tabele, sa svakim tipom argumenta koji gfortran 14.2 prihvata.</summary>
+    /// <summary>Every intrinsic in the table, with every argument type gfortran 14.2 accepts.</summary>
     public static TheoryData<string, BaseType[], BaseType> ScalarCalls()
     {
         var data = new TheoryData<string, BaseType[], BaseType>();
@@ -66,7 +66,7 @@ public class IntrinsicsAndChecksTests
             data.Add("ceiling", [type], I);
         }
 
-        // gfortran dozvoljava mešane REAL i DOUBLE PRECISION samo za mod, min i max
+        // gfortran allows mixed REAL and DOUBLE PRECISION only for mod, min and max
         data.Add("mod", [R, D], D);
         data.Add("mod", [D, R], D);
         data.Add("min", [D, R], D);
@@ -116,7 +116,7 @@ public class IntrinsicsAndChecksTests
         result.Type.IsArray.ShouldBeFalse();
     }
 
-    /// <summary><c>sqrt(v)</c> je elementarna operacija: rezultat je niz istog ranga.</summary>
+    /// <summary><c>sqrt(v)</c> is an elemental operation: the result is an array of the same rank.</summary>
     [Theory]
     [InlineData("sqrt", 1)]
     [InlineData("abs", 2)]
@@ -176,7 +176,7 @@ public class IntrinsicsAndChecksTests
         result.IsCountError.ShouldBeFalse();
     }
 
-    /// <summary>Ispravan Fortran koji alat ne prevodi.</summary>
+    /// <summary>Valid Fortran that the tool does not translate.</summary>
     [Theory]
     [InlineData("max", false)]
     [InlineData("min", false)]
@@ -213,8 +213,8 @@ public class IntrinsicsAndChecksTests
     }
 
     /// <summary>
-    /// Kriterijum prihvatanja #50: nijedan intrinsik iz tabele ne daje F2C3001. Ime ide kroz parser
-    /// (<c>real</c> je i ključna reč).
+    /// Acceptance criterion #50: no intrinsic in the table gives F2C3001. The name goes through the parser
+    /// (<c>real</c> is also a keyword).
     /// </summary>
     [Theory]
     [InlineData("abs(i)")]
@@ -304,7 +304,7 @@ public class IntrinsicsAndChecksTests
         diag.Single().Severity.ShouldBe(Severity.Unsupported);
     }
 
-    // Cela analiza, sa modelom i prvim pozivom <name>(...) u programu i procedurama
+    // The whole analysis, with the model and the first call <name>(...) in the program and procedures
     private static (FrontendResult Result, NameOrCall Call) AnalyzeCall(string source, string name)
     {
         var result = Fortran2Cpp.Core.Transpiler.Analyze(source, "<test>");
@@ -325,7 +325,7 @@ public class IntrinsicsAndChecksTests
     /// end program p
     /// real function sum(a)
     /// </code>
-    /// Kao gfortran: eksterna funkcija bez EXTERNAL ne zaklanja intrinsik, i kad pozivalac deklariše njen tip.
+    /// Like gfortran: an external function without EXTERNAL does not shadow the intrinsic, even when the caller declares its type.
     /// </summary>
     [Theory]
     [InlineData("")]
@@ -354,7 +354,7 @@ public class IntrinsicsAndChecksTests
         result.Diagnostics.CanGenerate.ShouldBeTrue();
     }
 
-    /// <summary><code>integer function abs(i)</code> van CONTAINS, kao <c>-Wintrinsic-shadow</c>.</summary>
+    /// <summary><code>integer function abs(i)</code> outside CONTAINS, as <c>-Wintrinsic-shadow</c>.</summary>
     [Fact]
     public void Analyze_ExternalFunctionNamedLikeIntrinsic_ShouldWarnAtDeclaration()
     {
@@ -371,7 +371,7 @@ public class IntrinsicsAndChecksTests
         diag.CanGenerate.ShouldBeTrue();
     }
 
-    /// <summary>Interna funkcija <c>sum</c> i dalje zaklanja intrinsik, bez upozorenja.</summary>
+    /// <summary>An internal function <c>sum</c> still shadows the intrinsic, without a warning.</summary>
     [Fact]
     public void Analyze_InternalFunctionNamedLikeIntrinsic_ShouldCallFunction()
     {
@@ -419,7 +419,7 @@ public class IntrinsicsAndChecksTests
         result.Diagnostics.ShouldNotContain(d => d.Severity == Severity.Warning);
     }
 
-    /// <summary><code>r = abs(i - 1)</code> u telu eksterne funkcije <c>abs</c> je rekurzivni poziv.</summary>
+    /// <summary><code>r = abs(i - 1)</code> in the body of an external function <c>abs</c> is a recursive call.</summary>
     [Fact]
     public void Analyze_RecursionInExternalFunctionNamedLikeIntrinsic_ShouldCallItself()
     {
@@ -441,8 +441,8 @@ public class IntrinsicsAndChecksTests
     }
 
     /// <summary>
-    /// Uz EXTERNAL gfortran poziva korisnikovu funkciju. EXTERNAL nije podržan, pa prevoda nema
-    /// i poziv ne može tiho da ode na intrinsik.
+    /// With EXTERNAL, gfortran calls the user's function. EXTERNAL is not supported, so there is no translation
+    /// and the call cannot silently go to the intrinsic.
     /// </summary>
     [Theory]
     [InlineData("integer, external :: abs\nk = abs(-5)")]
@@ -481,7 +481,7 @@ public class IntrinsicsAndChecksTests
         result.IsCountError.ShouldBeTrue();
     }
 
-    /// <summary><c>x = 1</c> za dummy sa intent(in).</summary>
+    /// <summary><c>x = 1</c> for a dummy with intent(in).</summary>
     [Fact]
     public void Analyze_AssignToIntentIn_ReportsF2C2008()
     {

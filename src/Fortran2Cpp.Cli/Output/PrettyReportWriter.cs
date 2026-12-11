@@ -9,13 +9,13 @@ using Spectre.Console;
 namespace Fortran2Cpp.Cli.Output;
 
 /// <summary>
-/// Ispis za čoveka u terminalu: isečak koda sa <c>^</c>, savet (<c>help</c>), uputa na <c>explain</c>,
-/// izveštaj provere sa simbolima i sažetak. Sve je determinističko i bez modela (odluke, „Čitljiv ispis i <c>explain</c> (#79)”).
-/// Boje daje Spectre.Console nad writer-ima iz poziva, ne nad pravom konzolom.
+/// Output for a person at a terminal: a code snippet with <c>^</c>, a hint (<c>help</c>), a pointer to <c>explain</c>,
+/// the verification report with symbols, and a summary. Everything is deterministic and model-free (decisions, "Readable output and <c>explain</c> (#79)").
+/// Colors come from Spectre.Console over the writers passed in, not over the real console.
 /// </summary>
 public sealed class PrettyReportWriter : IReportWriter
 {
-    // Širina za izlaz koji nije terminal (testovi, preusmeren izlaz uz --style pretty): bez prelamanja isečka koda
+    // The width for an output that is not a terminal (tests, redirected output with --style pretty): no wrapping of the code snippet
     private const int NonTerminalWidth = 10_000;
 
     private readonly IAnsiConsole _stderr;
@@ -23,13 +23,13 @@ public sealed class PrettyReportWriter : IReportWriter
     private readonly string _sourcePath;
     private readonly Dictionary<string, string[]?> _sourceLines = new(StringComparer.Ordinal);
 
-    /// <param name="sourcePath">putanja do Fortran fajla; <c>SourceSpan.File</c> je samo ime fajla, pa se izvor za isečak čita odavde</param>
-    /// <param name="stderr">dijagnostike i poruke alata</param>
-    /// <param name="stderrIsTerminal">boje i prelamanje po širini terminala samo kad je <c>true</c></param>
-    /// <param name="report">izveštaj provere</param>
-    /// <param name="reportIsTerminal">isto za izveštaj</param>
-    /// <param name="noColor"><c>NO_COLOR</c>: bez boja i na terminalu</param>
-    /// <param name="width">zadata širina konzole (testovi prelamanja); bez nje se uzima širina terminala</param>
+    /// <param name="sourcePath">the path to the Fortran file; <c>SourceSpan.File</c> is only the file name, so the source for the snippet is read from here</param>
+    /// <param name="stderr">diagnostics and tool messages</param>
+    /// <param name="stderrIsTerminal">colors and wrapping to the terminal width only when <c>true</c></param>
+    /// <param name="report">the verification report</param>
+    /// <param name="reportIsTerminal">the same for the report</param>
+    /// <param name="noColor"><c>NO_COLOR</c>: no colors, even on a terminal</param>
+    /// <param name="width">a fixed console width (wrapping tests); without it the terminal width is used</param>
     public PrettyReportWriter(string sourcePath, TextWriter stderr, bool stderrIsTerminal, TextWriter report, bool reportIsTerminal, bool noColor, int? width = null)
     {
         _sourcePath = sourcePath;
@@ -47,7 +47,7 @@ public sealed class PrettyReportWriter : IReportWriter
             Ansi = colors ? AnsiSupport.Detect : AnsiSupport.No,
             ColorSystem = colors ? ColorSystemSupport.Detect : ColorSystemSupport.NoColors,
             Interactive = InteractionSupport.No,
-            // Bez dodataka za poznate CI sisteme (npr. GitHub Actions), koji bi uključili ANSI kodove uprkos Ansi = No
+            // No extras for known CI systems (e.g. GitHub Actions), which would turn on ANSI codes despite Ansi = No
             Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false },
         });
         if (width is not null)
@@ -99,7 +99,7 @@ public sealed class PrettyReportWriter : IReportWriter
 
     private sealed record Snippet(string Line, string Padding, int CaretCount);
 
-    // Linija izvora i položaj ^; null kad nema span-a ili se izvor ne može pročitati (npr. F2C5xxx)
+    // The source line and the position of ^; null when there is no span or the source cannot be read (e.g. F2C5xxx)
     private Snippet? GetSnippet(SourceSpan span)
     {
         if (span.IsNone)
@@ -112,12 +112,12 @@ public sealed class PrettyReportWriter : IReportWriter
         var line = lines[span.StartLine - 1];
         var startColumn = Math.Clamp(span.StartColumn, 1, line.Length + 1);
 
-        // Tabovi ostaju u razmaku ispred ^, da se ^ poravna sa kodom u terminalu
+        // Tabs stay in the whitespace before ^, so ^ lines up with the code in the terminal
         var padding = new StringBuilder();
         foreach (var ch in line.AsSpan(0, startColumn - 1))
             padding.Append(ch == '\t' ? '\t' : ' ');
 
-        // Kolone su računate nad celom linijom; za izraz u više linija je jedan ^
+        // Columns are counted over the whole line; for an expression over several lines there is a single ^
         var caretCount = span.EndLine == span.StartLine
             ? Math.Max(1, Math.Min(span.EndColumn, line.Length) - startColumn + 1)
             : 1;
@@ -125,7 +125,7 @@ public sealed class PrettyReportWriter : IReportWriter
         return new Snippet(line, padding.ToString(), caretCount);
     }
 
-    // Izvor se čita jednom po fajlu (obim je jedan fajl, odluke, „Obim za poslednju nedelju”)
+    // The source is read once per file (the scope is a single file, decisions, "Scope for the final week")
     private string[]? GetSourceLines(string file)
     {
         if (_sourceLines.TryGetValue(file, out var cached))
@@ -134,14 +134,14 @@ public sealed class PrettyReportWriter : IReportWriter
         string[]? lines = null;
         try
         {
-            // Span nosi samo ime fajla (Transpiler.Run), a obim je jedan fajl
+            // The span carries only the file name (Transpiler.Run), and the scope is a single file
             var path = file == Path.GetFileName(_sourcePath) ? _sourcePath : file;
             if (File.Exists(path))
                 lines = File.ReadAllLines(path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // Bez isečka se ispis i dalje čita; poruka i pozicija su u zaglavlju
+            // Without a snippet the output is still readable; the message and the position are in the header
         }
 
         _sourceLines[file] = lines;
@@ -154,7 +154,7 @@ public sealed class PrettyReportWriter : IReportWriter
         var unsupported = diagnostics.Count(d => d.Severity == Severity.Unsupported);
         var warnings = diagnostics.Count(d => d.Severity == Severity.Warning);
 
-        // Čist prevod ne dobija sažetak, da ispis ne ponavlja ono što se vidi iz izlaznog koda
+        // A clean translation gets no summary, so the output does not repeat what the exit code already says
         if (errors + unsupported + warnings == 0 && cppGenerated)
             return;
 
@@ -173,7 +173,7 @@ public sealed class PrettyReportWriter : IReportWriter
         WriteHanging(_stderr, $"[{color} bold]Translation: [/]", text["Translation: ".Length..], $"{color} bold");
     }
 
-    // ----- izveštaj provere -----
+    // ----- verification report -----
 
     public void WriteVerification(IReadOnlyList<VerifierOutput> outputs)
     {
@@ -220,7 +220,7 @@ public sealed class PrettyReportWriter : IReportWriter
         _ => (unicode ? "✘" : "x", "red"),
     };
 
-    // Prva razlika po vrsti, istim redom kao u ConsoleReporter-u
+    // The first difference by kind, in the same order as in ConsoleReporter
     private static IEnumerable<string> Differences(ComparisonResult? comparison)
     {
         if (comparison?.TokenDifference is { } token)
@@ -233,9 +233,9 @@ public sealed class PrettyReportWriter : IReportWriter
 
     private static string Quote(string? token) => token is null ? "(none)" : $"\"{token}\"";
 
-    // ----- zajedničko -----
+    // ----- shared -----
 
-    // Značenje izlaznog koda, iz tabele u odluke.md, CLI #1
+    // The meaning of the exit code, from the table in decisions.md, CLI #1
     private static string Meaning(ExitCode code) => code switch
     {
         ExitCode.Success => "success",
@@ -258,8 +258,8 @@ public sealed class PrettyReportWriter : IReportWriter
 
     private static string Count(int n, string noun) => $"{n} {noun}{(n == 1 || noun == "unsupported" ? "" : "s")}";
 
-    // Red sa prefiksom: kad tekst ne stane u širinu konzole, prelama se po rečima, a nastavak je uvučen ispod
-    // početka teksta, a ne od kolone 0. Prelamanje radi alat sam (a ne Spectre), da ne ostanu razmaci na kraju reda.
+    // A prefixed line: when the text does not fit the console width, it wraps by words, and the continuation is indented under
+    // the start of the text, not from column 0. The tool wraps by itself (not Spectre), so no trailing spaces are left.
     private static void WriteHanging(IAnsiConsole console, string prefixMarkup, string text, string? style = null)
     {
         var prefixWidth = Markup.Remove(prefixMarkup).Length;
@@ -279,7 +279,7 @@ public sealed class PrettyReportWriter : IReportWriter
 
     private const int MinWrapWidth = 20;
 
-    // Redovi teksta koji se već prelama na \n ostaju kakvi jesu; duže se lome na razmaku
+    // Lines of text that already break on \n stay as they are; longer ones break at a space
     private static IEnumerable<string> Wrap(string text, int width)
     {
         foreach (var paragraph in text.Replace("\r\n", "\n").Split('\n'))

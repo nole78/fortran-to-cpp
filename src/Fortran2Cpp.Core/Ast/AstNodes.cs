@@ -3,32 +3,32 @@ using System.Collections.Immutable;
 namespace Fortran2Cpp.Core.Ast;
 
 // =============================================================================
-// UGOVOR (nacrt): AST
+// CONTRACT (draft): AST
 //
-// Pravila:
-//  - AST je verna slika SINTAKSE. Ne razrešava tipove, simbole ni dvosmislenosti;
-//    to radi SemanticAnalyzer i upisuje u SemanticModel.
-//  - Svi čvorovi su nepromenljivi i svaki ima SourceSpan.
-//  - Sva imena su normalizovana na mala slova (Fortran ne razlikuje velika i mala slova).
-//  - Ne zavisi ni od ANTLR-a ni od C++-a.
-//  - SemanticModel čvorove prepoznaje po REFERENCI, a ne po vrednosti (vidi SemanticModel).
+// Rules:
+//  - The AST is a faithful image of the SYNTAX. It does not resolve types, symbols or ambiguities;
+//    SemanticAnalyzer does that and records it in the SemanticModel.
+//  - All nodes are immutable and each has a SourceSpan.
+//  - All names are normalized to lowercase (Fortran is case-insensitive).
+//  - It depends on neither ANTLR nor C++.
+//  - SemanticModel identifies nodes by REFERENCE, not by value (see SemanticModel).
 // =============================================================================
 
 public abstract record Node(SourceSpan Span);
 
 // -----------------------------------------------------------------------------
-// Fajl i programske jedinice
+// File and program units
 // -----------------------------------------------------------------------------
 
-/// <summary>Jedan izvorni fajl. U fazi 2 sadrži i module.</summary>
+/// <summary>A single source file. In phase 2 it also contains modules.</summary>
 public sealed record CompilationUnit(
     string File,
     ImmutableArray<ProgramUnit> Units,
     SourceSpan Span) : Node(Span);
 
 /// <summary>
-/// Zajednički oblik za PROGRAM, SUBROUTINE i FUNCTION:
-/// deklaracije (specification part), naredbe (execution part) i interne procedure (CONTAINS).
+/// The common shape of PROGRAM, SUBROUTINE and FUNCTION:
+/// declarations (specification part), statements (execution part) and internal procedures (CONTAINS).
 /// </summary>
 public abstract record ProgramUnit(
     string Name,
@@ -44,7 +44,7 @@ public sealed record MainProgram(
     ImmutableArray<Procedure> Contains,
     SourceSpan Span) : ProgramUnit(Name, Decls, Body, Contains, Span);
 
-/// <summary>SUBROUTINE ili FUNCTION, eksterna ili interna (iz CONTAINS).</summary>
+/// <summary>SUBROUTINE or FUNCTION, external or internal (from CONTAINS).</summary>
 public abstract record Procedure(
     string Name,
     ImmutableArray<string> Params,
@@ -61,8 +61,8 @@ public sealed record Subroutine(
     ImmutableArray<Procedure> Contains,
     SourceSpan Span) : Procedure(Name, Params, Decls, Body, Contains, Span);
 
-/// <param name="Prefix">Tip ispred FUNCTION, npr. <c>real function f(x)</c>; null ako ga nema.</param>
-/// <param name="ResultName">Ime iz <c>RESULT(r)</c>; null znači da je rezultat promenljiva sa imenom funkcije.</param>
+/// <param name="Prefix">The type before FUNCTION, e.g. <c>real function f(x)</c>; null if there is none.</param>
+/// <param name="ResultName">The name from <c>RESULT(r)</c>; null means the result is a variable named after the function.</param>
 public sealed record Function(
     string Name,
     ImmutableArray<string> Params,
@@ -74,21 +74,21 @@ public sealed record Function(
     SourceSpan Span) : Procedure(Name, Params, Decls, Body, Contains, Span);
 
 // -----------------------------------------------------------------------------
-// Deklaracije
+// Declarations
 // -----------------------------------------------------------------------------
 
 public abstract record Decl(SourceSpan Span) : Node(Span);
 
 public sealed record ImplicitNone(SourceSpan Span) : Decl(Span);
 
-/// <summary><c>integer, parameter :: n = 10, m = 2</c> ili <c>real a(5), b</c>.</summary>
+/// <summary><c>integer, parameter :: n = 10, m = 2</c> or <c>real a(5), b</c>.</summary>
 public sealed record TypeDecl(
     TypeSpec Type,
     ImmutableArray<DeclAttribute> Attributes,
     ImmutableArray<EntityDecl> Entities,
     SourceSpan Span) : Decl(Span);
 
-/// <summary>Stari oblik: <c>PARAMETER (n = 10, pi = 3.14)</c>.</summary>
+/// <summary>The old form: <c>PARAMETER (n = 10, pi = 3.14)</c>.</summary>
 public sealed record ParameterStmt(
     ImmutableArray<NamedConstant> Constants,
     SourceSpan Span) : Decl(Span);
@@ -105,17 +105,17 @@ public enum BaseType
 }
 
 /// <param name="Kind">
-/// <c>integer(kind=8)</c>, <c>real(8)</c>. Null ako nije naveden. Faza 1 ga ne podržava
-/// (UnsupportedDetector prijavljuje), ali ostaje u AST-u da bi se prijavilo tačno mesto.
+/// <c>integer(kind=8)</c>, <c>real(8)</c>. Null if not given. Phase 1 does not support it
+/// (UnsupportedDetector reports it), but it stays in the AST so the exact location can be reported.
 /// </param>
-/// <param name="Length">Za CHARACTER: <c>character(len=10)</c>, <c>character*10</c>; null znači 1.</param>
+/// <param name="Length">For CHARACTER: <c>character(len=10)</c>, <c>character*10</c>; null means 1.</param>
 public sealed record TypeSpec(
     BaseType Base,
     Expr? Kind,
     CharLength? Length,
     SourceSpan Span) : Node(Span);
 
-/// <summary>Dužina stringa: izraz, ili <c>*</c> (assumed length, za dummy argumente).</summary>
+/// <summary>String length: an expression, or <c>*</c> (assumed length, for dummy arguments).</summary>
 public sealed record CharLength(Expr? Value, bool IsAssumed, SourceSpan Span) : Node(Span);
 
 public abstract record DeclAttribute(SourceSpan Span) : Node(Span);
@@ -131,9 +131,9 @@ public enum Intent
     InOut,
 }
 
-/// <summary>Jedno ime u deklaraciji: <c>a(10)</c>, <c>s*20</c>, <c>n = 5</c>.</summary>
-/// <param name="Dims">Dimenzije navedene uz ime; prazno ako ih nema (tada važe one iz DIMENSION, ako postoji).</param>
-/// <param name="Length">Dužina navedena uz ime (<c>s*20</c>); ima prednost nad TypeSpec.Length.</param>
+/// <summary>One name in a declaration: <c>a(10)</c>, <c>s*20</c>, <c>n = 5</c>.</summary>
+/// <param name="Dims">Dimensions given with the name; empty if there are none (then those from DIMENSION apply, if present).</param>
+/// <param name="Length">Length given with the name (<c>s*20</c>); takes precedence over TypeSpec.Length.</param>
 public sealed record EntityDecl(
     string Name,
     ImmutableArray<DimSpec> Dims,
@@ -142,26 +142,26 @@ public sealed record EntityDecl(
     SourceSpan Span) : Node(Span);
 
 /// <summary>
-/// Jedna dimenzija: <c>10</c> (Lower = null, znači 1), <c>0:9</c>, <c>n</c>.
-/// Upper = null znači <c>*</c> ili <c>:</c>; faza 1 to ne podržava.
+/// One dimension: <c>10</c> (Lower = null, meaning 1), <c>0:9</c>, <c>n</c>.
+/// Upper = null means <c>*</c> or <c>:</c>; phase 1 does not support that.
 /// </summary>
 public sealed record DimSpec(Expr? Lower, Expr? Upper, SourceSpan Span) : Node(Span);
 
 // -----------------------------------------------------------------------------
-// Naredbe
+// Statements
 // -----------------------------------------------------------------------------
 
 public abstract record Stmt(SourceSpan Span) : Node(Span);
 
-/// <param name="Target">NameExpr ili NameOrCall (element niza).</param>
+/// <param name="Target">NameExpr or NameOrCall (array element).</param>
 public sealed record Assignment(Expr Target, Expr Value, SourceSpan Span) : Stmt(Span);
 
 public sealed record CallStmt(string Name, ImmutableArray<Expr> Args, SourceSpan Span) : Stmt(Span);
 
 /// <summary>
-/// IF / ELSE IF / ELSE. I jednolinijski <c>if (c) x = 1</c> je IfStmt sa jednom granom.
+/// IF / ELSE IF / ELSE. A one-line <c>if (c) x = 1</c> is also an IfStmt with a single branch.
 /// </summary>
-/// <param name="Else">null ako nema ELSE grane.</param>
+/// <param name="Else">null if there is no ELSE branch.</param>
 public sealed record IfStmt(
     ImmutableArray<IfBranch> Branches,
     ImmutableArray<Stmt>? Else,
@@ -170,7 +170,7 @@ public sealed record IfStmt(
 public sealed record IfBranch(Expr Condition, ImmutableArray<Stmt> Body, SourceSpan Span) : Node(Span);
 
 /// <summary><c>[ime:] DO var = start, end [, step]</c>.</summary>
-/// <param name="ConstructName">Ime konstrukta za <c>EXIT ime</c> / <c>CYCLE ime</c>; null ako nije dato.</param>
+/// <param name="ConstructName">The construct name for <c>EXIT name</c> / <c>CYCLE name</c>; null if not given.</param>
 public sealed record DoLoop(
     string? ConstructName,
     string Var,
@@ -188,7 +188,7 @@ public sealed record DoWhile(
     SourceSpan Span) : Stmt(Span);
 
 /// <summary>
-/// <c>DO ... END DO</c> bez kontrole. Izvršava se dok ga ne prekine EXIT, STOP ili RETURN.
+/// <c>DO ... END DO</c> without loop control. Runs until EXIT, STOP or RETURN ends it.
 /// </summary>
 public sealed record DoInfinite(
     string? ConstructName,
@@ -200,54 +200,54 @@ public sealed record CycleStmt(string? ConstructName, SourceSpan Span) : Stmt(Sp
 public sealed record ContinueStmt(SourceSpan Span) : Stmt(Span);
 
 /// <summary>
-/// <c>PRINT *, ...</c> i <c>WRITE(*,*) ...</c>. Oba su list-directed izlaz na stdout,
-/// pa su isti čvor. Drugi unit ili format AstBuilder prijavljuje kao Unsupported.
+/// <c>PRINT *, ...</c> and <c>WRITE(*,*) ...</c>. Both are list-directed output to stdout,
+/// so they are the same node. AstBuilder reports any other unit or format as Unsupported.
 /// </summary>
 public sealed record PrintStmt(ImmutableArray<Expr> Items, SourceSpan Span) : Stmt(Span);
 
-/// <summary><c>READ *, ...</c> i <c>READ(*,*) ...</c>. Ciljevi su NameExpr ili NameOrCall.</summary>
+/// <summary><c>READ *, ...</c> and <c>READ(*,*) ...</c>. The targets are NameExpr or NameOrCall.</summary>
 public sealed record ReadStmt(ImmutableArray<Expr> Targets, SourceSpan Span) : Stmt(Span);
 
 public sealed record ReturnStmt(SourceSpan Span) : Stmt(Span);
 
-/// <param name="Code">Celobrojni ili string kod iz <c>STOP 1</c>; null ako nije dat.</param>
+/// <param name="Code">The integer or string code from <c>STOP 1</c>; null if not given.</param>
 public sealed record StopStmt(Expr? Code, SourceSpan Span) : Stmt(Span);
 
 /// <summary>
-/// Naredba koju parser prepozna, ali faza ne podržava (GOTO, COMMON...).
-/// Čuva se u AST-u da bi UnsupportedDetector prijavio tačno mesto; CodeGen je nikad ne dobije
-/// ako postoji Unsupported dijagnostika.
+/// A statement the parser recognizes but the phase does not support (GOTO, COMMON...).
+/// It is kept in the AST so UnsupportedDetector can report the exact location; CodeGen never gets it
+/// when there is an Unsupported diagnostic.
 /// </summary>
 public sealed record UnsupportedStmt(string Keyword, string Text, SourceSpan Span) : Stmt(Span);
 
 // -----------------------------------------------------------------------------
-// Izrazi
+// Expressions
 // -----------------------------------------------------------------------------
 
 public abstract record Expr(SourceSpan Span) : Node(Span);
 
-/// <param name="Text">Originalni zapis (npr. <c>10</c>), da se ne izgubi ništa pri ispisu.</param>
+/// <param name="Text">The original spelling (e.g. <c>10</c>), so nothing is lost when printing.</param>
 public sealed record IntLiteral(long Value, string Text, SourceSpan Span) : Expr(Span);
 
 /// <summary>
-/// Realni literal. Vrednost se NE parsira u double ovde, da se ne izgubi preciznost;
-/// CodeGen od Text-a pravi C++ literal (<c>1.0</c> → <c>1.0f</c>, <c>1.0d0</c> → <c>1.0</c>).
+/// A real literal. The value is NOT parsed into a double here, so no precision is lost;
+/// CodeGen turns Text into a C++ literal (<c>1.0</c> → <c>1.0f</c>, <c>1.0d0</c> → <c>1.0</c>).
 /// </summary>
-/// <param name="Text">Originalni zapis, npr. <c>1.5e3</c>, <c>2.0d0</c>, <c>.5</c>.</param>
-/// <param name="IsDouble">true ako eksponent koristi <c>d</c>/<c>D</c>.</param>
+/// <param name="Text">The original spelling, e.g. <c>1.5e3</c>, <c>2.0d0</c>, <c>.5</c>.</param>
+/// <param name="IsDouble">true if the exponent uses <c>d</c>/<c>D</c>.</param>
 public sealed record RealLiteral(string Text, bool IsDouble, SourceSpan Span) : Expr(Span);
 
 public sealed record LogicalLiteral(bool Value, SourceSpan Span) : Expr(Span);
 
-/// <param name="Value">Sadržaj bez navodnika, sa već razrešenim udvojenim navodnicima (<c>'it''s'</c> → <c>it's</c>).</param>
+/// <param name="Value">The content without quotes, with doubled quotes already resolved (<c>'it''s'</c> → <c>it's</c>).</param>
 public sealed record StringLiteral(string Value, SourceSpan Span) : Expr(Span);
 
-/// <summary>Samo ime, bez zagrada: <c>x</c>.</summary>
+/// <summary>Just a name, without parentheses: <c>x</c>.</summary>
 public sealed record NameExpr(string Name, SourceSpan Span) : Expr(Span);
 
 /// <summary>
-/// Ime sa zagradama: <c>a(i)</c>, <c>f(x)</c>, <c>f()</c>. Da li je element niza ili poziv
-/// funkcije, razrešava SemanticAnalyzer (SemanticModel.GetNameOrCallKind).
+/// A name with parentheses: <c>a(i)</c>, <c>f(x)</c>, <c>f()</c>. Whether it is an array element or a function
+/// call is resolved by SemanticAnalyzer (SemanticModel.GetNameOrCallKind).
 /// </summary>
 public sealed record NameOrCall(string Name, ImmutableArray<Expr> Args, SourceSpan Span) : Expr(Span);
 
@@ -256,8 +256,8 @@ public sealed record UnaryExpr(UnaryOp Op, Expr Operand, SourceSpan Span) : Expr
 public sealed record BinaryExpr(BinaryOp Op, Expr Left, Expr Right, SourceSpan Span) : Expr(Span);
 
 /// <summary>
-/// Zagrade iz izvora se čuvaju: u Fortranu menjaju redosled izračunavanja
-/// (bitno za realne brojeve), a CodeGen ih zadržava.
+/// Parentheses from the source are kept: in Fortran they change the evaluation order
+/// (which matters for real numbers), and CodeGen keeps them.
 /// </summary>
 public sealed record ParenExpr(Expr Inner, SourceSpan Span) : Expr(Span);
 
@@ -274,7 +274,7 @@ public enum UnaryOp
 
 public enum BinaryOp
 {
-    // aritmetički
+    // arithmetic
     Add,
     Sub,
     Mul,
@@ -284,7 +284,7 @@ public enum BinaryOp
     // string
     Concat,
 
-    // relacioni (.eq. i == su isti operator)
+    // relational (.eq. and == are the same operator)
     Eq,
     Ne,
     Lt,
@@ -292,7 +292,7 @@ public enum BinaryOp
     Gt,
     Ge,
 
-    // logički
+    // logical
     And,
     Or,
     Eqv,

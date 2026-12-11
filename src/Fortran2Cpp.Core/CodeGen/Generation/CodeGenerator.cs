@@ -8,14 +8,14 @@ using Fortran2Cpp.Core.Semantics;
 namespace Fortran2Cpp.Core.CodeGen.Generation;
 
 /// <summary>
-/// Prevodi AST i <see cref="SemanticModel"/> u C++: zaglavlje, prototipovi svih procedura, njihove
-/// definicije, pa <c>main</c>. Svaki poziv <see cref="Generate"/> počinje sa novim writer-om i emiterima,
-/// pa uzastopni pozivi (npr. za više fajlova) ne dele izlaz.
+/// Translates the AST and the <see cref="SemanticModel"/> into C++: the header, prototypes of all procedures, their
+/// definitions, then <c>main</c>. Every call to <see cref="Generate"/> starts with a new writer and new emitters,
+/// so consecutive calls (e.g. for several files) do not share output.
 /// </summary>
 /// <param name="names">
-/// C++ imena promenljivih (<c>Transpiler</c> je gradi, a AI predlozi je mogu promeniti). Imena koja CodeGen sam
-/// uvodi (<c>i_stop</c>, <c>a_host</c>) upisuje u nju preko <see cref="CppNameMap.Generated"/>, pa se ne sudaraju
-/// ni sa jednim imenom iz mape.
+/// C++ variable names (<c>Transpiler</c> builds the map, and AI suggestions may change it). Names CodeGen introduces
+/// itself (<c>i_stop</c>, <c>a_host</c>) are recorded in it through <see cref="CppNameMap.Generated"/>, so they do not collide
+/// with any name in the map.
 /// </param>
 public partial class CodeGenerator(
     DiagnosticBag diagnostics,
@@ -24,11 +24,11 @@ public partial class CodeGenerator(
     CppNameMap names)
 {
     private CppWriter _cppWriter = new();
-    // Standardna zaglavlja koja je tražio emitovan kod; poznata su tek kad se sve emituje
+    // Standard headers the emitted code asked for; known only once everything is emitted
     private readonly SortedSet<string> _headers = new(StringComparer.Ordinal);
 
     /// <exception cref="InvalidOperationException">
-    /// Model nije saglasan sa AST-om (npr. <c>CONTAINS</c> u proceduri, koji analizator odbija).
+    /// The model does not match the AST (e.g. <c>CONTAINS</c> in a procedure, which the analyzer rejects).
     /// </exception>
     public string? Generate()
     {
@@ -37,7 +37,7 @@ public partial class CodeGenerator(
 
         _cppWriter = new CppWriter();
         _headers.Clear();
-        // Naredbe se uzimaju iz AST-a, a deklaracije iz simbola (odluka od 2026-12-02 #1)
+        // Statements come from the AST, and declarations from the symbols (decision from 2026-12-02 #1)
         var units = compilationUnit.Units;
         var programs = units.OfType<MainProgram>().ToList();
         var hosts = new HostVariableAnalyzer(model, programs.Select(model.GetUnit).FirstOrDefault(), names);
@@ -45,7 +45,7 @@ public partial class CodeGenerator(
             .SelectMany(unit => unit is MainProgram ? unit.Contains.AsEnumerable() : [(Procedure)unit])
             .ToList();
 
-        // Prototipovi, da redosled definicija ne bude bitan (međusobni pozivi i rekurzija)
+        // Prototypes, so the order of definitions does not matter (mutual calls and recursion)
         foreach (var procedure in procedures)
         {
             Check(model.GetUnit(procedure), units);
@@ -71,7 +71,7 @@ public partial class CodeGenerator(
         var program = model.GetUnit(node);
         var variables = DeclaredVariables(node, program);
 
-        // Promenljive programa su lokalne u main-u (odluke.md, „Čitljiviji generisani kod” #1)
+        // Program variables are local to main (decisions.md, "More readable generated code" #1)
         _cppWriter.OpenBlock("int main()");
         GenerateBody(node, program, hosts, variables);
         _cppWriter.CloseBlock();
@@ -81,14 +81,14 @@ public partial class CodeGenerator(
     {
         var procedure = model.GetUnit(node);
         var result = procedure.Kind == UnitKind.Function ? ResultOf(procedure) : null;
-        // Rezultat len=* je već prijavljen, a DeclEmitter ga ne ume da deklariše
+        // A len=* result is already reported, and DeclEmitter cannot declare it
         var variables = DeclaredVariables(node, procedure)
             .Where(variable => variable != result || !IsStringWithoutLength(variable))
             .ToList();
 
         _cppWriter.OpenBlock(Signature(procedure, hosts));
         GenerateBody(node, procedure, hosts, variables);
-        // RETURN na kraju tela već vraća rezultat
+        // A RETURN at the end of the body already returns the result
         if (result is not null && node.Body.LastOrDefault() is not ReturnStmt)
             _cppWriter.WriteLine($"return {names.Get(result)};");
         _cppWriter.CloseBlock();
@@ -102,7 +102,7 @@ public partial class CodeGenerator(
         var declEmitter = new DeclEmitter(_cppWriter, exprEmitter, diagnostics, model);
         var stmtEmitter = new StmtEmitter(_cppWriter, exprEmitter, diagnostics, model, scope);
 
-        // Redom deklarisanja: granice dummy niza mogu da koriste lokalnu konstantu, a lokalna deklaracija niz
+        // In declaration order: dummy array bounds may use a local constant, and a local declaration may use an array
         foreach (var variable in variables)
         {
             if (variable.Kind == VariableKind.Dummy)
@@ -122,9 +122,9 @@ public partial class CodeGenerator(
     }
 
     /// <summary>
-    /// Promenljive koje dobijaju red u telu: sve osim skalarnih dummy argumenata (oni su samo u potpisu) i
-    /// deklaracija tipa funkcije (<c>integer :: kvadrat</c> uz eksternu funkciju), koje bi u C++-u zaklonile
-    /// funkciju. Dummy niz ostaje, jer u telu dobija granice.
+    /// Variables that get a line in the body: all except scalar dummy arguments (they are only in the signature) and
+    /// function type declarations (<c>integer :: kvadrat</c> alongside an external function), which would shadow the
+    /// function in C++. A dummy array stays, because it gets its bounds in the body.
     /// </summary>
     private List<VariableSymbol> DeclaredVariables(ProgramUnit node, UnitSymbol unit)
     {
@@ -143,7 +143,7 @@ public partial class CodeGenerator(
             .ToList();
     }
 
-    // Runtime, pa standardna zaglavlja koja kod koristi (odluke.md, „Intrinsici u CodeGen-u”)
+    // The runtime, then the standard headers the code uses (decisions.md, "Intrinsics in CodeGen")
     private string Preamble()
     {
         var writer = new CppWriter();

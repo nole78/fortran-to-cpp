@@ -2,18 +2,18 @@ using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Verification;
 using Fortran2Cpp.Verification.Verifying;
 using Shouldly;
-// Verify.Xunit ima svoju klasu istog imena
+// Verify.Xunit has its own class with the same name
 using Verifier = Fortran2Cpp.Verification.Verifying.Verifier;
 
 namespace Fortran2Cpp.Tests.Verification;
 
 /// <summary>
-/// E2E testovi za Verifier: pravi kompajleri, pravi programi i pravo poređenje.
+/// E2E tests for the Verifier: real compilers, real programs and real comparison.
 /// </summary>
 [Trait("Category", "E2E")]
 public sealed class VerifierTests : IDisposable
 {
-    // Čita ceo broj i ispisuje njegov dvostruki iznos. Bez ulaza ispisuje 0.
+    // Reads an integer and prints twice its value. Without input it prints 0.
     private const string DoubleFortran = """
         program dvostruko
           implicit none
@@ -35,7 +35,7 @@ public sealed class VerifierTests : IDisposable
         }
         """;
 
-    // Isto, ali pogrešno računa samo za n = 3
+    // The same, but computes wrongly only for n = 3
     private const string WrongForThreeCpp = """
         #include <iostream>
         int main()
@@ -47,7 +47,7 @@ public sealed class VerifierTests : IDisposable
         }
         """;
 
-    // Isto, ali se za n = 1 nikad ne završava
+    // The same, but for n = 1 it never finishes
     private const string LoopsForOneCpp = """
         #include <iostream>
         int main()
@@ -87,7 +87,7 @@ public sealed class VerifierTests : IDisposable
     private static readonly TimeSpan ShortTime = TimeSpan.FromSeconds(2);
     private static readonly string RepoRoot = FindRepoRoot();
 
-    // Razmak u imenu: putanje sa razmacima moraju da rade
+    // A space in the name: paths with spaces must work
     private readonly string _workDir =
         Directory.CreateTempSubdirectory("f2c verifier ").FullName;
 
@@ -97,7 +97,7 @@ public sealed class VerifierTests : IDisposable
 
     public void Dispose() => Directory.Delete(_workDir, recursive: true);
 
-    // Fixtures/demo-runtime (testovi iz issue-a #13)
+    // Fixtures/demo-runtime (tests from issue #13)
 
     [Fact]
     public async Task VerifyMigration_DemoWithCorrectCpp_ShouldMatchEveryInput()
@@ -117,7 +117,7 @@ public sealed class VerifierTests : IDisposable
     [Fact]
     public async Task VerifyMigration_DemoWithBrokenCpp_ShouldReportMismatchOnlyForAffectedInput()
     {
-        // Arrange: ulaz 02 staje (stop 1) pre pokvarenog dela programa
+        // Arrange: input 02 stops (stop 1) before the broken part of the program
         var broken = Path.Combine(
             RepoRoot, "tests", "Fortran2Cpp.Tests", "Verification", "Fixtures", "broken_main.cpp");
 
@@ -130,12 +130,12 @@ public sealed class VerifierTests : IDisposable
         ShouldContainSingleError(DiagnosticCodes.OutputMismatch);
     }
 
-    // Jedan rezultat po ulazu
+    // One result per input
 
     [Fact]
     public async Task VerifyMigration_NoInputs_ShouldRunOnceWithEmptyStdin()
     {
-        // Arrange: odluke.md, samples #6
+        // Arrange: decisions.md, samples #6
         var fortran = WriteFile("dvostruko.f90", DoubleFortran);
         var cpp = WriteFile("dvostruko.cpp", DoubleCpp);
 
@@ -180,7 +180,7 @@ public sealed class VerifierTests : IDisposable
         // Act
         var results = await CreateVerifier().VerifyMigration(fortran, cpp, [Input("tri.txt", "3")]);
 
-        // Assert: očekivano je ono što ispiše Fortran
+        // Assert: the expected output is what Fortran prints
         var difference = results.ShouldHaveSingleItem().ComparisonResult.ShouldNotBeNull().TokenDifference
             .ShouldNotBeNull();
         difference.TokenIdx.ShouldBe(0);
@@ -287,7 +287,7 @@ public sealed class VerifierTests : IDisposable
     [Fact]
     public async Task VerifyMigration_OutputDirectoryCannotBeCreated_ShouldReportBuildFailed()
     {
-        // Arrange: na mestu izlaznog foldera već postoji fajl
+        // Arrange: a file already exists where the output folder should be
         var fortran = WriteFile("program.f90", DoubleFortran);
         var cpp = WriteFile("program.cpp", DoubleCpp);
         WriteFile("build", "");
@@ -333,7 +333,7 @@ public sealed class VerifierTests : IDisposable
         results.ShouldHaveSingleItem().Result.ShouldBe(VerificationResult.Timeout);
     }
 
-    // Program ne može da se pokrene
+    // The program cannot be started
 
     [Fact]
     public async Task VerifyMigration_MissingInputFile_ShouldReportRunFailedAndContinue()
@@ -355,7 +355,7 @@ public sealed class VerifierTests : IDisposable
         _diagnostics.ShouldContain(d => d.Code == DiagnosticCodes.InputFileFailed);
     }
 
-    // Izlazni folderi
+    // Output folders
 
     [Theory]
     [InlineData("01_hello.f90", "01_hello")]
@@ -399,9 +399,9 @@ public sealed class VerifierTests : IDisposable
     public async Task VerifyMigration_TwoSamplesNamedMain_ShouldKeepSeparateExecutables()
     {
         // Arrange
-        var first = WriteFile("prvi/main.f90", DoubleFortran);
-        var second = WriteFile("drugi/main.f90", DoubleFortran);
-        var cpp = WriteFile("dvostruko.cpp", DoubleCpp);
+        var first = WriteFile("first/main.f90", DoubleFortran);
+        var second = WriteFile("second/main.f90", DoubleFortran);
+        var cpp = WriteFile("double.cpp", DoubleCpp);
         var verifier = CreateVerifier();
 
         // Act
@@ -409,8 +409,8 @@ public sealed class VerifierTests : IDisposable
         await verifier.VerifyMigration(second, cpp, []);
 
         // Assert
-        File.Exists(ExecutablePath("prvi", "fortran")).ShouldBeTrue();
-        File.Exists(ExecutablePath("drugi", "fortran")).ShouldBeTrue();
+        File.Exists(ExecutablePath("first", "fortran")).ShouldBeTrue();
+        File.Exists(ExecutablePath("second", "fortran")).ShouldBeTrue();
     }
 
     private Verifier CreateVerifier(TimeSpan? timeout = null) =>
@@ -448,6 +448,6 @@ public sealed class VerifierTests : IDisposable
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "runtime", "f2c", "runtime.hpp")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c nije pronađen");
+        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c not found");
     }
 }

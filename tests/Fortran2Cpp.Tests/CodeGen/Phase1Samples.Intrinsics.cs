@@ -3,13 +3,13 @@ using Fortran2Cpp.Core.Semantics;
 
 namespace Fortran2Cpp.Tests.CodeGen;
 
-/// <summary>Uzorak iz kriterijuma prihvatanja issue-a #50 (<c>17_intrinsici</c>).</summary>
+/// <summary>The sample from the acceptance criterion of issue #50 (<c>17_intrinsici</c>).</summary>
 internal static partial class Phase1Samples
 {
     /// <summary>
-    /// <c>samples/free-form/17_intrinsici.f90</c>: svi intrinsici iz tabele, u <c>REAL</c> i
-    /// <c>DOUBLE PRECISION</c>, nad nizovima sa donjom granicom različitom od 1, praznim nizovima i dummy
-    /// nizom. Tipovi rezultata su oni koje daje <c>Intrinsics.Resolve</c> (odluke.md, „Intrinsici u CodeGen-u” #1).
+    /// <c>samples/free-form/17_intrinsici.f90</c>: all intrinsics from the table, in <c>REAL</c> and
+    /// <c>DOUBLE PRECISION</c>, over arrays with a lower bound other than 1, empty arrays and a dummy
+    /// array. The result types are the ones <c>Intrinsics.Resolve</c> gives (decisions.md, "Intrinsics in CodeGen" #1).
     /// </summary>
     public static SampleAst Intrinsici()
     {
@@ -82,7 +82,7 @@ internal static partial class Phase1Samples
                 s.Intrinsic("max", r4, s.Ref(x), s.Ref(y), s.Ref(zero)), s.Intrinsic("min", r4, s.Ref(x), s.Ref(y)),
                 s.Intrinsic("max", r8, s.Real("1.0"), s.Ref(d))),
 
-            // konverzije i zaokruživanje
+            // conversions and rounding
             s.Print(31,
                 s.Intrinsic("real", r4, s.Ref(i)), s.Intrinsic("dble", r8, s.Ref(i)), s.Intrinsic("int", Int, s.Ref(x)),
                 s.Intrinsic("int", Int, s.Real("2.9")), s.Intrinsic("int", Int, NegR4(s.Real("2.9")))),

@@ -7,13 +7,13 @@ using Fortran2Cpp.Core.Diagnostics;
 namespace Fortran2Cpp.Verification.Running;
 
 /// <summary>
-/// Kompajlira Fortran (<c>gfortran</c>) i C++ (<c>g++</c>) program za proveru (odluke, Verifikacija #2).
+/// Compiles the Fortran (<c>gfortran</c>) and C++ (<c>g++</c>) programs for verification (decisions, Verification #2).
 /// </summary>
-/// <param name="diagnostics">kesa za greške kompajliranja</param>
-/// <param name="runtimeLibraryPath">folder koji sadrži <c>f2c/</c>, za <c>-I</c></param>
+/// <param name="diagnostics">the bag for compile errors</param>
+/// <param name="runtimeLibraryPath">the folder that contains <c>f2c/</c>, for <c>-I</c></param>
 /// <param name="staticLinking">
-/// Da li se dodaje <c>-static</c>. Podrazumevano samo na Windows-u, gde bi program inače učitao
-/// <c>libstdc++-6.dll</c>/<c>libgfortran-5.dll</c> sa PATH-a, koji ne mora da bude iz istog MinGW-a (Verifikacija #10).
+/// Whether <c>-static</c> is added. By default only on Windows, where the program would otherwise load
+/// <c>libstdc++-6.dll</c>/<c>libgfortran-5.dll</c> from PATH, which does not have to be from the same MinGW (Verification #10).
 /// </param>
 public class CompilerRunner(
     DiagnosticBag diagnostics,

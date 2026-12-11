@@ -4,7 +4,7 @@ namespace Fortran2Cpp.Core.Semantics;
 
 public sealed class CppNameMap
 {
-    // Ključne reči C++20 i alternativni tokeni.
+    // C++20 keywords and alternative tokens.
     private static readonly HashSet<string> CppKeywords = new(StringComparer.Ordinal)
     {
         "alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor", "bool", "break",
@@ -20,46 +20,46 @@ public sealed class CppNameMap
         "virtual", "void", "volatile", "wchar_t", "while", "xor", "xor_eq",
     };
 
-    // Imena koja generisani kod koristi: main, prostori imena i runtime (using namespace f2c;).
-    // TODO: uskladiti sa runtime/ zaglavljima kad se doda nova funkcija.
+    // Names the generated code uses: main, namespaces and the runtime (using namespace f2c;).
+    // TODO: keep in sync with the runtime/ headers when a new function is added.
     private static readonly HashSet<string> ReservedNames = new(StringComparer.Ordinal)
     {
         "main", "std", "f2c", "ipow", "rpow", "concat", "compare", "stop",
     };
 
     private readonly Dictionary<Symbol, string> _names = [];
-    private readonly Dictionary<Symbol, HashSet<string>> _scopeOf = [];   // zauzeta imena stabla jedinica
-    private readonly Dictionary<UnitSymbol, HashSet<string>> _unitScope = [];   // isti skup, po jedinici
-    // Vlasnik se poredi po referenci, kao čvor u SemanticModel-u (ugovor #3): dve petlje istog sadržaja
-    // su i dalje dve petlje, iako su jednaki record-i
+    private readonly Dictionary<Symbol, HashSet<string>> _scopeOf = [];   // taken names of the unit tree
+    private readonly Dictionary<UnitSymbol, HashSet<string>> _unitScope = [];   // the same set, per unit
+    // The owner is compared by reference, like a node in the SemanticModel (contract #3): two loops with the same
+    // content are still two loops, even though they are equal records
     private readonly Dictionary<(UnitSymbol Unit, object Owner, string BaseName), string> _generated =
         new(new GeneratedKeyComparer());
-    // Imena procedura u fajlu: Fortran ime i svako C++ ime koje je procedura imala
+    // Procedure names in the file: the Fortran name and every C++ name the procedure has had
     private readonly HashSet<string> _procedureNames = new(StringComparer.OrdinalIgnoreCase);
 
     private CppNameMap() { }
 
-    /// <summary>Ime koje nije dozvoljeno kao ime promenljive u C++-u (ključna reč, main, runtime).</summary>
+    /// <summary>A name that is not allowed as a variable name in C++ (keyword, main, runtime).</summary>
     public static bool IsReserved(string name) =>
         CppKeywords.Contains(name) || ReservedNames.Contains(name);
 
-    /// <summary>C++ ime simbola. Baca izuzetak ako simbola nema u mapi (greška u pozivaocu).</summary>
+    /// <summary>The symbol's C++ name. Throws if the symbol is not in the map (a bug in the caller).</summary>
     public string Get(Symbol symbol) =>
         _names.TryGetValue(symbol, out var name)
             ? name
-            : throw new InvalidOperationException($"Simbol '{symbol.Name}' nema C++ ime u CppNameMap.");
+            : throw new InvalidOperationException($"Symbol '{symbol.Name}' has no C++ name in CppNameMap.");
 
     public bool TryGet(Symbol symbol, out string name) => _names.TryGetValue(symbol, out name!);
 
-    /// <summary>Svi simboli u mapi (za validator i ispis).</summary>
+    /// <summary>All symbols in the map (for the validator and the output).</summary>
     public IReadOnlyCollection<Symbol> Symbols => _names.Keys;
 
     /// <summary>
-    /// Da li je ime zauzeto za dati simbol: ključna reč, main, runtime ime, ime procedure u fajlu
-    /// ili ime koje u istom stablu jedinica (jedinica, njen host i interne procedure) već koristi
-    /// neka promenljiva. Za proceduru je zauzeto ime svake promenljive u fajlu, jer je funkcija u C++-u
-    /// vidljiva svuda, a lokalna promenljiva istog imena bi je zaklonila. Ime koje je simbol imao pre
-    /// zamene ostaje zauzeto (bezbednije).
+    /// Whether a name is taken for the given symbol: a keyword, main, a runtime name, a procedure name in the file,
+    /// or a name already used by some variable in the same unit tree (the unit, its host and internal procedures).
+    /// For a procedure, the name of every variable in the file is taken, because a function in C++ is
+    /// visible everywhere, and a local variable with the same name would shadow it. The name the symbol had before
+    /// a replacement stays taken (safer).
     /// </summary>
     public bool IsTaken(Symbol symbol, string name) =>
         IsReserved(name)
@@ -69,14 +69,14 @@ public sealed class CppNameMap
             : _scopeOf.TryGetValue(symbol, out var scope) && scope.Contains(name));
 
     /// <summary>
-    /// Menja ime simbola. Ne proverava ništa, proveru radi <c>NameValidator</c> pre poziva.
-    /// Za funkciju bez <c>RESULT</c> menja i ime promenljive rezultata, koja se zove kao funkcija.
+    /// Changes the symbol's name. Checks nothing; <c>NameValidator</c> does the checking before the call.
+    /// For a function without <c>RESULT</c> it also changes the name of the result variable, which is named after the function.
     /// </summary>
-    /// <exception cref="InvalidOperationException">Simbol nije u mapi (greška u pozivaocu).</exception>
+    /// <exception cref="InvalidOperationException">The symbol is not in the map (a bug in the caller).</exception>
     public void Replace(Symbol symbol, string newName)
     {
         if (!_names.ContainsKey(symbol))
-            throw new InvalidOperationException($"Simbol '{symbol.Name}' nema C++ ime u CppNameMap.");
+            throw new InvalidOperationException($"Symbol '{symbol.Name}' has no C++ name in CppNameMap.");
 
         _names[symbol] = newName;
         if (_scopeOf.TryGetValue(symbol, out var scope)) scope.Add(newName);
@@ -90,20 +90,20 @@ public sealed class CppNameMap
     }
 
     /// <summary>
-    /// Ime koje CodeGen sam uvodi (privremena promenljiva <c>DO</c> petlje, alias host promenljive):
-    /// <paramref name="baseName"/>, a ako je zauzeto <c>baseName2</c>, <c>baseName3</c>... Ime se upisuje kao
-    /// zauzeto u stablu jedinica kojem <paramref name="unit"/> pripada, pa ga ne dobija ni sledeće uvedeno ime ni
-    /// zamena (<see cref="IsTaken"/>). Isti <paramref name="owner"/> i <paramref name="baseName"/> uvek vraćaju
-    /// isto ime, pa ponovljeno generisanje istog čvora daje isti kod.
+    /// A name that CodeGen introduces itself (a <c>DO</c> loop temporary, a host variable alias):
+    /// <paramref name="baseName"/>, and if that is taken <c>baseName2</c>, <c>baseName3</c>... The name is recorded as
+    /// taken in the unit tree that <paramref name="unit"/> belongs to, so neither the next introduced name nor a
+    /// replacement gets it (<see cref="IsTaken"/>). The same <paramref name="owner"/> and <paramref name="baseName"/> always return
+    /// the same name, so generating the same node again gives the same code.
     /// </summary>
-    /// <param name="owner">Ono čemu ime pripada, npr. čvor <c>DoLoop</c>; poredi se po referenci.</param>
-    /// <exception cref="InvalidOperationException">Jedinica nije u mapi (greška u pozivaocu).</exception>
+    /// <param name="owner">What the name belongs to, e.g. a <c>DoLoop</c> node; compared by reference.</param>
+    /// <exception cref="InvalidOperationException">The unit is not in the map (a bug in the caller).</exception>
     public string Generated(UnitSymbol unit, object owner, string baseName)
     {
         if (_generated.TryGetValue((unit, owner, baseName), out var existing))
             return existing;
         if (!_unitScope.TryGetValue(unit, out var scope))
-            throw new InvalidOperationException($"Jedinica '{unit.Name}' nije u CppNameMap.");
+            throw new InvalidOperationException($"Unit '{unit.Name}' is not in CppNameMap.");
 
         var candidate = baseName;
         for (var i = 2; IsReserved(candidate) || _procedureNames.Contains(candidate) || scope.Contains(candidate); i++)
@@ -114,20 +114,20 @@ public sealed class CppNameMap
         return candidate;
     }
 
-    /// <summary>Deterministička imena za sve promenljive i procedure iz modela.</summary>
+    /// <summary>Deterministic names for every variable and procedure in the model.</summary>
     public static CppNameMap Build(SemanticModel model)
     {
         var map = new CppNameMap();
 
-        // model.Units su jedinice najvišeg nivoa, interne su u UnitSymbol.Internal.
+        // model.Units are the top-level units; internal ones are in UnitSymbol.Internal.
         var roots = model.Units.Where(u => u.Host is null).ToList();
 
-        // Imena procedura u fajlu. Program se u C++-u zove main, pa njegovo ime nije zauzeto.
+        // Procedure names in the file. The program is called main in C++, so its name is not taken.
         var procedures = roots.SelectMany(Flatten).Where(u => u.Kind != UnitKind.Program).ToList();
         foreach (var unit in procedures)
             map._procedureNames.Add(unit.Node.Name);
 
-        // Procedura sa zauzetim imenom ne sme da dobije ime nijedne promenljive u fajlu
+        // A procedure with a taken name must not get the name of any variable in the file
         var allVariables = new HashSet<string>(
             roots.SelectMany(Flatten).SelectMany(u => u.Variables).Select(v => v.Name), StringComparer.OrdinalIgnoreCase);
         foreach (var unit in procedures)
@@ -143,13 +143,13 @@ public sealed class CppNameMap
         return map;
     }
 
-    /// <summary>Promenljiva rezultata funkcije bez <c>RESULT</c>, koja nosi ime funkcije; inače <c>null</c>.</summary>
+    /// <summary>The result variable of a function without <c>RESULT</c>, which carries the function's name; otherwise <c>null</c>.</summary>
     private static VariableSymbol? ResultNamedAfter(UnitSymbol unit) =>
         unit.Result is { } result && result.Name == unit.Name ? result : null;
 
     private bool UsedByAnyVariable(string name) => _unitScope.Values.Any(scope => scope.Contains(name));
 
-    /// <summary>Jedinica i sve njene interne procedure (rekurzivno).</summary>
+    /// <summary>A unit and all of its internal procedures (recursively).</summary>
     private static IEnumerable<UnitSymbol> Flatten(UnitSymbol unit)
     {
         yield return unit;
@@ -159,14 +159,14 @@ public sealed class CppNameMap
     }
 
     /// <summary>
-    /// Jedna jedinica sa svojim internim procedurama. Sve što je u C++-u vidljivo jedno drugom
-    /// (host promenljive su reference u internim procedurama) deli skup zauzetih imena.
+    /// One unit with its internal procedures. Everything that is visible to each other in C++
+    /// (host variables are references in internal procedures) shares one set of taken names.
     /// </summary>
     private void AddTree(List<UnitSymbol> units)
     {
-        var variables = units.SelectMany(u => u.Variables).ToList();   // <-- ako je Variables rečnik: .Values
+        var variables = units.SelectMany(u => u.Variables).ToList();   // <-- if Variables is a dictionary: .Values
 
-        // Prvo se rezervišu sva originalna Fortran imena, da zamena nikad ne zauzme tuđe ime.
+        // All original Fortran names are reserved first, so a replacement never takes someone else's name.
         var scope = new HashSet<string>(variables.Select(v => v.Name), StringComparer.OrdinalIgnoreCase);
         foreach (var unit in units)
             _unitScope[unit] = scope;
@@ -175,7 +175,7 @@ public sealed class CppNameMap
         {
             _scopeOf[v] = scope;
 
-            // Rezultat funkcije bez RESULT se zove kao funkcija, i u C++-u
+            // A function result without RESULT is named after the function, in C++ too
             if (ResultNamedAfter(v.Owner) == v)
             {
                 _names[v] = _names[v.Owner];
@@ -185,7 +185,7 @@ public sealed class CppNameMap
 
             var name = v.Name;
 
-            // Rezultat funkcije se zove isto kao funkcija pa ime procedure ne važi za njega.
+            // The function result has the same name as the function, so the procedure name does not count as taken for it.
             var clashesWithProcedure = v.Kind != VariableKind.FunctionResult && _procedureNames.Contains(name);
 
             if (IsReserved(name) || clashesWithProcedure)
@@ -195,7 +195,7 @@ public sealed class CppNameMap
         }
     }
 
-    /// <summary><c>ime_</c>, a ako je zauzeto <c>ime_2</c>, <c>ime_3</c>...</summary>
+    /// <summary><c>name_</c>, and if that is taken <c>name_2</c>, <c>name_3</c>...</summary>
     private string FreeName(string name, HashSet<string> scope)
     {
         var candidate = name + "_";

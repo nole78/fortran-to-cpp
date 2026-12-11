@@ -4,31 +4,31 @@ using Fortran2Cpp.Core.Ast;
 namespace Fortran2Cpp.Core.Semantics;
 
 // =============================================================================
-// UGOVOR (nacrt): SemanticModel
+// CONTRACT (draft): SemanticModel
 //
-// SemanticAnalyzer (Anja) ga pravi preko SemanticModelBuilder-a, a CodeGen (David)
-// ga samo čita. CodeGen nikad sam ne zaključuje tipove ni simbole: sve što mu treba
-// pita ovde.
+// SemanticAnalyzer (front end) builds it through SemanticModelBuilder, and CodeGen (back end)
+// only reads it. CodeGen never infers types or symbols on its own: it asks here for everything
+// it needs.
 //
-// Čvorovi se prepoznaju po REFERENCI (ReferenceEqualityComparer). AST record-i imaju
-// vrednosnu jednakost, pa bi dva ista izraza `i` u istoj liniji inače bila isti ključ.
+// Nodes are identified by REFERENCE (ReferenceEqualityComparer). AST records have
+// value equality, so two identical `i` expressions on the same line would otherwise be the same key.
 // =============================================================================
 
 // -----------------------------------------------------------------------------
 // Tipovi
 // -----------------------------------------------------------------------------
 
-/// <summary>Jedna dimenzija niza. Lower je uvek popunjen (podrazumevano IntLiteral 1).</summary>
+/// <summary>One array dimension. Lower is always set (IntLiteral 1 by default).</summary>
 /// <remarks>
-/// Granice su izrazi, jer dummy argument može biti <c>real :: a(n)</c>.
-/// Za konstantne granice SemanticModel.GetConstantValue vraća vrednost.
+/// The bounds are expressions, because a dummy argument can be <c>real :: a(n)</c>.
+/// For constant bounds SemanticModel.GetConstantValue returns the value.
 /// </remarks>
 public sealed record ArrayDim(Expr Lower, Expr Upper);
 
-/// <param name="Dims">Prazno za skalar. Faza 1: rang 1 ili 2.</param>
+/// <param name="Dims">Empty for a scalar. Phase 1: rank 1 or 2.</param>
 /// <param name="CharLength">
-/// Samo za Character: dužina; null znači assumed length (<c>character(len=*)</c>).
-/// Za ostale tipove se ignoriše.
+/// Character only: the length; null means assumed length (<c>character(len=*)</c>).
+/// Ignored for other types.
 /// </param>
 public sealed record FortranType(
     BaseType Base,
@@ -39,7 +39,7 @@ public sealed record FortranType(
     public bool IsArray => Rank > 0;
     public bool IsNumeric => Base is BaseType.Integer or BaseType.Real or BaseType.DoublePrecision;
 
-    /// <summary>Isti tip bez dimenzija, npr. tip elementa niza.</summary>
+    /// <summary>The same type without dimensions, e.g. the element type of an array.</summary>
     public FortranType ElementType => IsArray ? this with { Dims = [] } : this;
 
     public static readonly FortranType Integer = new(BaseType.Integer, []);
@@ -50,15 +50,15 @@ public sealed record FortranType(
 
     public FortranType WithDims(params ArrayDim[] dims) => this with { Dims = [.. dims] };
 
-    // Vrednosna jednakost za ImmutableArray poredi reference, pa ovde poredimo ručno
-    // samo bazni tip, dužinu i rang (granice su izrazi i ne porede se).
+    // Value equality for ImmutableArray compares references, so here we compare by hand
+    // only the base type, the length and the rank (bounds are expressions and are not compared).
     public bool Equals(FortranType? other) =>
         other is not null && Base == other.Base && Rank == other.Rank && CharLength == other.CharLength;
 
     public override int GetHashCode() => HashCode.Combine(Base, Rank, CharLength);
 
-    // Ručni ToString sprečava da record sam ispisuje sva javna svojstva
-    // (ElementType za skalar vraća this, pa je ispis išao u beskonačnost).
+    // A hand-written ToString keeps the record from printing all public properties on its own
+    // (ElementType returns this for a scalar, so printing recursed forever).
     public override string ToString()
     {
         var name = Base switch
@@ -79,8 +79,8 @@ public sealed record FortranType(
 // -----------------------------------------------------------------------------
 
 /// <summary>
-/// Simboli su klase (ne record-i), jer imaju cikluse (promenljiva → jedinica → promenljive)
-/// i porede se po referenci. Prave se isključivo preko SemanticModelBuilder-a.
+/// Symbols are classes (not records), because they contain cycles (variable → unit → variables)
+/// and are compared by reference. They are created only through SemanticModelBuilder.
 /// </summary>
 public abstract class Symbol
 {
@@ -90,7 +90,7 @@ public abstract class Symbol
         DeclaredAt = declaredAt;
     }
 
-    /// <summary>Ime malim slovima, kao u AST-u.</summary>
+    /// <summary>The name in lowercase, as in the AST.</summary>
     public string Name { get; }
 
     public SourceSpan DeclaredAt { get; }
@@ -102,13 +102,13 @@ public enum VariableKind
 {
     Local,
 
-    /// <summary>Dummy argument procedure. Prosleđuje se po referenci.</summary>
+    /// <summary>A procedure's dummy argument. Passed by reference.</summary>
     Dummy,
 
-    /// <summary>Promenljiva rezultata funkcije (ime funkcije ili ime iz RESULT).</summary>
+    /// <summary>The function result variable (the function name or the name from RESULT).</summary>
     FunctionResult,
 
-    /// <summary>PARAMETER konstanta. Vrednost je u ConstantValue.</summary>
+    /// <summary>A PARAMETER constant. The value is in ConstantValue.</summary>
     NamedConstant,
 }
 
@@ -138,27 +138,27 @@ public sealed class VariableSymbol : Symbol
     public FortranType Type { get; }
     public VariableKind Kind { get; }
 
-    /// <summary>Jedinica u kojoj je deklarisana. Ako je različita od trenutne, to je host association.</summary>
+    /// <summary>The unit it is declared in. If it differs from the current one, that is host association.</summary>
     public UnitSymbol Owner { get; }
 
-    /// <summary>Samo za Dummy; null znači da INTENT nije naveden.</summary>
+    /// <summary>Dummy only; null means INTENT was not given.</summary>
     public Intent? Intent { get; }
 
-    /// <summary>Nije deklarisana, tip je dobila po prvom slovu (I–N → INTEGER, ostalo REAL).</summary>
+    /// <summary>Not declared; the type comes from the first letter (I–N → INTEGER, otherwise REAL).</summary>
     public bool IsImplicitlyTyped { get; }
 
-    /// <summary>Izraz iz deklaracije (<c>integer :: x = 0</c>) ili vrednost PARAMETER-a.</summary>
+    /// <summary>The expression from the declaration (<c>integer :: x = 0</c>) or the PARAMETER value.</summary>
     public Expr? Initializer { get; }
 
     /// <summary>
-    /// Za NamedConstant: izračunata vrednost (long, double, bool ili string).
-    /// REAL i DOUBLE PRECISION su oba double; tip se gleda iz Type.
+    /// For NamedConstant: the computed value (long, double, bool or string).
+    /// REAL and DOUBLE PRECISION are both double; the type comes from Type.
     /// </summary>
     public object? ConstantValue { get; }
 
     /// <summary>
-    /// Fortran: lokalna promenljiva sa inicijalizacijom u deklaraciji implicitno ima SAVE,
-    /// tj. zadržava vrednost između poziva. U C++-u to mora biti <c>static</c>.
+    /// Fortran: a local variable initialized in its declaration implicitly has SAVE,
+    /// i.e. it keeps its value between calls. In C++ it must be <c>static</c>.
     /// </summary>
     public bool IsSaved =>
         Kind == VariableKind.Local && Initializer is not null && Owner.Kind != UnitKind.Program;
@@ -169,7 +169,7 @@ public enum UnitKind
     Program,
     Subroutine,
     Function,
-    // Module dolazi u fazi 2
+    // Module comes in phase 2
 }
 
 public sealed class UnitSymbol : Symbol
@@ -189,34 +189,34 @@ public sealed class UnitSymbol : Symbol
     public ProgramUnit Node { get; }
     public UnitKind Kind { get; }
 
-    /// <summary>Jedinica koja sadrži ovu u CONTAINS; null za eksternu proceduru i program.</summary>
+    /// <summary>The unit that contains this one in CONTAINS; null for an external procedure and the program.</summary>
     public UnitSymbol? Host { get; }
 
-    /// <summary>Interne procedure iz CONTAINS, redom kao u izvoru.</summary>
+    /// <summary>Internal procedures from CONTAINS, in source order.</summary>
     public IReadOnlyList<UnitSymbol> Internal => _internal;
 
     /// <summary>
-    /// SVE promenljive ove jedinice redom deklarisanja, uključujući dummy argumente,
-    /// rezultat funkcije, konstante i implicitno tipizovane promenljive (koje nemaju Decl
-    /// u AST-u, pa CodeGen deklaracije pravi odavde, a ne iz AST-a).
+    /// ALL variables of this unit in declaration order, including dummy arguments,
+    /// the function result, constants and implicitly typed variables (which have no Decl
+    /// in the AST, so CodeGen builds declarations from here, not from the AST).
     /// </summary>
     public IReadOnlyList<VariableSymbol> Variables => _orderedVariables;
 
-    /// <summary>Dummy argumenti redom iz zaglavlja procedure.</summary>
+    /// <summary>Dummy arguments in the order of the procedure header.</summary>
     public ImmutableArray<VariableSymbol> Params =>
         Node is Procedure p ? [.. p.Params.Select(n => _variables[n])] : [];
 
-    /// <summary>Promenljiva rezultata; null ako jedinica nije funkcija.</summary>
+    /// <summary>The result variable; null if the unit is not a function.</summary>
     public VariableSymbol? Result =>
         Node is Function f ? _variables.GetValueOrDefault(f.ResultName ?? f.Name) : null;
 
-    /// <summary>Samo promenljive ove jedinice; ne gleda u host.</summary>
+    /// <summary>Only the variables of this unit; does not look into the host.</summary>
     public VariableSymbol? Lookup(string name) => _variables.GetValueOrDefault(name);
 
     internal void AddVariable(VariableSymbol v)
     {
         if (!_variables.TryAdd(v.Name, v))
-            throw new InvalidOperationException($"'{v.Name}' je već deklarisano u '{Name}'.");
+            throw new InvalidOperationException($"'{v.Name}' is already declared in '{Name}'.");
         _orderedVariables.Add(v);
     }
 
@@ -255,42 +255,42 @@ public sealed class SemanticModel
         _constants = constants;
     }
 
-    /// <summary>Jedinice najvišeg nivoa (program i eksterne procedure), redom iz izvora.</summary>
+    /// <summary>Top-level units (the program and external procedures), in source order.</summary>
     public ImmutableArray<UnitSymbol> Units { get; }
 
     /// <summary>
-    /// Simbol na koji se čvor odnosi. Vezani su:
-    /// NameExpr, NameOrCall, CallStmt, DoLoop (promenljiva petlje), EntityDecl,
-    /// NamedConstant i ProgramUnit.
+    /// The symbol a node refers to. These are bound:
+    /// NameExpr, NameOrCall, CallStmt, DoLoop (the loop variable), EntityDecl,
+    /// NamedConstant and ProgramUnit.
     /// </summary>
     public Symbol? GetSymbol(Node node) => _symbols.GetValueOrDefault(node);
 
     public VariableSymbol GetVariable(Node node) =>
         GetSymbol(node) as VariableSymbol
-        ?? throw Missing(node, "promenljiva");
+        ?? throw Missing(node, "variable");
 
     public UnitSymbol GetUnit(Node node) =>
         GetSymbol(node) as UnitSymbol
-        ?? throw Missing(node, "jedinica");
+        ?? throw Missing(node, "unit");
 
-    /// <summary>Tip SVAKOG izraza, uključujući literale i međurezultate.</summary>
+    /// <summary>The type of EVERY expression, including literals and intermediate results.</summary>
     public FortranType GetType(Expr expr) =>
-        _types.TryGetValue(expr, out var t) ? t : throw Missing(expr, "tip");
+        _types.TryGetValue(expr, out var t) ? t : throw Missing(expr, "type");
 
     public NameOrCallKind GetNameOrCallKind(NameOrCall node) =>
-        _kinds.TryGetValue(node, out var k) ? k : throw Missing(node, "vrsta (niz ili poziv)");
+        _kinds.TryGetValue(node, out var k) ? k : throw Missing(node, "kind (array or call)");
 
-    /// <summary>Vrednost konstantnog izraza (long, double, bool ili string); null ako nije konstantan.</summary>
+    /// <summary>The value of a constant expression (long, double, bool or string); null if it is not constant.</summary>
     public object? GetConstantValue(Expr expr) => _constants.GetValueOrDefault(expr);
 
-    // Nedostajući podatak je bug u SemanticAnalyzer-u, ne greška u ulazu, pa je izuzetak opravdan.
+    // Missing data is a bug in SemanticAnalyzer, not an input error, so an exception is justified.
     private static InvalidOperationException Missing(Node node, string what) =>
-        new($"SemanticModel nema podatak '{what}' za {node.GetType().Name} na {node.Span}.");
+        new($"SemanticModel has no '{what}' for {node.GetType().Name} at {node.Span}.");
 }
 
 /// <summary>
-/// Jedini način da se napravi SemanticModel. Koristi ga SemanticAnalyzer, a CodeGen
-/// testovi ga koriste da ručno naprave model bez parsera.
+/// The only way to create a SemanticModel. SemanticAnalyzer uses it, and CodeGen
+/// tests use it to build a model by hand without the parser.
 /// </summary>
 public sealed class SemanticModelBuilder
 {
@@ -300,7 +300,7 @@ public sealed class SemanticModelBuilder
     private readonly Dictionary<NameOrCall, NameOrCallKind> _kinds = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Expr, object> _constants = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Deklariše jedinicu i veže je za njen AST čvor.</summary>
+    /// <summary>Declares a unit and binds it to its AST node.</summary>
     public UnitSymbol DeclareUnit(ProgramUnit node, UnitSymbol? host = null)
     {
         var kind = node switch
@@ -308,7 +308,7 @@ public sealed class SemanticModelBuilder
             MainProgram => UnitKind.Program,
             Subroutine => UnitKind.Subroutine,
             Function => UnitKind.Function,
-            _ => throw new ArgumentException($"Nepoznata jedinica: {node.GetType().Name}"),
+            _ => throw new ArgumentException($"Unknown unit: {node.GetType().Name}"),
         };
 
         var unit = new UnitSymbol(node, kind, host);

@@ -2,15 +2,15 @@ using CliWrap.Buffered;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Verification.Verifying;
 using Shouldly;
-// Verify.Xunit ima svoju klasu istog imena
+// Verify.Xunit has its own class with the same name
 using Verifier = Fortran2Cpp.Verification.Verifying.Verifier;
 using FortranTranspiler = Fortran2Cpp.Core.Transpiler;
 
 namespace Fortran2Cpp.Tests.EndToEnd;
 
 /// <summary>
-/// Issue #17: potprogrami, funkcije i STOP, ceo put od Fortran izvora (<c>Transpiler</c>) do Verifier-a.
-/// Prevod mora da ima isti izlaz i izlazni kod kao gfortran. Traže gfortran i g++.
+/// Issue #17: subroutines, functions and STOP, the whole path from the Fortran source (<c>Transpiler</c>) to the Verifier.
+/// The translation must have the same output and exit code as gfortran. They need gfortran and g++.
 /// </summary>
 [Trait("Category", "E2E")]
 public sealed class ProcedureTests : IDisposable
@@ -23,7 +23,7 @@ public sealed class ProcedureTests : IDisposable
 
     public void Dispose() => Directory.Delete(_workDir, recursive: true);
 
-    // Svaki slučaj je ceo program
+    // Every case is a whole program
     private static readonly Dictionary<string, string> Cases = new()
     {
         ["string_parameters"] = """
@@ -514,8 +514,8 @@ public sealed class ProcedureTests : IDisposable
     }
 
     /// <summary>
-    /// <c>STOP 2</c> iz <c>samples/free-form/11_stop.f90</c>: izlazni kod 2 i <c>STOP 2</c> na stderr, kao
-    /// gfortran (runtime #9). Posle STOP-a se ništa ne ispisuje.
+    /// <c>STOP 2</c> from <c>samples/free-form/11_stop.f90</c>: exit code 2 and <c>STOP 2</c> on stderr, like
+    /// gfortran (runtime #9). Nothing is printed after STOP.
     /// </summary>
     [Fact]
     public async Task Run_StopWithCode_ShouldExitWithCodeAndWriteItToStderr()
@@ -534,7 +534,7 @@ public sealed class ProcedureTests : IDisposable
     }
 
     /// <summary>
-    /// <c>STOP</c> bez koda i <c>STOP 'tekst'</c> iz potprograma, i STOP iz funkcije usred izraza.
+    /// <c>STOP</c> without a code and <c>STOP 'text'</c> from a subroutine, and STOP from a function in the middle of an expression.
     /// </summary>
     [Theory]
     [InlineData("stop")]
@@ -546,9 +546,9 @@ public sealed class ProcedureTests : IDisposable
         var source = $"""
             program p
                 implicit none
-                print *, 'pre'
+                print *, 'before'
                 print *, quit(1)
-                print *, 'posle'
+                print *, 'after'
             contains
                 integer function quit(x)
                     integer, intent(in) :: x
@@ -567,7 +567,7 @@ public sealed class ProcedureTests : IDisposable
             string.Join(Environment.NewLine, _diagnostics.Select(d => d.ToString())));
     }
 
-    /// <summary><c>read *, a</c> u dummy niz puni elemente originala, onoliko koliko kaže deklaracija.</summary>
+    /// <summary><c>read *, a</c> into a dummy array fills the elements of the original, as many as the declaration says.</summary>
     [Fact]
     public async Task VerifyMigration_ReadIntoDummyArray_ShouldFillActualArgument()
     {
@@ -600,8 +600,8 @@ public sealed class ProcedureTests : IDisposable
     }
 
     /// <summary>
-    /// Dummy niz veći od stvarnog argumenta (<c>a(n)</c> sa <c>n</c> poznatim tek u toku rada) u Debug build-u
-    /// prekida program, kao indeks van granica (runtime #5).
+    /// A dummy array larger than the actual argument (<c>a(n)</c> with <c>n</c> known only at run time) stops the program
+    /// in a Debug build, like an out-of-bounds index (runtime #5).
     /// </summary>
     [Fact]
     public async Task Run_DummyArrayLargerThanActual_ShouldAbortWithMessage()
@@ -613,9 +613,9 @@ public sealed class ProcedureTests : IDisposable
                 integer :: v(3), n
                 v(1) = 1
                 n = 4
-                print *, 'pre'
+                print *, 'before'
                 call s(v, n)
-                print *, 'posle'
+                print *, 'after'
             contains
                 subroutine s(a, n)
                     integer, intent(in) :: n
@@ -632,8 +632,8 @@ public sealed class ProcedureTests : IDisposable
         // Assert
         run.ExitCode.ShouldNotBe(0);
         run.StandardError.ShouldContain("f2c:");
-        run.StandardOutput.ShouldNotContain("posle");
-        run.StandardOutput.ShouldContain("pre");
+        run.StandardOutput.ShouldNotContain("after");
+        run.StandardOutput.ShouldContain("before");
     }
 
     private async Task<(string Fortran, string Cpp)> Translate(string name, string source)
@@ -671,6 +671,6 @@ public sealed class ProcedureTests : IDisposable
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "runtime", "f2c", "runtime.hpp")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c nije pronađen");
+        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c not found");
     }
 }

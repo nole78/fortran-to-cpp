@@ -4,12 +4,12 @@ using Fortran2Cpp.Core.Ast;
 namespace Fortran2Cpp.Ai;
 
 /// <summary>
-/// Ime koje model sme da promeni: id (<c>p1</c> za proceduru, <c>v1</c>, <c>v2</c>... za promenljive),
-/// simbol i opis za prompt.
+/// A name the model may change: an id (<c>p1</c> for the procedure, <c>v1</c>, <c>v2</c>... for variables),
+/// the symbol and a description for the prompt.
 /// </summary>
 public sealed record ContextVariable(string Id, Symbol Symbol, string Description);
 
-/// <summary>Šta se šalje modelu za jednu jedinicu.</summary>
+/// <summary>What is sent to the model for one unit.</summary>
 public sealed record UnitContext(
     string UnitName,
     string Source,
@@ -18,7 +18,7 @@ public sealed record UnitContext(
 
 public static class ContextBuilder
 {
-    /// <param name="source">Ceo Fortran izvor fajla; iz njega se seče jedinica.</param>
+    /// <param name="source">The whole Fortran source of the file; the unit is cut out of it.</param>
     public static UnitContext Build(SemanticModel model, UnitSymbol unit, string source, CppNameMap map)
     {
         var variables = unit.Variables
@@ -26,11 +26,11 @@ public static class ContextBuilder
             .Select((v, i) => new ContextVariable($"v{i + 1}", v, Describe($"v{i + 1}", v)))
             .ToList();
 
-        // Sama procedura ide prva (odluke.md, „Imena procedura u CppNameMap” #2); program je main
+        // The procedure itself goes first (decisions.md, "Procedure names in CppNameMap" #2); the program is main
         if (unit.Kind != UnitKind.Program)
             variables.Insert(0, new ContextVariable("p1", unit, $"p1: {map.Get(unit)} ({unit.Kind.ToString().ToUpperInvariant()})"));
 
-        // Zauzeto je sve što se u C++-u vidi u stablu jedinica, plus C++ imena drugih procedura u fajlu.
+        // Everything visible in C++ within the unit tree is taken, plus the C++ names of other procedures in the file.
         var tree = Flatten(Root(unit)).ToList();
         var taken = tree.SelectMany(u => u.Variables).Select(map.Get)
             .Concat(model.Units.SelectMany(Flatten)
@@ -43,7 +43,7 @@ public static class ContextBuilder
         return new UnitContext($"{unit.Kind.ToString().ToLowerInvariant()} {unit.Name}", Slice(source, unit), variables, taken);
     }
 
-    /// <summary>Opis za prompt, npr. <c>v2: n (INTEGER, argument, intent in)</c>.</summary>
+    /// <summary>A description for the prompt, e.g. <c>v2: n (INTEGER, argument, intent in)</c>.</summary>
     private static string Describe(string id, VariableSymbol v)
     {
         var type = v.Type.Base switch
@@ -71,12 +71,12 @@ public static class ContextBuilder
         return $"{id}: {v.Name} ({string.Join(", ", parts)})";
     }
 
-    /// <summary>Linije jedinice iz izvora, preko <c>Span</c>-a čvora.</summary>
+    /// <summary>The unit's source lines, through the node's <c>Span</c>.</summary>
     private static string Slice(string source, UnitSymbol unit)
     {
         var span = unit.Node.Span;
         var lines = source.Replace("\r\n", "\n").Split('\n');
-        var from = Math.Max(span.StartLine - 1, 0);                 // <-- imena polja SourceSpan-a, proveri
+        var from = Math.Max(span.StartLine - 1, 0);                 // <-- SourceSpan field names, check
         var to = Math.Min(span.EndLine, lines.Length);
         return string.Join('\n', lines[from..to]);
     }

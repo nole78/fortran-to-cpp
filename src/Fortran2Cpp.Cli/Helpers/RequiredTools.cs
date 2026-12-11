@@ -1,15 +1,15 @@
 namespace Fortran2Cpp.Cli.Helpers;
 
 /// <summary>
-/// Provera spoljnih alata na PATH-u pre pokretanja <c>Verifier</c>-a (odluke, CLI #6). Bez nje bi
-/// <c>CompilerRunner</c> alat koji fali prijavio kao grešku kompajliranja (F2C5001/F2C5002, <c>BuildFailed</c>).
+/// Checks for external tools on PATH before running the <c>Verifier</c> (decisions, CLI #6). Without it,
+/// <c>CompilerRunner</c> would report a missing tool as a compile error (F2C5001/F2C5002, <c>BuildFailed</c>).
 /// </summary>
 public static class RequiredTools
 {
-    /// <summary>Kompajleri koje <c>verify</c> pokreće.</summary>
+    /// <summary>The compilers <c>verify</c> runs.</summary>
     public static readonly string[] Verify = ["gfortran", "g++"];
 
-    /// <summary>Alati iz <paramref name="tools"/> koji nisu nađeni ni u jednom folderu sa PATH-a, istim redom.</summary>
+    /// <summary>The tools from <paramref name="tools"/> that were not found in any PATH folder, in the same order.</summary>
     public static IReadOnlyList<string> FindMissing(IEnumerable<string> tools)
     {
         var directories = (Environment.GetEnvironmentVariable("PATH") ?? "")
@@ -20,7 +20,7 @@ public static class RequiredTools
 
     private static bool ExistsIn(string directory, string tool)
     {
-        // Na Windows-u se izvršni fajl zove npr. g++.exe
+        // On Windows the executable is called e.g. g++.exe
         string[] candidates = OperatingSystem.IsWindows() ? [tool + ".exe", tool] : [tool];
         return candidates.Any(name => File.Exists(Path.Combine(directory, name)));
     }

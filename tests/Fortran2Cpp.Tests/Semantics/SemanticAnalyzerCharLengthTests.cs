@@ -4,7 +4,7 @@ using Shouldly;
 
 namespace Fortran2Cpp.Tests.Semantics;
 
-/// <summary>Dužina <c>CHARACTER</c>-a zadata konstantnim izrazom, a ne samo brojem.</summary>
+/// <summary>A <c>CHARACTER</c> length given by a constant expression, not just a number.</summary>
 public class SemanticAnalyzerCharLengthTests
 {
     [Theory]
@@ -12,7 +12,7 @@ public class SemanticAnalyzerCharLengthTests
     [InlineData("character(n) :: s", 5)]
     [InlineData("character(len=n*2+1) :: s", 11)]
     [InlineData("character(len=(n)) :: s", 5)]
-    [InlineData("character(len=n-8) :: s", 0)] // negativna dužina je 0, kao u gfortranu
+    [InlineData("character(len=n-8) :: s", 0)] // a negative length is 0, as in gfortran
     public void Analyze_ConstantCharacterLength_ShouldStoreValue(string declaration, long expected)
     {
         // Arrange
@@ -41,7 +41,7 @@ public class SemanticAnalyzerCharLengthTests
         result.Model!.Units[0].Internal[0].Lookup("s")!.Type.CharLength.ShouldBe(3);
     }
 
-    /// <summary>Dužina poznata tek u toku rada je ispravan Fortran koji alat ne podržava.</summary>
+    /// <summary>A length known only at run time is valid Fortran that the tool does not support.</summary>
     [Theory]
     [InlineData("integer :: n\ncharacter(len=n) :: s")]
     [InlineData("character(len=m) :: s")]
@@ -75,8 +75,8 @@ public class SemanticAnalyzerCharLengthTests
     }
 
     /// <summary>
-    /// Vrednost string <c>PARAMETER</c>-a je dopunjena razmacima ili odsečena na dužinu, a za <c>len=*</c>
-    /// dužina je dužina vrednosti (u bajtovima, kao gfortran).
+    /// The value of a string <c>PARAMETER</c> is padded with blanks or truncated to the length, and for <c>len=*</c>
+    /// the length is the length of the value (in bytes, like gfortran).
     /// </summary>
     [Theory]
     [InlineData("character(len=2), parameter :: t = 'ab'", "ab", 2)]
@@ -101,7 +101,7 @@ public class SemanticAnalyzerCharLengthTests
         symbol.Type.CharLength.ShouldBe(length);
     }
 
-    /// <summary>Konstanta u drugoj konstanti nosi razmake do svoje dužine.</summary>
+    /// <summary>A constant used in another constant carries blanks up to its own length.</summary>
     [Fact]
     public void Analyze_ConcatOfStringParameters_ShouldKeepPadding()
     {
@@ -117,7 +117,7 @@ public class SemanticAnalyzerCharLengthTests
         result.Model!.Units[0].Lookup("b")!.ConstantValue.ShouldBe("x  |");
     }
 
-    /// <summary>Konstanta pogrešnog tipa ostaje greška i kad analizator ume da je izračuna.</summary>
+    /// <summary>A constant of the wrong type stays an error even when the analyzer can evaluate it.</summary>
     [Theory]
     [InlineData("integer, parameter :: t = 'ab'")]
     [InlineData("character(len=2), parameter :: t = 5")]
@@ -137,8 +137,8 @@ public class SemanticAnalyzerCharLengthTests
     }
 
     /// <summary>
-    /// <c>len=*</c> smeju dummy argument i <c>PARAMETER</c>. Na lokalnoj promenljivoj je to greška korisnika,
-    /// a ne interna greška alata.
+    /// <c>len=*</c> is allowed for a dummy argument and a <c>PARAMETER</c>. On a local variable it is a user error,
+    /// not an internal tool error.
     /// </summary>
     [Theory]
     [InlineData("program p\ncharacter(len=*) :: s\nend program p")]

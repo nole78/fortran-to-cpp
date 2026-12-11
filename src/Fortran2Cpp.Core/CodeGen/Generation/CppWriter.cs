@@ -33,7 +33,7 @@ public class CppWriter
     }
 
     /// <exception cref="InvalidOperationException">
-    /// Kad nema otvorenog bloka: emiteri su pozvali <c>CloseBlock</c> više puta nego <c>OpenBlock</c>, pa je ovo greška u alatu.
+    /// When there is no open block: the emitters called <c>CloseBlock</c> more times than <c>OpenBlock</c>, so this is a bug in the tool.
     /// </exception>
     public void CloseBlock()
     {

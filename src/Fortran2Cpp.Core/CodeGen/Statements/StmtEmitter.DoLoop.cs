@@ -4,17 +4,17 @@ using Fortran2Cpp.Core.Semantics;
 
 namespace Fortran2Cpp.Core.CodeGen.Statements;
 
-// DO petlja sa brojačem (odluke.md, „Kontrola toka u CodeGen-u” i „Čitljiviji generisani kod” #2).
+// A DO loop with a counter (decisions.md, "CodeGen control flow" and "More readable generated code" #2).
 public partial class StmtEmitter
 {
     #region DoLoop
     private void Emit(DoLoop doLoop)
     {
-        // Start, kraj i korak se pretvaraju u tip promenljive petlje, kao vrednost u dodeli
-        // (gfortran: do i = 1.9, 4.9 je do i = 1, 4).
+        // Start, end and step are converted to the loop variable's type, like a value in an assignment
+        // (gfortran: do i = 1.9, 4.9 is do i = 1, 4).
         var loopVariable = (VariableSymbol)model.GetSymbol(doLoop)!;
         var variableType = loopVariable.Type;
-        // REAL i DOUBLE PRECISION idu preko broja prolaza (#51, odluka od 2026-12-09)
+        // REAL and DOUBLE PRECISION go through the trip count (#51, decision from 2026-12-09)
         if (variableType.Base != BaseType.Integer)
         {
             EmitRealDoLoop(doLoop, loopVariable);
@@ -24,13 +24,13 @@ public partial class StmtEmitter
         var step = doLoop.Step is null? "1" : EmitConverted(doLoop.Step, variableType, doLoop.Span);
         var stop = EmitConverted(doLoop.End, variableType, doLoop.Span);
         var start = EmitConverted(doLoop.Start, variableType, doLoop.Span);
-        // Analiza tela radi sa Fortran imenom, a u kod ide C++ ime iz mape
+        // The body analysis works with the Fortran name, and the C++ name from the map goes into the code
         var fortranName = doLoop.Var;
         var variable = exprEmitter.NameOf(loopVariable);
 
-        // Privremene promenljive samo kad su potrebne. Broj prolaza je isti kao kad se kraj
-        //  i korak računaju jednom, jer izraz koji ide direktno u for ne može da se
-        // promeni dok petlja radi.
+        // Temporary variables only when they are needed. The trip count is the same as when the end
+        // and the step are computed once, because an expression that goes directly into the for cannot
+        // change while the loop runs.
         var modified = ModifiedNames(doLoop.Body);
         var stopIsStable = IsStable(doLoop.End, fortranName, modified);
         var stepIsStable = doLoop.Step is null || IsStable(doLoop.Step, fortranName, modified);
@@ -41,18 +41,18 @@ public partial class StmtEmitter
         string condition, increment;
         if (stepSign != 0)
         {
-            // Znak koraka se zna pri prevođenju, pa uslov nema proveru u toku rada
+            // The sign of the step is known at translation time, so the condition has no run-time check
             condition = stepSign > 0 ? $"{variable} <= {stopExpr}" : $"{variable} >= {stopExpr}";
             increment = Increment(variable, doLoop.Step, stepExpr);
         }
         else
         {
-            // Znak se zna tek u toku rada (npr. korak je promenljiva), Kontrola toka #1
+            // The sign is known only at run time (e.g. the step is a variable), Control flow #1
             condition = $"{stepExpr} > 0 ? {variable} <= {stopExpr} : {variable} >= {stopExpr}";
             increment = $"{variable} += {stepExpr}";
         }
 
-        // Privremene promenljive za kraj i korak koji telo može da promeni
+        // Temporary variables for an end and a step that the body can change
         var temporaries = new List<string>();
         if (!stepIsStable)
             temporaries.Add($"{stepExpr} = {step}");
@@ -69,29 +69,29 @@ public partial class StmtEmitter
                                 || (!stepIsStable && doLoop.Step is not null && ReadsVariable(doLoop.Step, fortranName));
         if (!readsLoopVariable)
         {
-            // Promenljiva petlje se postavlja pre for-a, a privremene promenljive se deklarišu u for-init
-            // (odluke, Čitljiviji generisani kod #2 i dopuna od 2026-12-05)
+            // The loop variable is set before the for, and the temporary variables are declared in the for-init
+            // (decisions, More readable generated code #2 and the addition from 2026-12-05)
             writer.WriteLine($"{variable} = {start};");
             WriteFor($"{cppType} {string.Join(", ", temporaries)}", condition, increment, doLoop.Body);
             return;
         }
 
-        // Kraj ili korak čita promenljivu petlje (do i = 1, i + 5): Fortran ih računa sa starom vrednošću,
-        // pre nego što postavi i = start, pa se računaju pre for-a. Ime je jedinstveno u jedinici (CppNameMap),
-        // pa blok oko petlje ne treba (#75)
+        // The end or the step reads the loop variable (do i = 1, i + 5): Fortran computes them with the old value,
+        // before setting i = start, so they are computed before the for. The name is unique within the unit (CppNameMap),
+        // so no block around the loop is needed (#75)
         foreach (var temporary in temporaries)
             writer.WriteLine($"{cppType} {temporary};");
         WriteFor($"{variable} = {start}", condition, increment, doLoop.Body);
     }
 
     /// <summary>
-    /// DO petlja sa REAL ili DOUBLE PRECISION promenljivom (#51). Broj prolaza računa <c>f2c::tripCount</c>
-    /// po formuli gfortrana, a promenljiva se samo povećava za korak. Oba povećanja su u for-increment-u,
-    /// pa ih <c>continue</c> ne preskače, a <c>break</c> ostavlja promenljivu na vrednosti tog prolaza.
-    /// Kraj se čita tačno jednom, u <c>tripCount</c> pre prvog prolaza, pa telo ne može da ga promeni i
-    /// <c>x_stop</c> treba samo kad kraj čita promenljivu petlje (mora da se računa pre <c>x = start</c>).
-    /// <c>x_step</c> treba kad nije stabilan, jer se korak dodaje u svakom prolazu. Privremene promenljive
-    /// se računaju pre <c>x = start</c>, bez bloka, jer im je ime jedinstveno u jedinici (#75).
+    /// A DO loop with a REAL or DOUBLE PRECISION variable (#51). <c>f2c::tripCount</c> computes the trip count
+    /// using gfortran's formula, and the variable is only incremented by the step. Both increments are in the for-increment,
+    /// so <c>continue</c> does not skip them, and <c>break</c> leaves the variable at that iteration's value.
+    /// The end is read exactly once, in <c>tripCount</c> before the first iteration, so the body cannot change it, and
+    /// <c>x_stop</c> is needed only when the end reads the loop variable (it must be computed before <c>x = start</c>).
+    /// <c>x_step</c> is needed when it is not stable, because the step is added on every iteration. Temporary variables
+    /// are computed before <c>x = start</c>, without a block, because their names are unique within the unit (#75).
     /// </summary>
     private void EmitRealDoLoop(DoLoop doLoop, VariableSymbol loopVariable)
     {
@@ -123,8 +123,8 @@ public partial class StmtEmitter
     }
 
     /// <summary>
-    /// Ime privremene promenljive petlje: <c>i_stop</c>, <c>i_step</c> ili <c>x_n</c>, a ako je zauzeto
-    /// <c>i_stop2</c>... (<see cref="CppNameMap.Generated"/>, odluka od 2026-12-09 #75).
+    /// The name of a loop temporary: <c>i_stop</c>, <c>i_step</c> or <c>x_n</c>, and if that is taken
+    /// <c>i_stop2</c>... (<see cref="CppNameMap.Generated"/>, decision from 2026-12-09 #75).
     /// </summary>
     private string Temporary(DoLoop doLoop, VariableSymbol loopVariable, string suffix) =>
         exprEmitter.Names.Generated(scope?.Unit ?? loopVariable.Owner, doLoop,
@@ -141,7 +141,7 @@ public partial class StmtEmitter
         }
         writer.CloseBlock();
     }
-    // i++ / i-- / i += k / i -= k za korak čiji se znak zna; za imenovanu konstantu ostaje njeno ime (i += k)
+    // i++ / i-- / i += k / i -= k for a step with a known sign; for a named constant its name stays (i += k)
     private static string Increment(string variable, Expr? step, string stepExpr)
     {
         var literal = step is null ? 1 : IntegerLiteralValue(step);
@@ -154,7 +154,7 @@ public partial class StmtEmitter
             _ => $"{variable} += {stepExpr}",
         };
     }
-    // Da li izraz čita promenljivu sa datim imenom (i kao indeks, argument ili host promenljiva funkcije)
+    // Whether the expression reads the variable with the given name (also as an index, an argument or a host variable of a function)
     private bool ReadsVariable(Expr expr, string name) => expr switch
     {
         NameExpr n => n.Name == name,
@@ -166,8 +166,8 @@ public partial class StmtEmitter
         _ => false,
     };
     /// <summary>
-    /// Znak koraka koji je celobrojna konstanta (literal, <c>-literal</c> ili <c>PARAMETER</c>): 1 ili -1.
-    /// 0 kad se znak ne zna pri prevođenju, uključujući korak 0 (gfortran tada prijavljuje grešku u toku rada).
+    /// The sign of a step that is an integer constant (a literal, <c>-literal</c> or <c>PARAMETER</c>): 1 or -1.
+    /// 0 when the sign is not known at translation time, including a step of 0 (gfortran then reports a run-time error).
     /// </summary>
     private int KnownSign(Expr step)
     {
@@ -181,7 +181,7 @@ public partial class StmtEmitter
         };
         return value is { } v ? Math.Sign(v) : 0;
     }
-    // Vrednost celobrojnog literala, i sa unarnim + ili - (npr. -2); null za sve ostalo
+    // The value of an integer literal, also with a unary + or - (e.g. -2); null for everything else
     private static long? IntegerLiteralValue(Expr expr) => expr switch
     {
         IntLiteral literal => literal.Value,
@@ -191,13 +191,13 @@ public partial class StmtEmitter
         _ => null,
     };
     /// <summary>
-    /// Da li izraz granice može da ide direktno u <c>for</c>: telo petlje ne može da promeni njegovu vrednost.
-    /// Ne sme da sadrži promenljivu petlje ni poziv funkcije ili element niza (<c>NameOrCall</c>), a nijedna
-    /// njegova promenljiva ne sme da se menja u telu.
+    /// Whether a bound expression can go directly into the <c>for</c>: the loop body cannot change its value.
+    /// It must not contain the loop variable, a function call or an array element (<c>NameOrCall</c>), and none
+    /// of its variables may change in the body.
     /// </summary>
     private bool IsStable(Expr expr, string loopVariable, IReadOnlySet<string>? modified)
     {
-        // Konstanta (literal, PARAMETER, izraz od njih) se ne menja, šta god telo radilo
+        // A constant (a literal, a PARAMETER, an expression of them) does not change, whatever the body does
         if (model.GetConstantValue(expr) is not null)
             return true;
         if (modified is null)
@@ -214,7 +214,7 @@ public partial class StmtEmitter
             _ => false,
         };
     }
-    // Kad se ne zna šta telo menja, direktno idu samo literali
+    // When it is not known what the body changes, only literals go in directly
     private static bool IsConstantShape(Expr expr) => expr switch
     {
         IntLiteral or RealLiteral or LogicalLiteral or StringLiteral => true,
@@ -224,10 +224,10 @@ public partial class StmtEmitter
         _ => false,
     };
     /// <summary>
-    /// Imena promenljivih koje telo petlje menja: cilj dodele, cilj <c>READ</c>-a, promenljiva ugnežđene
-    /// <c>DO</c> petlje, argument poziva i host promenljiva pozvane procedure (Čitljiviji generisani kod #2),
-    /// i u ugnežđenim blokovima. Pozivi funkcija se traže u svim izrazima tela. <c>null</c> kad telo ima
-    /// naredbu za koju se to ne zna, pa se ne sme računati ni na šta.
+    /// Names of the variables the loop body changes: an assignment target, a <c>READ</c> target, the variable of a nested
+    /// <c>DO</c> loop, a call argument and a host variable of a called procedure (More readable generated code #2),
+    /// also in nested blocks. Function calls are looked for in all expressions of the body. <c>null</c> when the body has
+    /// a statement for which this is not known, so nothing can be relied on.
     /// </summary>
     private IReadOnlySet<string>? ModifiedNames(IEnumerable<Stmt> body)
     {
@@ -264,7 +264,7 @@ public partial class StmtEmitter
         }
         return names;
 
-        // Promenljiva ili element niza; ostali izrazi se prosleđuju kao kopija
+        // A variable or an array element; other expressions are passed as a copy
         void AddVariable(Expr expr)
         {
             if (expr is NameExpr name)

@@ -7,7 +7,7 @@ TestResults/
 
 .idea/
 
-# Antlr4BuildTasks generiše kod u obj/, ali ako se alat pokrene ručno, ostaju ovi fajlovi
+# Antlr4BuildTasks generates code into obj/, but if the tool is run by hand, these files are left behind
 *.interp
 *.tokens
 
@@ -22,15 +22,15 @@ cmake-build-*/
 *.exe
 a.out
 
-# .verified.* fajlovi se commit-uju, .received.* nastaju samo kad test padne
+# .verified.* files are committed; .received.* files appear only when a test fails
 *.received.*
 
 .DS_Store
 Thumbs.db
 
-# lokalni paket CLI alata (dotnet pack -o nupkg)
+# local package of the CLI tool (dotnet pack -o nupkg)
 nupkg/
 
-# izlaz demo prevoda (demo/README.md)
+# output of the demo translation (demo/README.md)
 demo/generated/
 demo/generated-ai/

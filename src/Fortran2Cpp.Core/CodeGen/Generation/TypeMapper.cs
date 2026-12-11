@@ -6,11 +6,11 @@ namespace Fortran2Cpp.Core.CodeGen.Generation;
 public static class TypeMapper
 {
     /// <summary>
-    /// Mapira Fortran tip na C++ tip: skalar na <c>int</c>, <c>float</c>... a niz na <c>Array&lt;T, Rank&gt;</c>.
+    /// Maps a Fortran type to a C++ type: a scalar to <c>int</c>, <c>float</c>... and an array to <c>Array&lt;T, Rank&gt;</c>.
     /// </summary>
     /// <exception cref="NotSupportedException">
-    /// Ako <see cref="FortranType.Base"/> nije vrednost enuma <see cref="BaseType"/> koju mapper poznaje
-    /// (vidi <see cref="MapBaseType"/>).
+    /// If <see cref="FortranType.Base"/> is not a <see cref="BaseType"/> enum value the mapper knows
+    /// (see <see cref="MapBaseType"/>).
     /// </exception>
     public static string ToCppType(FortranType type)
     {
@@ -20,27 +20,27 @@ public static class TypeMapper
     }
 
     /// <summary>
-    /// Tip dummy argumenta koji je niz: <c>ArrayView&lt;T, Rank&gt;</c>, a za <c>INTENT(IN)</c>
+    /// The type of a dummy argument that is an array: <c>ArrayView&lt;T, Rank&gt;</c>, and for <c>INTENT(IN)</c>
     /// <c>ArrayView&lt;const T, Rank&gt;</c>.
     /// </summary>
-    /// <exception cref="NotSupportedException">Isto kao <see cref="MapBaseType"/>, za tip elementa.</exception>
+    /// <exception cref="NotSupportedException">Same as <see cref="MapBaseType"/>, for the element type.</exception>
     public static string ToCppViewType(FortranType type, bool isConst) =>
         $"ArrayView<{(isConst ? "const " : "")}{MapBaseType(type.Base)}, {type.Rank}>";
 
-    /// <summary>Mapira niz na <c>Array&lt;T, Rank&gt;</c>.</summary>
-    /// <exception cref="NotSupportedException">Isto kao <see cref="MapBaseType"/>, za tip elementa.</exception>
+    /// <summary>Maps an array to <c>Array&lt;T, Rank&gt;</c>.</summary>
+    /// <exception cref="NotSupportedException">Same as <see cref="MapBaseType"/>, for the element type.</exception>
     private static string MapArray(FortranType type)
     {
         var typename = MapBaseType(type.Base);
         return $"Array<{typename}, {type.Rank}>";
     }
 
-    /// <summary>Mapira osnovni Fortran tip na C++ tip.</summary>
+    /// <summary>Maps a base Fortran type to a C++ type.</summary>
     /// <exception cref="NotSupportedException">
-    /// Za vrednost <see cref="BaseType"/> koja nema mapiranje. Sve trenutne vrednosti enuma su mapirane, pa se
-    /// ovo dešava samo kad se enum proširi (npr. <c>Complex</c>), a mapper ne dopuni, ili pri nevažećem castu.
-    /// To je greška u kodu alata, ne u korisnikovom ulazu (nepodržane tipove prijavljuju ranije faze, F2C3xxx),
-    /// pa se ne prijavljuje preko <c>DiagnosticBag</c>-a nego se baca izuzetak.
+    /// For a <see cref="BaseType"/> value that has no mapping. All current enum values are mapped, so
+    /// this happens only when the enum is extended (e.g. <c>Complex</c>) and the mapper is not, or on an invalid cast.
+    /// That is a bug in the tool's code, not in the user's input (earlier phases report unsupported types, F2C3xxx),
+    /// so it is not reported through the <c>DiagnosticBag</c>; an exception is thrown instead.
     /// </exception>
     private static string MapBaseType(BaseType baseType)
     {
