@@ -5,8 +5,8 @@ using Fortran2Cpp.Core.Semantics;
 
 namespace Fortran2Cpp.Core.CodeGen.Expressions;
 
-// Intrinsici: tabela emitera po imenu (odluke.md, „Intrinsici” #3 i „Intrinsici u CodeGen-u”).
-// Broj i tipove argumenata je već proverio analizator.
+// Intrinsics: an emitter table keyed by name (decisions.md, "Intrinsics" #3 and "Intrinsics in CodeGen").
+// The analyzer has already checked the number and types of the arguments.
 public partial class ExprEmitter
 {
     private delegate string IntrinsicEmitter(ExprEmitter emitter, SemanticModel model, NameOrCall call);
@@ -35,7 +35,7 @@ public partial class ExprEmitter
         ["real"] = (e, m, c) => e.EmitConversion(m, c, BaseType.Real),
         ["dble"] = (e, m, c) => e.EmitConversion(m, c, BaseType.DoublePrecision),
         ["int"] = (e, m, c) => e.EmitConversion(m, c, BaseType.Integer),
-        // lround zaokružuje polovinu od nule, kao NINT
+        // lround rounds half away from zero, like NINT
         ["nint"] = Rounding("lround"),
         ["floor"] = Rounding("floor"),
         ["ceiling"] = Rounding("ceil"),
@@ -49,8 +49,8 @@ public partial class ExprEmitter
     private readonly SortedSet<string> _headers = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Standardna zaglavlja (npr. <c>cmath</c>) koja traži dosad emitovan kod. <c>CodeGenerator</c> ih
-    /// upisuje na vrh fajla.
+    /// Standard headers (e.g. <c>cmath</c>) required by the code emitted so far. <c>CodeGenerator</c> writes them
+    /// at the top of the file.
     /// </summary>
     public IReadOnlyCollection<string> RequiredHeaders => _headers;
 
@@ -71,13 +71,13 @@ public partial class ExprEmitter
         return $"static_cast<int>(std::{name}({e.EmitOperand(call.Args[0])}))";
     };
 
-    // sum, maxval i minval su metode niza, pa se ne sudaraju sa korisnikovim procedurama istog imena
+    // sum, maxval and minval are array methods, so they do not collide with user procedures of the same name
     private static IntrinsicEmitter Reduction(string method) => (e, m, call) =>
         e.ArrayName(m, call.Args[0]) is { } array ? $"{array}.{method}()" : Unsupported;
 
     private string EmitAbs(SemanticModel semantics, NameOrCall call)
     {
-        // std::abs za int je u <cstdlib>, a za float i double u <cmath>
+        // std::abs for int is in <cstdlib>, and for float and double in <cmath>
         _headers.Add(semantics.GetType(call).Base == BaseType.Integer ? "cstdlib" : "cmath");
         return $"std::abs({EmitOperand(call.Args[0])})";
     }
@@ -85,7 +85,7 @@ public partial class ExprEmitter
     private string EmitMod(SemanticModel semantics, NameOrCall call)
     {
         var type = PromotedType(semantics, call.Args);
-        // % je iste jačine kao * i /, pa uvek ide u zagrade
+        // % has the same precedence as * and /, so it always goes in parentheses
         if (type == BaseType.Integer)
             return $"({EmitInnerExpr(call.Args[0])} % {EmitInnerExpr(call.Args[1])})";
 
@@ -93,7 +93,7 @@ public partial class ExprEmitter
         return $"std::fmod({string.Join(", ", EmitAll(semantics, call.Args, type))})";
     }
 
-    // std::min i std::max traže isti tip svih argumenata, a za više od dva spisak
+    // std::min and std::max require the same type for all arguments, and a list for more than two
     private string EmitMinMax(SemanticModel semantics, NameOrCall call, string name)
     {
         _headers.Add("algorithm");
@@ -105,7 +105,7 @@ public partial class ExprEmitter
     {
         var a = EmitOperand(call.Args[0]);
         var b = EmitOperand(call.Args[1]);
-        // C++ nema SIGN za cele brojeve
+        // C++ has no SIGN for integers
         if (PromotedType(semantics, call.Args) == BaseType.Integer)
             return $"intSign({a}, {b})";
 
@@ -113,7 +113,7 @@ public partial class ExprEmitter
         return $"std::copysign(std::abs({a}), {b})";
     }
 
-    // REAL, DBLE i INT: cast samo kad se tip menja (ugovor #11); odsecanje je ovde traženo, pa nema F2C4001
+    // REAL, DBLE and INT: a cast only when the type changes (contract #11); truncation is intended here, so there is no F2C4001
     private string EmitConversion(SemanticModel semantics, NameOrCall call, BaseType target)
     {
         var argument = call.Args[0];
@@ -138,24 +138,24 @@ public partial class ExprEmitter
 
         if (argument is NameExpr && !isArray)
             return $"static_cast<int>({Emit(argument)}.length())";
-        // Kao gfortran, dužina poznata pri prevođenju ne izračunava argument: len(f()) ne poziva f
+        // Like gfortran, a length known at translation time does not evaluate the argument: len(f()) does not call f
         if (StringLength(semantics, argument) is { } length)
             return length.ToString();
-        // Dužina niza character(len=*) je u elementima, a prazan niz ih nema
+        // The length of a character(len=*) array is in its elements, and an empty array has none
         if (isArray)
-            return UnsupportedArgument(argument, "len niza čija dužina elementa nije poznata pri prevođenju");
+            return UnsupportedArgument(argument, "len of an array whose element length is not known at translation time");
 
         return $"static_cast<int>({EmitOperand(argument)}.length())";
     }
 
-    // Ime celog niza (i u zagradama); za izraz koji je niz prijavljuje F2C4002 i vraća null
+    // The name of a whole array (also in parentheses); for an array-valued expression reports F2C4002 and returns null
     private string? ArrayName(SemanticModel semantics, Expr argument)
     {
         var inner = Unparenthesize(argument);
         if (inner is NameExpr name && semantics.GetType(name).IsArray)
             return Emit(name);
 
-        UnsupportedArgument(argument, "intrinsik nad nizom traži ceo niz, a ne izraz");
+        UnsupportedArgument(argument, "an array intrinsic needs a whole array, not an expression");
         return null;
     }
 

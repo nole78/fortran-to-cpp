@@ -10,13 +10,13 @@ using Shouldly;
 namespace Fortran2Cpp.Tests.Verification;
 
 /// <summary>
-/// Jedan od testova menja PATH celog procesa, pa se ova kolekcija ne izvršava paralelno sa drugima.
+/// One of the tests changes the PATH of the whole process, so this collection does not run in parallel with others.
 /// </summary>
 [CollectionDefinition(nameof(CompilerRunnerCollection), DisableParallelization = true)]
 public class CompilerRunnerCollection;
 
 /// <summary>
-/// Testovi za CompilerRunner. Pozivaju prave kompajlere, pa traže gfortran i g++.
+/// Tests for CompilerRunner. They call real compilers, so they need gfortran and g++.
 /// </summary>
 [Collection(nameof(CompilerRunnerCollection))]
 [Trait("Category", "E2E")]
@@ -44,7 +44,7 @@ public sealed class CompilerRunnerTests : IDisposable
         int main() { return missing; }
         """;
 
-    // Program koji koristi runtime, pa i iostream iz libstdc++
+    // A program that uses the runtime, and so iostream from libstdc++
     private const string RuntimeCpp = """
         #include "f2c/runtime.hpp"
         int main()
@@ -54,7 +54,7 @@ public sealed class CompilerRunnerTests : IDisposable
         }
         """;
 
-    // Ime deljene biblioteke u izvršnom fajlu: libstdc++.so.6 na Linux-u, libstdc++-6.dll na Windows-u
+    // The shared library name in the executable: libstdc++.so.6 on Linux, libstdc++-6.dll on Windows
     private static readonly Regex SharedLibstdcpp = new(@"libstdc\+\+(\.so|-\d+\.dll)");
     private static readonly Regex SharedLibgfortran = new(@"libgfortran(\.so|-\d+\.dll)");
 
@@ -68,35 +68,35 @@ public sealed class CompilerRunnerTests : IDisposable
 
     public static TheoryData<string> InvalidFortranSources => new()
     {
-        // sintaksna greška
+        // syntax error
         "program bad\n  print *, (1 +\nend program bad\n",
-        // nedeklarisano ime uz implicit none
+        // undeclared name with implicit none
         InvalidFortran,
-        // neslaganje tipova
+        // type mismatch
         "program bad\n  implicit none\n  integer :: i\n  i = 'tekst'\nend program bad\n",
-        // poziv potprograma koji ne postoji (greška linkera)
+        // call to a subroutine that does not exist (linker error)
         "program bad\n  implicit none\n  call nema_me()\nend program bad\n",
-        // prazan ulaz
+        // empty input
         "",
     };
 
     public static TheoryData<string> InvalidCppSources => new()
     {
-        // sintaksna greška
+        // syntax error
         "int main() { return 0 }\n",
-        // nedeklarisano ime
+        // undeclared name
         InvalidCpp,
-        // header koji ne postoji
+        // header that does not exist
         "#include \"f2c/nema_me.hpp\"\nint main() { return 0; }\n",
-        // funkcija bez definicije (greška linkera)
+        // function without a definition (linker error)
         "void nema_me();\nint main() { nema_me(); return 0; }\n",
-        // prazan ulaz
+        // empty input
         "",
     };
 
     public void Dispose() => Directory.Delete(_workDir, recursive: true);
 
-    // Fortran: uspešno kompajliranje
+    // Fortran: successful compilation
 
     [Fact]
     public async Task RunFortranCompiler_ValidSource_ShouldReturnTrue()
@@ -171,8 +171,8 @@ public sealed class CompilerRunnerTests : IDisposable
     public async Task RunFortranCompiler_PathsWithSpaces_ShouldReturnTrue()
     {
         // Arrange
-        var source = WriteSource(Path.Combine("folder sa razmakom", "moj program.f90"), ValidFortran);
-        var executable = ExecutablePath(Path.Combine("izlazni folder", "moj program"));
+        var source = WriteSource(Path.Combine("folder with space", "my program.f90"), ValidFortran);
+        var executable = ExecutablePath(Path.Combine("output folder", "my program"));
 
         // Act
         var success = await CreateRunner().RunFortranCompiler(source, executable);
@@ -181,7 +181,7 @@ public sealed class CompilerRunnerTests : IDisposable
         success.ShouldBeTrue();
     }
 
-    // Fortran: neuspešno kompajliranje
+    // Fortran: failed compilation
 
     [Theory]
     [MemberData(nameof(InvalidFortranSources))]
@@ -240,7 +240,7 @@ public sealed class CompilerRunnerTests : IDisposable
         ShouldContainSingleError(DiagnosticCodes.FortranCompileFailed);
     }
 
-    // C++: uspešno kompajliranje
+    // C++: successful compilation
 
     [Fact]
     public async Task RunCppCompiler_ValidSource_ShouldReturnTrue()
@@ -286,7 +286,7 @@ public sealed class CompilerRunnerTests : IDisposable
     [Fact]
     public async Task RunCppCompiler_SourceWithWarningsOnly_ShouldSucceedWithoutErrors()
     {
-        // Arrange: upozorenje kompajlera nije greška
+        // Arrange: a compiler warning is not an error
         var source = WriteSource("warn.cpp", "#warning namerno upozorenje\nint main() { return 0; }\n");
 
         // Act
@@ -316,7 +316,7 @@ public sealed class CompilerRunnerTests : IDisposable
         // Arrange
         var source = WriteSource("std.cpp", """
             #if __cplusplus < 202002L
-            #error potreban je C++20
+            #error C++20 is required
             #endif
             int main() { return 0; }
             """);
@@ -338,7 +338,7 @@ public sealed class CompilerRunnerTests : IDisposable
         // Act
         await CreateRunner().RunCppCompiler(source, executable);
 
-        // Assert: -g dodaje DWARF sekcije u izvršni fajl
+        // Assert: -g adds DWARF sections to the executable
         var content = Encoding.Latin1.GetString(await File.ReadAllBytesAsync(executable));
         content.Contains(".debug_info").ShouldBeTrue();
     }
@@ -346,7 +346,7 @@ public sealed class CompilerRunnerTests : IDisposable
     [Fact]
     public async Task RunCppCompiler_ArrayIndexOutOfBounds_ShouldBuildExecutableWithBoundsCheck()
     {
-        // Arrange: odluke.md, runtime #5 (provera granica radi samo u Debug build-u)
+        // Arrange: decisions.md, runtime #5 (bounds checking works only in a Debug build)
         var source = WriteSource("bounds.cpp", """
             #include "f2c/runtime.hpp"
             int main()
@@ -384,12 +384,12 @@ public sealed class CompilerRunnerTests : IDisposable
     public async Task RunCppCompiler_PathsWithSpaces_ShouldReturnTrue()
     {
         // Arrange
-        var runtimeCopy = Path.Combine(_workDir, "runtime sa razmakom");
+        var runtimeCopy = Path.Combine(_workDir, "runtime with space");
         CopyDirectory(RuntimePath, runtimeCopy);
         var source = WriteSource(
-            Path.Combine("folder sa razmakom", "moj program.cpp"),
+            Path.Combine("folder with space", "my program.cpp"),
             "#include \"f2c/runtime.hpp\"\nint main() { return 0; }\n");
-        var executable = ExecutablePath(Path.Combine("izlazni folder", "moj program"));
+        var executable = ExecutablePath(Path.Combine("output folder", "my program"));
 
         // Act
         var success = await CreateRunner(runtimeCopy).RunCppCompiler(source, executable);
@@ -398,7 +398,7 @@ public sealed class CompilerRunnerTests : IDisposable
         success.ShouldBeTrue();
     }
 
-    // C++: neuspešno kompajliranje
+    // C++: failed compilation
 
     [Theory]
     [MemberData(nameof(InvalidCppSources))]
@@ -472,12 +472,12 @@ public sealed class CompilerRunnerTests : IDisposable
         ShouldContainSingleError(DiagnosticCodes.CppCompileFailed);
     }
 
-    // Izlazni folder ne može da se napravi
+    // The output folder cannot be created
 
     [Fact]
     public async Task RunFortranCompiler_DestinationDirectoryIsFile_ShouldAddOutputDirectoryFailedError()
     {
-        // Arrange: na mestu izlaznog foldera već postoji fajl
+        // Arrange: a file already exists where the output folder should be
         var source = WriteSource("ok.f90", ValidFortran);
         WriteSource("zauzeto", "");
 
@@ -493,7 +493,7 @@ public sealed class CompilerRunnerTests : IDisposable
     [Fact]
     public async Task RunCppCompiler_DestinationDirectoryIsFile_ShouldAddOutputDirectoryFailedError()
     {
-        // Arrange: na mestu izlaznog foldera već postoji fajl
+        // Arrange: a file already exists where the output folder should be
         var source = WriteSource("ok.cpp", ValidCpp);
         WriteSource("zauzeto", "");
 
@@ -506,7 +506,7 @@ public sealed class CompilerRunnerTests : IDisposable
         ShouldContainSingleError(DiagnosticCodes.OutputDirectoryFailed);
     }
 
-    // Statičko linkovanje (odluke, Verifikacija #10)
+    // Static linking (decisions, Verification #10)
 
     [Fact]
     public async Task RunFortranCompiler_StaticLinking_ShouldNotReferenceSharedLibgfortran()
@@ -526,7 +526,7 @@ public sealed class CompilerRunnerTests : IDisposable
     [Fact]
     public async Task RunFortranCompiler_DynamicLinking_ShouldReferenceSharedLibgfortran()
     {
-        // Arrange: kontrola da provera iznad zaista vidi deljenu biblioteku
+        // Arrange: a control that the check above really sees the shared library
         var source = WriteSource("ok.f90", ValidFortran);
         var executable = ExecutablePath("fortran");
 
@@ -555,7 +555,7 @@ public sealed class CompilerRunnerTests : IDisposable
     [Fact]
     public async Task RunCppCompiler_DynamicLinking_ShouldReferenceSharedLibstdcpp()
     {
-        // Arrange: kontrola da provera iznad zaista vidi deljenu biblioteku
+        // Arrange: a control that the check above really sees the shared library
         var source = WriteSource("ok.cpp", RuntimeCpp);
         var executable = ExecutablePath("cpp");
 
@@ -597,7 +597,7 @@ public sealed class CompilerRunnerTests : IDisposable
     [Fact]
     public async Task RunFortranCompiler_ExecutableStartedWithoutCompilerOnPath_ShouldRun()
     {
-        // Arrange: na Windows-u se DLL-ovi traže preko PATH-a, pa program ne sme da zavisi od njega
+        // Arrange: on Windows DLLs are looked up through PATH, so the program must not depend on it
         var source = WriteSource("ok.f90", ValidFortran);
         var executable = ExecutablePath("fortran");
         await CreateRunner().RunFortranCompiler(source, executable);
@@ -613,7 +613,7 @@ public sealed class CompilerRunnerTests : IDisposable
     [Fact]
     public async Task RunCppCompiler_ExecutableStartedWithoutCompilerOnPath_ShouldRun()
     {
-        // Arrange: na Windows-u se DLL-ovi traže preko PATH-a, pa program ne sme da zavisi od njega
+        // Arrange: on Windows DLLs are looked up through PATH, so the program must not depend on it
         var source = WriteSource("ok.cpp", RuntimeCpp);
         var executable = ExecutablePath("cpp");
         await CreateRunner().RunCppCompiler(source, executable);
@@ -626,7 +626,7 @@ public sealed class CompilerRunnerTests : IDisposable
         run.StandardOutput.Trim().ShouldBe("ok");
     }
 
-    // Zajednički DiagnosticBag
+    // Shared DiagnosticBag
 
     [Fact]
     public async Task RunCompilers_BothFail_ShouldKeepBothDiagnostics()
@@ -668,7 +668,7 @@ public sealed class CompilerRunnerTests : IDisposable
 
     private static async Task<BufferedCommandResult> Run(string executable, string? path = null)
     {
-        // Timeout: pogrešno preveden program ne sme da zaglavi testove
+        // Timeout: a wrongly translated program must not hang the tests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
         var command = CliWrap.Cli.Wrap(executable)
@@ -679,7 +679,7 @@ public sealed class CompilerRunnerTests : IDisposable
         return await command.ExecuteBufferedAsync(timeout.Token);
     }
 
-    // Ime deljene biblioteke je u izvršnom fajlu kao tekst (.dynstr na Linux-u, tabela importa na Windows-u)
+    // The shared library name is in the executable as text (.dynstr on Linux, the import table on Windows)
     private static async Task<bool> ReferencesLibrary(string executable, Regex library) =>
         library.IsMatch(Encoding.Latin1.GetString(await File.ReadAllBytesAsync(executable)));
 
@@ -716,6 +716,6 @@ public sealed class CompilerRunnerTests : IDisposable
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "runtime", "f2c", "runtime.hpp")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c nije pronađen");
+        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c not found");
     }
 }

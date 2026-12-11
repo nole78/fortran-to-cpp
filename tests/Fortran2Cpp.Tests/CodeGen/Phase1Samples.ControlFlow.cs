@@ -4,15 +4,15 @@ using Fortran2Cpp.Core.Semantics;
 namespace Fortran2Cpp.Tests.CodeGen;
 
 /// <summary>
-/// Mali program koji nije uzorak iz <c>samples/</c> (uzorci se ne menjaju): Fortran izvor i ručni AST istog
-/// programa. E2E test upisuje izvor u privremeni folder i poredi gfortran sa prevodom.
+/// A small program that is not a sample from <c>samples/</c> (samples are not changed): the Fortran source and a hand-made AST
+/// of the same program. The E2E test writes the source to a temporary folder and compares gfortran with the translation.
 /// </summary>
 internal sealed record ProgramCase(string Name, string Source, SampleAst Ast);
 
 /// <summary>
-/// Uzorci iz kriterijuma prihvatanja issue-a #15 (kontrola toka) i mali programi za granične slučajeve
-/// <c>DO</c> petlje. <c>04_do</c> i <c>05_do_while</c> koriste <c>mod</c>, koji analizator označava kao
-/// <see cref="NameOrCallKind.IntrinsicCall"/>, bez simbola (odluka „Intrinsici” #1).
+/// Samples from the acceptance criterion of issue #15 (control flow) and small programs for edge cases of the
+/// <c>DO</c> loop. <c>04_do</c> and <c>05_do_while</c> use <c>mod</c>, which the analyzer marks as
+/// <see cref="NameOrCallKind.IntrinsicCall"/>, without a symbol (decision "Intrinsics" #1).
 /// </summary>
 internal static partial class Phase1Samples
 {
@@ -36,7 +36,7 @@ internal static partial class Phase1Samples
     ///     if (x /= 5) print *, 'ovo se ne ispisuje'
     /// end program test_if
     /// </code>
-    /// Jednolinijski IF je IfStmt sa jednom granom i bez ELSE (AstNodes, IfStmt).
+    /// A one-line IF is an IfStmt with one branch and no ELSE (AstNodes, IfStmt).
     /// </summary>
     public static SampleAst If()
     {
@@ -75,7 +75,7 @@ internal static partial class Phase1Samples
     ///     print *, x >= 4, x &lt;= 3, x == 4, x /= 4
     /// end program logika
     /// </code>
-    /// Stavke PRINT-a su logički izrazi i poređenja, koji su u C++-u slabiji od <c>&lt;&lt;</c>.
+    /// The PRINT items are logical expressions and comparisons, which bind weaker than <c>&lt;&lt;</c> in C++.
     /// </summary>
     public static SampleAst Logika()
     {
@@ -120,7 +120,7 @@ internal static partial class Phase1Samples
     ///     ENDIF
     /// END PROGRAM Mixed
     /// </code>
-    /// Imena su u AST-u mala slova (ugovor #2).
+    /// Names are lowercase in the AST (contract #2).
     /// </summary>
     public static SampleAst VelikoMalo()
     {
@@ -152,7 +152,7 @@ internal static partial class Phase1Samples
     ///     print *, 'zbir =', s
     /// end program zbir
     /// </code>
-    /// Ulaz <c>02_los_unos.txt</c> prekida READ usred petlje (izlazni kod 2, odluke o runtime-u #9).
+    /// The input <c>02_los_unos.txt</c> interrupts READ in the middle of the loop (exit code 2, runtime decisions #9).
     /// </summary>
     public static SampleAst Zbir()
     {
@@ -264,9 +264,9 @@ internal static partial class Phase1Samples
     }
 
     // ---------------------------------------------------------------------
-    // Granični slučajevi DO petlje (#15). Očekivani izlaz je proveren sa gfortranom 14.2.
-    // Fortran računa broj prolaza unapred, max((kraj - start + korak) / korak, 0), a promenljiva
-    // petlje posle petlje ima vrednost start + broj_prolaza * korak.
+    // DO loop edge cases (#15). The expected output was checked with gfortran 14.2.
+    // Fortran computes the trip count in advance, max((end - start + step) / step, 0), and the loop
+    // variable after the loop has the value start + trip_count * step.
     // ---------------------------------------------------------------------
 
     public static IEnumerable<ProgramCase> DoLoopCases() =>
@@ -277,8 +277,8 @@ internal static partial class Phase1Samples
     ];
 
     /// <summary>
-    /// Ispisuje <c>10 7 4 1</c>, pa <c>-2</c>: korak ne mora da pogodi kraj, a posle petlje je
-    /// <c>i</c> jedan korak dalje od poslednjeg prolaza.
+    /// Prints <c>10 7 4 1</c>, then <c>-2</c>: the step does not have to hit the end, and after the loop
+    /// <c>i</c> is one step past the last iteration.
     /// </summary>
     private static ProgramCase NegativeStep()
     {
@@ -302,7 +302,7 @@ internal static partial class Phase1Samples
         ]));
     }
 
-    /// <summary>Telo se ne izvršava nijednom, a <c>i</c> posle petlje je start: ispisuje samo <c>5</c>.</summary>
+    /// <summary>The body never runs, and <c>i</c> after the loop is start: prints only <c>5</c>.</summary>
     private static ProgramCase EmptyRange()
     {
         const string source = """
@@ -325,7 +325,7 @@ internal static partial class Phase1Samples
         ]));
     }
 
-    /// <summary>Negativan korak, a start je ispod kraja: nijedan prolaz, ispisuje samo <c>1</c>.</summary>
+    /// <summary>A negative step, and start is below the end: no iterations, prints only <c>1</c>.</summary>
     private static ProgramCase EmptyRangeNegativeStep()
     {
         const string source = """
@@ -348,7 +348,7 @@ internal static partial class Phase1Samples
         ]));
     }
 
-    /// <summary>Start ispod nule: ispisuje <c>-2 -1 0 1 2</c>, pa <c>3</c>.</summary>
+    /// <summary>Start below zero: prints <c>-2 -1 0 1 2</c>, then <c>3</c>.</summary>
     private static ProgramCase LowerBoundNotOne()
     {
         const string source = """
@@ -372,8 +372,8 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// Kraj se računa jednom, pre prvog prolaza: izmena <c>n</c> u telu ne skraćuje petlju.
-    /// Ispisuje <c>1 2 3</c>, pa <c>0 4</c>.
+    /// The end is computed once, before the first iteration: changing <c>n</c> in the body does not shorten the loop.
+    /// Prints <c>1 2 3</c>, then <c>0 4</c>.
     /// </summary>
     private static ProgramCase BoundsEvaluatedOnce()
     {
@@ -404,9 +404,9 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// Kraj čita promenljivu petlje: Fortran ga računa sa starom vrednošću (<c>3 + 5</c>), pre nego što
-    /// postavi <c>i = 1</c>. Ispisuje <c>1 2 3 4 5 6 7 8</c>, pa <c>9</c>. Prevod zato računa <c>_stop</c>
-    /// pre <c>i = 1</c> (dopuna odluke Čitljiviji generisani kod #2).
+    /// The end reads the loop variable: Fortran computes it with the old value (<c>3 + 5</c>), before it
+    /// sets <c>i = 1</c>. Prints <c>1 2 3 4 5 6 7 8</c>, then <c>9</c>. So the translation computes <c>_stop</c>
+    /// before <c>i = 1</c> (addendum to decision More readable generated code #2).
     /// </summary>
     private static ProgramCase EndReadsLoopVariable()
     {
@@ -433,8 +433,8 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// <c>do i = 1, 10, 4</c> ispisuje <c>1 5 9</c>, pa <c>13</c>: posle petlje <c>i</c> nije <c>kraj + korak</c>
-    /// (14), nego <c>start + broj_prolaza * korak</c>.
+    /// <c>do i = 1, 10, 4</c> prints <c>1 5 9</c>, then <c>13</c>: after the loop <c>i</c> is not <c>end + step</c>
+    /// (14), but <c>start + trip_count * step</c>.
     /// </summary>
     private static ProgramCase StepNotDividingRange()
     {
@@ -459,8 +459,8 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// Smer petlje se zna tek u toku rada: korak je promenljiva sa negativnom vrednošću.
-    /// Ispisuje <c>6 4 2</c>, pa <c>0</c>.
+    /// The loop direction is known only at run time: the step is a variable with a negative value.
+    /// Prints <c>6 4 2</c>, then <c>0</c>.
     /// </summary>
     private static ProgramCase VariableNegativeStep()
     {
@@ -487,7 +487,7 @@ internal static partial class Phase1Samples
         ]));
     }
 
-    /// <summary>EXIT ostavlja promenljivu petlje na vrednosti tog prolaza: ispisuje <c>4</c>.</summary>
+    /// <summary>EXIT leaves the loop variable at the value of that iteration: prints <c>4</c>.</summary>
     private static ProgramCase ExitKeepsValue()
     {
         const string source = """
@@ -512,8 +512,8 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// CYCLE preskače ostatak tela, ali petlja i dalje napreduje: ispisuje <c>1 2 4 5</c>, pa <c>6</c>.
-    /// Prevod koji pomera promenljivu na kraju tela, pa ga <c>continue</c> preskoči, ovde se zavrti.
+    /// CYCLE skips the rest of the body, but the loop still advances: prints <c>1 2 4 5</c>, then <c>6</c>.
+    /// A translation that moves the variable at the end of the body, which <c>continue</c> skips, loops forever here.
     /// </summary>
     private static ProgramCase CycleAdvancesLoop()
     {
@@ -541,7 +541,7 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// EXIT bez imena izlazi samo iz unutrašnje petlje: ispisuje <c>1 1</c>, <c>2 1</c>, <c>3 1</c>, pa <c>4 2</c>.
+    /// EXIT without a name leaves only the inner loop: prints <c>1 1</c>, <c>2 1</c>, <c>3 1</c>, then <c>4 2</c>.
     /// </summary>
     private static ProgramCase ExitLeavesInnerLoopOnly()
     {
@@ -572,7 +572,7 @@ internal static partial class Phase1Samples
         ]));
     }
 
-    /// <summary><c>DO</c> bez kontrole (DoInfinite) prekinut EXIT-om: ispisuje <c>1 2 3</c>, pa <c>4</c>.</summary>
+    /// <summary><c>DO</c> without control (DoInfinite) ended by EXIT: prints <c>1 2 3</c>, then <c>4</c>.</summary>
     private static ProgramCase InfiniteLoopWithExit()
     {
         const string source = """
@@ -603,11 +603,11 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// Granice i korak tipa REAL uz INTEGER promenljivu petlje. Nije standardni Fortran (gfortran ga prihvata
-    /// uz "Deleted feature"), a SemanticAnalyzer ga propušta. Start, kraj i korak se pre petlje pretvaraju u
-    /// tip promenljive odsecanjem: korak 2.7 je 2, a <c>do i = 1.9, 4.9</c> je <c>do i = 1, 4</c>.
-    /// Ispisuje <c>1 3 5 7 9</c>, <c>11</c>, <c>1 2 3 4</c>, <c>5</c>. Nije u <see cref="DoLoopCases"/>, jer
-    /// svako odsecanje daje F2C4001 (odluka od 2026-12-02 #7).
+    /// REAL bounds and step with an INTEGER loop variable. Not standard Fortran (gfortran accepts it
+    /// with "Deleted feature"), and the SemanticAnalyzer lets it through. Start, end and step are converted to the
+    /// variable's type by truncation before the loop: step 2.7 is 2, and <c>do i = 1.9, 4.9</c> is <c>do i = 1, 4</c>.
+    /// Prints <c>1 3 5 7 9</c>, <c>11</c>, <c>1 2 3 4</c>, <c>5</c>. It is not in <see cref="DoLoopCases"/>, because
+    /// every truncation gives F2C4001 (decision from 2026-12-02 #7).
     /// </summary>
     public static ProgramCase RealBounds()
     {
@@ -641,10 +641,10 @@ internal static partial class Phase1Samples
         ]));
     }
 
-    /// <summary>Naredbe kontrole toka. DO petlja se vezuje za simbol svoje promenljive, kao u SemanticAnalyzer-u.</summary>
+    /// <summary>Control flow statements. A DO loop is bound to the symbol of its variable, as in the SemanticAnalyzer.</summary>
     private sealed partial class SampleBuilder
     {
-        /// <summary>Jednolinijski IF ili IF bez ELSE IF i ELSE.</summary>
+        /// <summary>A one-line IF or an IF without ELSE IF and ELSE.</summary>
         public Stmt If(int line, Expr condition, params Stmt[] body)
         {
             _line = line;
@@ -654,7 +654,7 @@ internal static partial class Phase1Samples
         public IfBranch Branch(int line, Expr condition, params Stmt[] body) =>
             new(condition, [.. body], L(line));
 
-        /// <summary>IF sa granama redom (IF, pa ELSE IF) i ELSE granom.</summary>
+        /// <summary>An IF with branches in order (IF, then ELSE IF) and an ELSE branch.</summary>
         public Stmt IfElse(int line, IfBranch[] branches, params Stmt[] elseBody)
         {
             _line = line;
@@ -685,7 +685,7 @@ internal static partial class Phase1Samples
 
         public Stmt Cycle(int line) => new CycleStmt(null, L(line));
 
-        /// <summary>Poziv intrinsika: <see cref="NameOrCallKind.IntrinsicCall"/>, bez simbola (odluka „Intrinsici” #1).</summary>
+        /// <summary>An intrinsic call: <see cref="NameOrCallKind.IntrinsicCall"/>, without a symbol (decision "Intrinsics" #1).</summary>
         public Expr Intrinsic(string name, FortranType type, params Expr[] args)
         {
             var call = Typed(new NameOrCall(name, [.. args], L(_line)), type);

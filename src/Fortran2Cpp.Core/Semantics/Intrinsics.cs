@@ -5,13 +5,13 @@ namespace Fortran2Cpp.Core.Semantics;
 public static class Intrinsics
 {
     /// <param name="IsUnsupported">
-    /// Ispravan Fortran koji alat ne prevodi (npr. <c>max</c> nad stringovima): <c>Error</c> je razlog,
-    /// a <c>Type</c> je tip rezultata, da analiza nastavi bez lančanih grešaka.
+    /// Valid Fortran that the tool does not translate (e.g. <c>max</c> over strings): <c>Error</c> is the reason,
+    /// and <c>Type</c> is the result type, so the analysis continues without cascading errors.
     /// </param>
     public readonly record struct Result(
         FortranType? Type, string? Error, bool IsCountError = false, bool IsUnsupported = false);
 
-    // Koji argumenti su dozvoljeni i koji je tip rezultata; pravila prate gfortran 14.2
+    // Which arguments are allowed and what the result type is; the rules follow gfortran 14.2
     private enum Rule
     {
         Numeric,          // any number, result is the same type
@@ -72,9 +72,9 @@ public static class Intrinsics
 
     public static bool Exists(string name) => Table.ContainsKey(name);
 
-    /// <param name="name">ime iz tabele, malim slovima</param>
-    /// <param name="args">tipovi argumenata redom</param>
-    /// <param name="constantDim">vrednost drugog argumenta <c>size</c>, ako je konstanta</param>
+    /// <param name="name">the name from the table, in lowercase</param>
+    /// <param name="args">argument types, in order</param>
+    /// <param name="constantDim">the value of the second argument of <c>size</c>, if it is a constant</param>
     public static Result Resolve(string name, IReadOnlyList<FortranType> args, long? constantDim = null)
     {
         var spec = Table[name];
@@ -85,7 +85,7 @@ public static class Intrinsics
             return new(null, $"Expected {expected} argumenats, but got {args.Count}.", IsCountError: true);
         }
 
-        // Ovi primaju niz ili string, pa se proveravaju pre pravila za brojeve
+        // These take an array or a string, so they are checked before the rules for numbers
         switch (spec.Rule)
         {
             case Rule.Size:
@@ -106,14 +106,14 @@ public static class Intrinsics
                     : new(null, "Argument must be a numerical array.");
         }
 
-        // min i max nad stringovima su ispravan Fortran
+        // min and max over strings are valid Fortran
         if (name is "min" or "max" && args.All(a => a.Base == BaseType.Character))
             return new(args[0].ElementType, "A string argument is not supported.", IsUnsupported: true);
 
         if (!args.All(a => a.IsNumeric))
             return new(null, "Arguments must be numbers.");
 
-        // Elementarni intrinsik nad nizom vraća niz istog oblika
+        // An elemental intrinsic over an array returns an array of the same shape
         var shape = args.FirstOrDefault(a => a.IsArray)?.Dims ?? [];
         if (args.Any(a => a.IsArray && a.Rank != shape.Length))
             return new(null, "Array arguments must have the same rank.");

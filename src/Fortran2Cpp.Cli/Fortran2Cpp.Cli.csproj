@@ -11,12 +11,12 @@
     <PackageReference Include="System.CommandLine" Version="3.0.0" />
   </ItemGroup>
 
-  <!-- Runtime se kopira pored izvršnog fajla, u f2c/ (odluke, CLI #4) -->
+  <!-- The runtime is copied next to the executable, into f2c/ (decisions, CLI #4) -->
   <ItemGroup>
     <None Include="..\..\runtime\f2c\**\*" LinkBase="f2c" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <!-- Objašnjenja šifara (docs/diagnostics/<šifra>.md) se ugrađuju kao resursi za explain i pretty ispis -->
+  <!-- Code explanations (docs/diagnostics/<code>.md) are embedded as resources for explain and pretty output -->
   <ItemGroup>
     <EmbeddedResource Include="..\..\docs\diagnostics\*.md" LogicalName="diagnostics/%(Filename)%(Extension)" />
   </ItemGroup>
@@ -33,11 +33,11 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>fortran2cpp</ToolCommandName>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <!-- Diže se pri izmenama, inače dotnet tool update ne vidi novu verziju (README, „Instalacija kao alat”) -->
+    <!-- Bump it on changes, otherwise dotnet tool update does not see the new version (README, "Installing as a tool") -->
     <Version>1.1.0</Version>
   </PropertyGroup>
 
-  <!-- README iz korena repoa ide u paket kao opis paketa -->
+  <!-- The README from the repo root goes into the package as its description -->
   <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>

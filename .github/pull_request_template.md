@@ -2,16 +2,16 @@
 
 - Component: <!-- Grammar / Parsing / Semantics / CodeGen / runtime / Verification / CLI / samples / docs -->
 - Issue: Closes #
-- Contract: <!-- ne menja | menja Ast/, Diagnostics/ ili SemanticModel.cs (tada pregledaju oboje) -->
+- Contract: <!-- unchanged | changes Ast/, Diagnostics/ or SemanticModel.cs (then both owners review) -->
 
 ## Changes
 
-<!-- Šta je promenjeno, u par stavki. Zašto, samo ako nije jasno iz issue-a. -->
+<!-- What changed, in a few bullet points. Why, only if it is not clear from the issue. -->
 
 ## Verification
 
-<!-- Kako je provereno: koji testovi, koji uzorci prolaze kroz Verifier, ručna provera. Šta nije provereno. -->
+<!-- How it was checked: which tests, which samples pass through the Verifier, manual checks. What was not checked. -->
 
 ## Dependencies
 
-<!-- PR-ovi ili issue-i od kojih ovaj zavisi, ili "nema". -->
+<!-- PRs or issues this one depends on, or "none". -->

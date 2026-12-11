@@ -4,7 +4,7 @@ using Shouldly;
 
 namespace Fortran2Cpp.Tests.CodeGen.Declarations;
 
-/// <summary>Issue #17: deklaracije u telu procedure.</summary>
+/// <summary>Issue #17: declarations in a procedure body.</summary>
 public partial class DeclEmitterTests
 {
     private UnitSymbol Procedure() => _builder.DeclareUnit(new Subroutine("s", [], [], [], [], L(1)));
@@ -15,7 +15,7 @@ public partial class DeclEmitterTests
         { BaseType.Character, "static FixedString x(5, \"a\");\n" },
     };
 
-    /// <summary><code>integer :: x = 1</code> u proceduri ima SAVE.</summary>
+    /// <summary><code>integer :: x = 1</code> in a procedure has SAVE.</summary>
     [Theory]
     [MemberData(nameof(SavedDeclarations))]
     public void Emit_InitializedLocalInProcedure_ShouldBeStatic(BaseType type, string expected)
@@ -33,8 +33,8 @@ public partial class DeclEmitterTests
     }
 
     /// <summary>
-    /// <code>integer, parameter :: m = n</code>, gde je <c>n</c> konstanta programa. U internoj proceduri je
-    /// <c>n</c> parametar, pa <c>m</c> ne može da bude <c>constexpr</c>.
+    /// <code>integer, parameter :: m = n</code>, where <c>n</c> is a program constant. In an internal procedure
+    /// <c>n</c> is a parameter, so <c>m</c> cannot be <c>constexpr</c>.
     /// </summary>
     [Fact]
     public void Emit_ConstantUsingHostConstant_ShouldBeConst()

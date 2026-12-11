@@ -2,16 +2,16 @@ using CliWrap.Buffered;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Verification.Verifying;
 using Shouldly;
-// Verify.Xunit ima svoju klasu istog imena
+// Verify.Xunit has its own class with the same name
 using Verifier = Fortran2Cpp.Verification.Verifying.Verifier;
 using FortranTranspiler = Fortran2Cpp.Core.Transpiler;
 
 namespace Fortran2Cpp.Tests.EndToEnd;
 
 /// <summary>
-/// Issue #50: intrinsici, ceo put od Fortran izvora (<c>Transpiler</c>) do Verifier-a. Prevod mora da ima
-/// isti izlaz kao gfortran. Uzorke <c>04_do</c>, <c>05_do_while</c> i <c>17_intrinsici</c> proverava
-/// <see cref="FreeFormSamplesTests"/>. Traže gfortran i g++.
+/// Issue #50: intrinsics, the whole path from the Fortran source (<c>Transpiler</c>) to the Verifier. The translation must have
+/// the same output as gfortran. The samples <c>04_do</c>, <c>05_do_while</c> and <c>17_intrinsici</c> are checked by
+/// <see cref="FreeFormSamplesTests"/>. They need gfortran and g++.
 /// </summary>
 [Trait("Category", "E2E")]
 public sealed class IntrinsicTests : IDisposable
@@ -24,7 +24,7 @@ public sealed class IntrinsicTests : IDisposable
 
     public void Dispose() => Directory.Delete(_workDir, recursive: true);
 
-    // Svaki slučaj je ceo program. Vrednosti idu kroz promenljive, da ih kompajleri ne izračunaju unapred.
+    // Every case is a whole program. Values go through variables, so the compilers do not compute them in advance.
     private static readonly Dictionary<string, string> Cases = new()
     {
         ["rounding"] = """
@@ -293,7 +293,7 @@ public sealed class IntrinsicTests : IDisposable
                 end function total
             end program p
             """,
-        // Interna funkcija sa imenom intrinsika ga zaklanja, i kad prima niz
+        // An internal function with an intrinsic's name shadows it, also when it takes an array
         ["internal_function_named_like_intrinsic"] = """
             program p
                 implicit none
@@ -313,7 +313,7 @@ public sealed class IntrinsicTests : IDisposable
                 end function max
             end program p
             """,
-        // Eksterna funkcija sa imenom intrinsika ga ne zaklanja, ali se i dalje prevodi i kompajlira
+        // An external function with an intrinsic's name does not shadow it, but it is still translated and compiled
         ["external_function_named_like_intrinsic"] = """
             program p
                 implicit none
@@ -379,7 +379,7 @@ public sealed class IntrinsicTests : IDisposable
                 end function label
             end program p
             """,
-        // Host promenljive koje procedura koristi samo kroz intrinsik, i intrinsik kao argument i granica petlje
+        // Host variables the procedure uses only through an intrinsic, and an intrinsic as an argument and a loop bound
         ["intrinsics_as_arguments_and_bounds"] = """
             program p
                 implicit none
@@ -442,8 +442,8 @@ public sealed class IntrinsicTests : IDisposable
     }
 
     /// <summary>
-    /// <c>size(m, d)</c> sa dimenzijom koja ne postoji, poznatom tek u toku rada, u Debug build-u prekida
-    /// program, kao indeks van granica (runtime #5).
+    /// <c>size(m, d)</c> with a dimension that does not exist, known only at run time, stops the program in a Debug build,
+    /// like an out-of-bounds index (runtime #5).
     /// </summary>
     [Fact]
     public async Task Run_SizeWithRuntimeDimensionOutOfRange_ShouldAbortWithMessage()
@@ -454,7 +454,7 @@ public sealed class IntrinsicTests : IDisposable
                 implicit none
                 integer :: m(2, 3), d
                 d = 3
-                print *, 'pre'
+                print *, 'before'
                 print *, size(m, d)
             end program p
             """;
@@ -479,7 +479,7 @@ public sealed class IntrinsicTests : IDisposable
         // Assert
         run.ExitCode.ShouldNotBe(0);
         run.StandardError.ShouldContain("f2c:");
-        run.StandardOutput.ShouldContain("pre");
+        run.StandardOutput.ShouldContain("before");
     }
 
     private static string FindRepoRoot()
@@ -487,6 +487,6 @@ public sealed class IntrinsicTests : IDisposable
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "runtime", "f2c", "runtime.hpp")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c nije pronađen");
+        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c not found");
     }
 }

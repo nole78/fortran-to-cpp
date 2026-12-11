@@ -6,8 +6,8 @@ using Fortran2Cpp.Core.Semantics;
 namespace Fortran2Cpp.Core.CodeGen.Expressions;
 
 /// <param name="names">
-/// C++ imena promenljivih i procedura (#75). Bez nje se mapa gradi iz modela (<see cref="CppNameMap.Build"/>), sa istim
-/// imenima koja daje <c>Transpiler</c> bez AI predloga.
+/// C++ names of variables and procedures (#75). Without it, the map is built from the model (<see cref="CppNameMap.Build"/>), with the same
+/// names <c>Transpiler</c> gives without AI suggestions.
 /// </param>
 public partial class ExprEmitter(
     DiagnosticBag diagnostics,
@@ -18,30 +18,30 @@ public partial class ExprEmitter(
     private const string Unsupported = "/* unsupported */";
     private CppNameMap? _names = names;
 
-    /// <summary>Mapa C++ imena koju koriste i <c>StmtEmitter</c> i <c>DeclEmitter</c> sa ovim emiterom.</summary>
-    /// <exception cref="InvalidOperationException">Emiter nema ni mapu ni <see cref="SemanticModel"/>.</exception>
+    /// <summary>The C++ name map that <c>StmtEmitter</c> and <c>DeclEmitter</c> also use with this emitter.</summary>
+    /// <exception cref="InvalidOperationException">The emitter has neither a map nor a <see cref="SemanticModel"/>.</exception>
     public CppNameMap Names => _names ??= CppNameMap.Build(
-        model ?? throw new InvalidOperationException("ExprEmitter nema ni CppNameMap ni SemanticModel, a traži se ime promenljive."));
+        model ?? throw new InvalidOperationException("ExprEmitter has neither a CppNameMap nor a SemanticModel, but a variable name was requested."));
 
-    /// <summary>C++ ime promenljive iz <see cref="CppNameMap"/>, nikad direktno Fortran ime (#66).</summary>
-    /// <exception cref="InvalidOperationException">Promenljiva nema ime u mapi (greška u alatu).</exception>
+    /// <summary>The variable's C++ name from <see cref="CppNameMap"/>, never the Fortran name directly (#66).</summary>
+    /// <exception cref="InvalidOperationException">The variable has no name in the map (a bug in the tool).</exception>
     public string NameOf(VariableSymbol variable) => Names.Get(variable);
 
-    // Čvor vezan za promenljivu daje ime iz mape. Bez simbola (samo ručno pravljen AST u testu, analizator
-    // vezuje svako ime) ostaje Fortran ime.
+    // A node bound to a variable gives the name from the map. Without a symbol (only in a hand-built AST in a test; the analyzer
+    // binds every name) the Fortran name stays.
     private string NameOf(Node node, string fortranName) =>
         model?.GetSymbol(node) is VariableSymbol variable ? NameOf(variable) : fortranName;
 
     /// <summary>
-    /// Pretvara izraz u C++ izraz. Čvor koji emiter ne poznaje (npr. <c>RangeExpr</c>)
-    /// ne prekida emitovanje: u <c>DiagnosticBag</c> se upisuje <c>CodeGenUnsupportedNode</c> (F2C4002),
-    /// a na njegovom mestu u rezultatu stoji <c>/* unsupported */</c>. Pozivalac mora da proveri bag
-    /// pre nego što iskoristi rezultat. Isto važi za ceo niz kao operand (<c>v + 1</c>, <c>mod(v, 2)</c>):
-    /// operacije nad celim nizom nisu podržane (odluke.md, „Nizovi u CodeGen-u” #3).
+    /// Converts an expression to a C++ expression. A node the emitter does not know (e.g. <c>RangeExpr</c>)
+    /// does not stop emission: <c>CodeGenUnsupportedNode</c> (F2C4002) is written to the <c>DiagnosticBag</c>,
+    /// and <c>/* unsupported */</c> stands in its place in the result. The caller must check the bag
+    /// before using the result. The same applies to a whole array as an operand (<c>v + 1</c>, <c>mod(v, 2)</c>):
+    /// whole-array operations are not supported (decisions.md, "Arrays in CodeGen" #3).
     /// </summary>
     /// <exception cref="NotSupportedException">
-    /// Ako je operator u <c>BinaryExpr</c> ili <c>UnaryExpr</c> vrednost enuma koju emiter ne poznaje
-    /// (vidi <see cref="MapBinaryOp"/> i <see cref="MapUnaryOp"/>).
+    /// If the operator in a <c>BinaryExpr</c> or <c>UnaryExpr</c> is an enum value the emitter does not know
+    /// (see <see cref="MapBinaryOp"/> and <see cref="MapUnaryOp"/>).
     /// </exception>
     public string Emit(Expr expr)
     {
@@ -79,21 +79,21 @@ public partial class ExprEmitter(
     }
 
     /// <summary>
-    /// <c>**</c> po odluci o runtime-u #10. Ceo eksponent ide u <c>ipow</c> (kvadriranje i množenje),
-    /// a osnova ostaje svog tipa, jer je to i tip rezultata (<c>x ** 2</c> je REAL, <c>2 ** 2</c> INTEGER).
-    /// Realan eksponent ide u <c>rpow</c> (<c>std::pow</c>). <c>rpow</c> traži isti tip oba argumenta, pa se
-    /// operand koji nije promovisanog tipa obuhvata sa <c>static_cast</c>, kao u Fortranu
-    /// (<c>i ** 0.5</c> → <c>rpow(static_cast&lt;float&gt;(i), 0.5f)</c>; ugovor #11).
-    /// Tipovi operanada se čitaju iz <see cref="SemanticModel"/> (ugovor #6).
+    /// <c>**</c> per runtime decision #10. An integer exponent goes to <c>ipow</c> (squaring and multiplying),
+    /// and the base keeps its type, because that is also the result type (<c>x ** 2</c> is REAL, <c>2 ** 2</c> INTEGER).
+    /// A real exponent goes to <c>rpow</c> (<c>std::pow</c>). <c>rpow</c> requires both arguments to have the same type, so
+    /// an operand that is not of the promoted type is wrapped in <c>static_cast</c>, as in Fortran
+    /// (<c>i ** 0.5</c> → <c>rpow(static_cast&lt;float&gt;(i), 0.5f)</c>; contract #11).
+    /// The operand types are read from the <see cref="SemanticModel"/> (contract #6).
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// Ako emiter nema <see cref="SemanticModel"/> ili model nema tip operanda: bez tipa se ne zna da li je
-    /// eksponent ceo, a pogađanje bi tiho dalo pogrešan rezultat. Greška u alatu, ne u ulazu.
+    /// If the emitter has no <see cref="SemanticModel"/> or the model has no type for an operand: without the type it is not known whether
+    /// the exponent is an integer, and guessing would silently give a wrong result. A bug in the tool, not in the input.
     /// </exception>
     private string EmitPow(BinaryExpr expr)
     {
         if (model is null)
-            throw new InvalidOperationException($"ExprEmitter nema SemanticModel, a ** na {expr.Span} traži tipove operanada.");
+            throw new InvalidOperationException($"ExprEmitter has no SemanticModel, but ** at {expr.Span} needs the operand types.");
 
         var baseType = model.GetType(expr.Left).Base;
         var exponentType = model.GetType(expr.Right).Base;
@@ -106,8 +106,8 @@ public partial class ExprEmitter(
     }
 
     /// <summary>
-    /// Emituje operand, sa <c>static_cast</c> samo kad mu se tip razlikuje od traženog (ugovor #11).
-    /// Ceo niz kao operand daje F2C4002 (<see cref="EmitOperand"/>).
+    /// Emits an operand, with <c>static_cast</c> only when its type differs from the required one (contract #11).
+    /// A whole array as an operand gives F2C4002 (<see cref="EmitOperand"/>).
     /// </summary>
     private string EmitAs(Expr expr, BaseType type, BaseType target)
     {
@@ -138,7 +138,7 @@ public partial class ExprEmitter(
         if (model is not null && model.GetNameOrCallKind(expr) == NameOrCallKind.FunctionCall)
         {
             var callee = model.GetSymbol(expr) as UnitSymbol
-                         ?? throw new InvalidOperationException($"Poziv funkcije '{expr.Name}' na {expr.Span} nema simbol.");
+                         ?? throw new InvalidOperationException($"The call to function '{expr.Name}' at {expr.Span} has no symbol.");
             return EmitCall(callee, expr.Args);
         }
 
@@ -165,8 +165,8 @@ public partial class ExprEmitter(
     }
 
     /// <summary>
-    /// Pretvara sadržaj Fortran stringa u C++ literal pod navodnicima. Prvo se udvaja \,
-    /// pa tek onda escape-uje ", inače bi se \ koji dodamo ispred " ponovo udvojio.
+    /// Converts the content of a Fortran string to a quoted C++ literal. \ is doubled first,
+    /// and only then is " escaped; otherwise the \ we add before " would be doubled again.
     /// </summary>
     private static string Emit(StringLiteral literal)
     {
@@ -181,9 +181,9 @@ public partial class ExprEmitter(
     #region Helpers
 
     /// <summary>
-    /// Emituje operand binarnog ili unarnog izraza. Ugnježdeni binarni i unarni izrazi se
-    /// okružuju zagradama da C++ zadrži redosled iz stabla: Add(3, Add(5, 6)) daje "3 + (5 + 6)".
-    /// ParenExpr (zagrade iz izvora) i Pow (poziv funkcije) se ne okružuju.
+    /// Emits an operand of a binary or unary expression. Nested binary and unary expressions are
+    /// wrapped in parentheses so C++ keeps the order from the tree: Add(3, Add(5, 6)) gives "3 + (5 + 6)".
+    /// ParenExpr (parentheses from the source) and Pow (a function call) are not wrapped.
     /// </summary>
     private string EmitInnerExpr(Expr expr)
     {
@@ -194,8 +194,8 @@ public partial class ExprEmitter(
         return "(" + Emit(expr) + ")";
     }
     /// <summary>
-    /// Emituje operand operatora, poziva (<c>ipow</c>, <c>concat</c>) ili intrinsika. Operand koji je ceo niz
-    /// prijavljuje F2C4002 na svom mestu.
+    /// Emits an operand of an operator, a call (<c>ipow</c>, <c>concat</c>) or an intrinsic. An operand that is a whole array
+    /// reports F2C4002 in its place.
     /// </summary>
     private string EmitOperand(Expr expr)
     {
@@ -203,20 +203,20 @@ public partial class ExprEmitter(
             return Emit(expr);
 
         diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
-            "Ceo niz kao operand nije podržan u CodeGen-u", expr.Span);
+            "A whole array as an operand is not supported in CodeGen", expr.Span);
         return Unsupported;
     }
 
-    // Bez modela (unit testovi samog emitera) tip se ne zna, pa ni da li je operand niz
+    // Without a model (unit tests of the emitter itself) the type is unknown, and so is whether the operand is an array
     private bool IsArray(Expr expr) => model is not null && model.GetType(expr).IsArray;
 
-    /// <summary>Mapira binarni operator na C++ operator, sa razmacima oko njega.</summary>
+    /// <summary>Maps a binary operator to a C++ operator, with spaces around it.</summary>
     /// <exception cref="NotSupportedException">
-    /// Za <see cref="BinaryOp"/> koji nema mapiranje. <c>Pow</c> i <c>Concat</c> se ne mapiraju ovde nego se
-    /// emituju kao pozivi (<c>ipow</c>/<c>rpow</c>, <c>concat</c>), pa ne smeju da stignu do ove metode. Sve ostale
-    /// vrednosti enuma su mapirane, pa se izuzetak dešava samo kad se enum proširi, a emiter ne dopuni,
-    /// ili pri nevažećem castu. To je greška u kodu alata, ne u korisnikovom ulazu, pa se ne prijavljuje
-    /// preko <c>DiagnosticBag</c>-a.
+    /// For a <see cref="BinaryOp"/> that has no mapping. <c>Pow</c> and <c>Concat</c> are not mapped here; they are
+    /// emitted as calls (<c>ipow</c>/<c>rpow</c>, <c>concat</c>), so they must not reach this method. All other
+    /// enum values are mapped, so the exception happens only when the enum is extended and the emitter is not,
+    /// or on an invalid cast. That is a bug in the tool's code, not in the user's input, so it is not reported
+    /// through the <c>DiagnosticBag</c>.
     /// </exception>
     private static string MapBinaryOp(BinaryOp operand)
     {
@@ -243,11 +243,11 @@ public partial class ExprEmitter(
         };
     }
 
-    /// <summary>Mapira unarni operator na C++ operator.</summary>
+    /// <summary>Maps a unary operator to a C++ operator.</summary>
     /// <exception cref="NotSupportedException">
-    /// Za <see cref="UnaryOp"/> koji nema mapiranje. Sve trenutne vrednosti enuma su mapirane, pa se izuzetak
-    /// dešava samo kad se enum proširi, a emiter ne dopuni, ili pri nevažećem castu. To je greška u kodu alata,
-    /// ne u korisnikovom ulazu, pa se ne prijavljuje preko <c>DiagnosticBag</c>-a.
+    /// For a <see cref="UnaryOp"/> that has no mapping. All current enum values are mapped, so the exception
+    /// happens only when the enum is extended and the emitter is not, or on an invalid cast. That is a bug in the tool's code,
+    /// not in the user's input, so it is not reported through the <c>DiagnosticBag</c>.
     /// </exception>
     private static string MapUnaryOp(UnaryOp operand)
     {
@@ -262,7 +262,7 @@ public partial class ExprEmitter(
 
     private string UnsupportedExpr(Expr expr)
     {
-        diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode, $"{expr.GetType().Name} nije podržan u CodeGen-u", expr.Span);
+        diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode, $"{expr.GetType().Name} is not supported in CodeGen", expr.Span);
         return Unsupported;
     }
     #endregion

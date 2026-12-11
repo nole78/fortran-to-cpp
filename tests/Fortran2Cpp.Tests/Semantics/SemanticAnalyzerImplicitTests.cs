@@ -21,7 +21,7 @@ public class SemanticAnalyzerImplicitTests
     private static UnitSymbol MainUnit(SemanticModel m) => m.Units[0];
 
 
-    /// <summary>Implicit none + deklarisano ime: nema dijagnostika.</summary>
+    /// <summary>Implicit none + a declared name: no diagnostics.</summary>
     [Fact]
     public void Analyze_ImplicitNone_DeclaredName_NoDiagnostics()
     {
@@ -35,7 +35,7 @@ public class SemanticAnalyzerImplicitTests
         diag.Count.ShouldBe(0);
     }
 
-    /// <summary>Deklarisano ime ne dobija implicitni tip ni dijagnostiku.</summary>
+    /// <summary>A declared name gets neither an implicit type nor a diagnostic.</summary>
     [Fact]
     public void Analyze_DeclaredName_IsNotImplicit()
     {
@@ -50,7 +50,7 @@ public class SemanticAnalyzerImplicitTests
         MainUnit(model).Lookup("x")!.IsImplicitlyTyped.ShouldBeFalse();
     }
 
-    /// <summary>Interna procedura vidi promenljive hosta (nema implicitne kopije).</summary>
+    /// <summary>An internal procedure sees the host's variables (no implicit copies).</summary>
     [Fact]
     public void Analyze_InternalProcedure_SeesHostVariable()
     {
@@ -63,12 +63,12 @@ public class SemanticAnalyzerImplicitTests
 
         // Assert
         diag.HasErrors.ShouldBeFalse();
-        MainUnit(model).Internal[0].Lookup("n").ShouldBeNull();   // nije lokalna u s, nego iz hosta
+        MainUnit(model).Internal[0].Lookup("n").ShouldBeNull();   // not local to s, it comes from the host
     }
 
     /// <summary>
-    /// Funkcija bez deklaracije rezultata: tip po prvom slovu imena funkcije.
-    /// <c>function f(x)</c> je real, <c>function kvadrat(x)</c> je real, <c>function nz(x)</c> je integer.
+    /// A function without a result declaration: the type comes from the first letter of the function name.
+    /// <c>function f(x)</c> is real, <c>function kvadrat(x)</c> is real, <c>function nz(x)</c> is integer.
     /// </summary>
     [Theory]
     [InlineData("f", BaseType.Real)]
@@ -89,7 +89,7 @@ public class SemanticAnalyzerImplicitTests
         result.IsImplicitlyTyped.ShouldBeTrue();
     }
 
-    /// <summary>Pod implicit none rezultat funkcije mora biti deklarisan (ili dat prefiksom).</summary>
+    /// <summary>Under implicit none the function result must be declared (or given by a prefix).</summary>
     [Fact]
     public void Analyze_ImplicitNone_FunctionResultNotDeclared_ReportsF2C2001()
     {
@@ -103,7 +103,7 @@ public class SemanticAnalyzerImplicitTests
         diag.Any(d => d.Code == DiagnosticCodes.UndeclaredName).ShouldBeTrue();
     }
 
-    /// <summary>Prefiks daje tip rezultata, pa implicit none nije problem.</summary>
+    /// <summary>A prefix gives the result type, so implicit none is not a problem.</summary>
     [Fact]
     public void Analyze_ImplicitNone_FunctionWithPrefix_NoDiagnostics()
     {
@@ -118,7 +118,7 @@ public class SemanticAnalyzerImplicitTests
     }
 
     /// <summary>
-    /// Parametar bez deklaracije dobija tip po prvom slovu: i, n → integer; h, x → real.
+    /// A parameter without a declaration gets its type from the first letter: i, n → integer; h, x → real.
     /// <c>subroutine s(i, h)</c>
     /// </summary>
     [Theory]
@@ -142,7 +142,7 @@ public class SemanticAnalyzerImplicitTests
         v.IsImplicitlyTyped.ShouldBeTrue();
     }
 
-    /// <summary>Svaki implicitni parametar se prijavljuje kao Info F2C2003, a ne kao greška.</summary>
+    /// <summary>Every implicit parameter is reported as Info F2C2003, not as an error.</summary>
     [Fact]
     public void Analyze_UndeclaredParams_ReportInfoPerParam()
     {
@@ -159,7 +159,7 @@ public class SemanticAnalyzerImplicitTests
         diag.HasErrors.ShouldBeFalse();
     }
 
-    /// <summary>Implicitni parametri ulaze u UnitSymbol.Variables i Params, redom iz zaglavlja.</summary>
+    /// <summary>Implicit parameters go into UnitSymbol.Variables and Params, in header order.</summary>
     [Fact]
     public void Analyze_UndeclaredParams_AreInVariablesAndParams()
     {
@@ -174,7 +174,7 @@ public class SemanticAnalyzerImplicitTests
         MainUnit(model).Params.Select(v => v.Name).ShouldBe(["x", "n"]);
     }
 
-    /// <summary>Delimično deklarisani parametri: deklarisan zadržava svoj tip, ostali su implicitni.</summary>
+    /// <summary>Partially declared parameters: a declared one keeps its type, the others are implicit.</summary>
     [Fact]
     public void Analyze_PartlyDeclaredParams_DeclaredKeepsItsType()
     {
@@ -191,7 +191,7 @@ public class SemanticAnalyzerImplicitTests
         u.Lookup("b")!.IsImplicitlyTyped.ShouldBeTrue();
     }
 
-    /// <summary>Pod implicit none nedeklarisan parametar je greška F2C2001 (promenljiva ipak postoji).</summary>
+    /// <summary>Under implicit none an undeclared parameter is error F2C2001 (the variable still exists).</summary>
     [Fact]
     public void Analyze_ImplicitNone_UndeclaredParam_ReportsF2C2001()
     {
@@ -207,7 +207,7 @@ public class SemanticAnalyzerImplicitTests
         MainUnit(model).Lookup("x").ShouldNotBeNull();
     }
 
-    /// <summary>Interna procedura nasleđuje implicit none od hosta (nedeklarisan parametar je greška).</summary>
+    /// <summary>An internal procedure inherits implicit none from the host (an undeclared parameter is an error).</summary>
     [Fact]
     public void Analyze_InternalProcedureParam_InheritsImplicitNone()
     {
@@ -222,7 +222,7 @@ public class SemanticAnalyzerImplicitTests
         diag.Any(d => d.Code == DiagnosticCodes.UndeclaredName).ShouldBeTrue();
     }
 
-    /// <summary>Bez implicit none u hostu, parametar interne procedure je običan implicitni.</summary>
+    /// <summary>Without implicit none in the host, a parameter of an internal procedure is an ordinary implicit one.</summary>
     [Fact]
     public void Analyze_InternalProcedureParam_WithoutImplicitNone_IsImplicit()
     {

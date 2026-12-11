@@ -6,11 +6,11 @@ using Fortran2Cpp.Verification.Verifying;
 namespace Fortran2Cpp.Cli.Output;
 
 /// <summary>
-/// Ispis za skripte, CI i agente: jedan red po dijagnostici (<c>Diagnostic.ToString()</c>) i po ulazu provere
-/// (<see cref="ConsoleReporter"/>). Ovaj oblik je ugovor (odluke, CLI #2), pa se ne menja bez izmene odluke.
+/// Output for scripts, CI and agents: one line per diagnostic (<c>Diagnostic.ToString()</c>) and per verification input
+/// (<see cref="ConsoleReporter"/>). This shape is a contract (decisions, CLI #2), so it does not change without changing the decision.
 /// </summary>
-/// <param name="stderr">dijagnostike i poruke alata</param>
-/// <param name="report">izveštaj provere</param>
+/// <param name="stderr">diagnostics and tool messages</param>
+/// <param name="report">the verification report</param>
 public sealed class PlainReportWriter(TextWriter stderr, TextWriter report) : IReportWriter
 {
     public void WriteDiagnostics(IEnumerable<Diagnostic> diagnostics)

@@ -8,9 +8,9 @@ namespace Fortran2Cpp.Cli;
 
 public static class CliApp
 {
-    /// <param name="terminal">da li su stdout i stderr terminal; bez njega je ispis uvek <c>plain</c> (<c>--style auto</c>)</param>
-    /// <param name="aiNameSuggesterFactory">opciona zamena za Ollama, prvenstveno za testove</param>
-    /// <param name="aiCacheDirectory">folder keša za komandu <c>cache</c>; <c>null</c> je podrazumevani, testovi zadaju privremeni</param>
+    /// <param name="terminal">whether stdout and stderr are terminals; without it the output is always <c>plain</c> (<c>--style auto</c>)</param>
+    /// <param name="aiNameSuggesterFactory">an optional replacement for Ollama, mainly for tests</param>
+    /// <param name="aiCacheDirectory">the cache folder for the <c>cache</c> command; <c>null</c> is the default, tests pass a temporary one</param>
     public static Task<int> StartCli(
         string[] args,
         TextWriter stdout,
@@ -22,7 +22,7 @@ public static class CliApp
         var convert = ConvertCommand.Create(terminal, aiNameSuggesterFactory);
         var verify = VerifyCommand.Create(terminal);
 
-        // Output/Error važe i za --help i za greške parsiranja, ne samo za komande
+        // Output/Error also apply to --help and to parse errors, not only to commands
         var configuration = new InvocationConfiguration { Output = stdout, Error = stderr };
         return new RootCommand("fortran2cpp") { convert, verify, ExplainCommand.Create(), CacheCommand.Create(aiCacheDirectory) }.Parse(args).InvokeAsync(configuration);
     }

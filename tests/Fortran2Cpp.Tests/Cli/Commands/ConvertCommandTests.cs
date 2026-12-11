@@ -7,14 +7,14 @@ using static Fortran2Cpp.Tests.Cli.CliTestHelpers;
 namespace Fortran2Cpp.Tests.Cli.Commands;
 
 /// <summary>
-/// <c>convert &lt;fajl|folder&gt; [-o &lt;folder&gt;] [--no-verify] [--timeout] [--inputs] [--ai-names ...]</c>
-/// (#39, <c>docs/odluke.md</c> CLI #1–#5, „<c>convert</c> sa proverom”, „AI opcije u CLI-u”):
-/// bez <c>-o</c> samo C++ ide na stdout, sa <c>-o</c> se piše <c>&lt;ime uzorka&gt;.cpp</c> i kopija
-/// <c>f2c/</c>; dijagnostike idu na stderr, sortirane; kad prevod ne uspe ne upisuje se ništa (ugovor #8).
-/// Posle prevoda se podrazumevano pokreće provera, a izveštaj ide na stderr.
-/// Testovi koji proveravaju sam prevod zadaju <c>--no-verify</c>, da ne zavise od kompajlera.
-/// Ista kolekcija kao <see cref="VerifyCommandTests"/>: provera pravi privremene foldere i pokreće kompajlere,
-/// a neki testovi menjaju <c>PATH</c> procesa.
+/// <c>convert &lt;file|folder&gt; [-o &lt;folder&gt;] [--no-verify] [--timeout] [--inputs] [--ai-names ...]</c>
+/// (#39, <c>docs/decisions.md</c> CLI #1–#5, "<c>convert</c> with verification", "AI options in the CLI"):
+/// without <c>-o</c> only the C++ goes to stdout, with <c>-o</c> it writes <c>&lt;sample name&gt;.cpp</c> and a copy of
+/// <c>f2c/</c>; diagnostics go to stderr, sorted; when the translation fails nothing is written (contract #8).
+/// After the translation verification runs by default, and the report goes to stderr.
+/// Tests that check only the translation pass <c>--no-verify</c>, so they do not depend on compilers.
+/// The same collection as <see cref="VerifyCommandTests"/>: verification creates temporary folders and runs compilers,
+/// and some tests change the process <c>PATH</c>.
 /// </summary>
 [Collection(ProcessPathCollection.Name)]
 public sealed class ConvertCommandTests : IDisposable
@@ -32,7 +32,7 @@ public sealed class ConvertCommandTests : IDisposable
         }
     }
 
-    /// <summary>Predlagač bez predloga: isto što i Ollama koja ništa ne predloži, bez mrežnog poziva.</summary>
+    /// <summary>A suggester with no suggestions: the same as Ollama suggesting nothing, without a network call.</summary>
     private sealed class EmptyNameSuggester : INameSuggester
     {
         public Task<IReadOnlyDictionary<Symbol, string>> SuggestAsync(
@@ -40,17 +40,17 @@ public sealed class ConvertCommandTests : IDisposable
             Task.FromResult<IReadOnlyDictionary<Symbol, string>>(new Dictionary<Symbol, string>());
     }
 
-    // Format reda ConsoleReporter-a: "[Match] ime | input: ulaz.txt"
+    // ConsoleReporter line format: "[Match] name | input: input.txt"
     private const string MatchMarker = "[Match]";
 
-    // Razmak u imenu: putanje sa razmacima moraju da rade
+    // A space in the name: paths with spaces must work
     private readonly string _workDir = Directory.CreateTempSubdirectory("f2c convert ").FullName;
 
     private string OutputDirectory => Path.Combine(_workDir, "out");
 
     public void Dispose() => Directory.Delete(_workDir, recursive: true);
 
-    // Bez -o: stdout
+    // Without -o: stdout
 
     [Fact]
     public async Task Convert_FileWithoutOutput_ShouldWriteOnlyCppToStdout()
@@ -73,7 +73,7 @@ public sealed class ConvertCommandTests : IDisposable
     ///     print *, i
     /// end program implicitno
     /// </code>
-    /// Bez <c>implicit none</c> ime <c>i</c> dobija implicitni tip (Info F2C2003), a prevod i dalje uspeva.
+    /// Without <c>implicit none</c> the name <c>i</c> gets an implicit type (Info F2C2003), and the translation still succeeds.
     /// </summary>
     [Fact]
     public async Task Convert_DiagnosticsWithoutOutput_ShouldGoToStderrNotStdout()
@@ -100,11 +100,11 @@ public sealed class ConvertCommandTests : IDisposable
         // Act
         await Run("convert", path);
 
-        // Assert: ni .cpp ni f2c/ pored ulaza, ni kad se prevod proverava
+        // Assert: neither .cpp nor f2c/ next to the input, even when the translation is verified
         Directory.GetFileSystemEntries(_workDir).ShouldBe([path]);
     }
 
-    // Sa -o: projekat u folderu
+    // With -o: a project in a folder
 
     [Theory]
     [InlineData("01_hello.f90", "01_hello.cpp")]
@@ -172,7 +172,7 @@ public sealed class ConvertCommandTests : IDisposable
     [Fact]
     public async Task Convert_FileOutsideRepo_ShouldWriteProject()
     {
-        // Arrange: kriterijum prihvatanja #39, proizvoljan .f90 fajl van repoa
+        // Arrange: acceptance criterion #39, any .f90 file outside the repo
         var path = CopySample("01_hello.f90", Path.Combine(_workDir, "van repoa"), "pozdrav.f90");
 
         // Act
@@ -184,7 +184,7 @@ public sealed class ConvertCommandTests : IDisposable
         File.Exists(Path.Combine(OutputDirectory, "f2c", "runtime.hpp")).ShouldBeTrue();
     }
 
-    // Greška prevoda (kod 2)
+    // Translation error (code 2)
 
     [Theory]
     [MemberData(nameof(NegativeSamples), MemberType = typeof(CliTestHelpers))]
@@ -202,7 +202,7 @@ public sealed class ConvertCommandTests : IDisposable
     [MemberData(nameof(NegativeSamples), MemberType = typeof(CliTestHelpers))]
     public async Task Convert_NegativeSample_ShouldNotCreateOutputFolder(string fileName)
     {
-        // Act: ugovor #8, bez C++ koda se ne upisuje ništa, ni runtime
+        // Act: contract #8, without C++ code nothing is written, not even the runtime
         await Run("convert", Negative(fileName), "-o", OutputDirectory);
 
         // Assert
@@ -220,12 +220,12 @@ public sealed class ConvertCommandTests : IDisposable
         // Act
         var result = await Run("convert", path);
 
-        // Assert: Diagnostic.ToString() je "fajl:linija:kolona: severity šifra: poruka"
+        // Assert: Diagnostic.ToString() is "file:line:column: severity code: message"
         expected.ShouldNotBeEmpty();
         Lines(result.Stderr).ShouldBe(expected);
     }
 
-    // Loša upotreba (kod 1)
+    // Bad usage (code 1)
 
     [Fact]
     public async Task Convert_InputDoesNotExist_ShouldReturnIncorrectUse()
@@ -256,7 +256,7 @@ public sealed class ConvertCommandTests : IDisposable
     [Fact]
     public async Task Convert_FolderWithoutMain_ShouldReturnIncorrectUse()
     {
-        // Arrange: samples/free-form ima .f90 fajlove, ali nema main.f90
+        // Arrange: samples/free-form has .f90 files, but no main.f90
         var folder = Path.Combine(RepoRoot, "samples", "free-form");
 
         // Act
@@ -305,7 +305,7 @@ public sealed class ConvertCommandTests : IDisposable
     [Fact]
     public async Task Convert_OutputCannotBeWritten_ShouldReturnIncorrectUseWithoutStackTrace()
     {
-        // Arrange: na mestu izlaznog foldera je fajl, pa folder ne može da se napravi
+        // Arrange: there is a file where the output folder should be, so the folder cannot be created
         var blocker = WriteFile("zauzeto", "");
 
         // Act
@@ -317,7 +317,7 @@ public sealed class ConvertCommandTests : IDisposable
         result.ShouldNotContainStackTrace();
     }
 
-    // E2E: generisani projekat se kompajlira sam, samo sa kopijom runtime-a
+    // E2E: the generated project compiles on its own, with only the copy of the runtime
 
     [Theory]
     [Trait("Category", "E2E")]
@@ -330,7 +330,7 @@ public sealed class ConvertCommandTests : IDisposable
         // Act
         var result = await Run("convert", Sample(sample), "-o", OutputDirectory, "--no-verify");
 
-        // Assert: -I pokazuje samo na izlazni folder, ne na runtime/ u repou
+        // Assert: -I points only to the output folder, not to runtime/ in the repo
         result.ExitCode.ShouldBe(ExpectedExitCode.Success);
         var build = await CliWrap.Cli.Wrap("g++")
             .WithArguments(["-std=c++20", "-I", OutputDirectory, Path.Combine(OutputDirectory, cppName), "-o", Path.Combine(OutputDirectory, "program")])
@@ -339,7 +339,7 @@ public sealed class ConvertCommandTests : IDisposable
         build.ExitCode.ShouldBe(0, build.StandardError);
     }
 
-    // Provera posle prevoda (podrazumevano)
+    // Verification after the translation (default)
 
     [Theory]
     [Trait("Category", "E2E")]
@@ -352,7 +352,7 @@ public sealed class ConvertCommandTests : IDisposable
         // Act
         var result = await Run("convert", path);
 
-        // Assert: izveštaj ide na stderr, stdout je samo C++
+        // Assert: the report goes to stderr, stdout is only C++
         result.ExitCode.ShouldBe(ExpectedExitCode.Success, result.AllOutput);
         result.Stdout.ShouldBe(Fortran2Cpp.Core.Transpiler.Run(SampleSourcePath(path)).Cpp);
         result.Stderr.ShouldContain(MatchMarker);
@@ -364,7 +364,7 @@ public sealed class ConvertCommandTests : IDisposable
     [MemberData(nameof(FreeFormSamples), MemberType = typeof(CliTestHelpers))]
     public async Task Convert_FreeFormSampleWithOutput_ShouldReturnSuccessForEveryInput(string sample)
     {
-        // Act: kriterijum prihvatanja #52, convert -o sa podrazumevanom proverom nad svim ulazima uzorka
+        // Act: acceptance criterion #52, convert -o with default verification over all the sample's inputs
         var result = await Run("convert", Sample(sample), "-o", OutputDirectory);
 
         // Assert
@@ -391,7 +391,7 @@ public sealed class ConvertCommandTests : IDisposable
     [Trait("Category", "E2E")]
     public async Task Convert_SampleFolderWithInputs_ShouldVerifyEveryInput()
     {
-        // Arrange: CLI #5, inputs/ foldera uzorka
+        // Arrange: CLI #5, the sample's inputs/ folder
         var inputCount = Directory.GetFiles(Path.Combine(Sample("14_zbir"), "inputs"), "*.txt").Length;
 
         // Act
@@ -406,8 +406,8 @@ public sealed class ConvertCommandTests : IDisposable
     [Trait("Category", "E2E")]
     public async Task Convert_InputsOption_ShouldRunOncePerTxtFile()
     {
-        // Arrange: dva ulaza za program koji ne čita stdin
-        var inputs = Path.Combine(_workDir, "ulazi");
+        // Arrange: two inputs for a program that does not read stdin
+        var inputs = Path.Combine(_workDir, "extra_inputs");
         Directory.CreateDirectory(inputs);
         File.WriteAllText(Path.Combine(inputs, "a.txt"), "");
         File.WriteAllText(Path.Combine(inputs, "b.txt"), "");
@@ -424,7 +424,7 @@ public sealed class ConvertCommandTests : IDisposable
     [Trait("Category", "E2E")]
     public async Task Convert_SuccessfulVerification_ShouldDeleteTemporaryFolder()
     {
-        // Arrange: kolekcija bez paralelizma, pa novi folder u sistemskom temp-u može da napravi samo convert
+        // Arrange: a collection without parallelism, so only convert can create a new folder in the system temp
         var before = TempDirectories();
 
         // Act
@@ -457,7 +457,7 @@ public sealed class ConvertCommandTests : IDisposable
 
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.IncorrectUse);
-        // Greška parsiranja: System.CommandLine ispisuje help na stdout, ali prevoda nema
+        // Parse error: System.CommandLine prints help to stdout, but there is no translation
         result.Stdout.ShouldNotContain("#include");
     }
 
@@ -471,14 +471,14 @@ public sealed class ConvertCommandTests : IDisposable
 
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.IncorrectUse);
-        // Greška parsiranja: System.CommandLine ispisuje help na stdout, ali prevoda nema
+        // Parse error: System.CommandLine prints help to stdout, but there is no translation
         result.Stdout.ShouldNotContain("#include");
     }
 
     [Fact]
     public async Task Convert_CompilersNotOnPath_ShouldReturnIncorrectUseAndWriteNothing()
     {
-        // Act: CLI #6, alat koji fali se prijavi pre nego što se išta upiše
+        // Act: CLI #6, a missing tool is reported before anything is written
         var result = await RunWithEmptyPath("convert", Sample("01_hello.f90"), "-o", OutputDirectory);
 
         // Assert
@@ -514,7 +514,7 @@ public sealed class ConvertCommandTests : IDisposable
     [MemberData(nameof(NegativeSamples), MemberType = typeof(CliTestHelpers))]
     public async Task Convert_NegativeSampleWithoutCompilers_ShouldReturnTranslationFailed(string fileName)
     {
-        // Act: greška prevoda se prijavi pre provere, pa kompajleri nisu potrebni
+        // Act: a translation error is reported before verification, so compilers are not needed
         var result = await RunWithEmptyPath("convert", Negative(fileName));
 
         // Assert
@@ -543,8 +543,8 @@ public sealed class ConvertCommandTests : IDisposable
         result.ShouldNotContainStackTrace();
     }
 
-    // AI opcije ne smeju da promene prevod ni izlazni kod kad model ništa ne predloži.
-    // Predlagač je lažan, da test ne zavisi od toga da li je Ollama pokrenuta na mašini.
+    // AI options must not change the translation or the exit code when the model suggests nothing.
+    // The suggester is fake, so the test does not depend on whether Ollama runs on the machine.
 
     [Theory]
     [InlineData("--ai-names")]
@@ -575,7 +575,7 @@ public sealed class ConvertCommandTests : IDisposable
 
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.IncorrectUse);
-        // Greška parsiranja: System.CommandLine ispisuje help na stdout, ali prevoda nema
+        // Parse error: System.CommandLine prints help to stdout, but there is no translation
         result.Stdout.ShouldNotContain("#include");
     }
 
@@ -589,11 +589,11 @@ public sealed class ConvertCommandTests : IDisposable
 
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.IncorrectUse);
-        // Greška parsiranja: System.CommandLine ispisuje help na stdout, ali prevoda nema
+        // Parse error: System.CommandLine prints help to stdout, but there is no translation
         result.Stdout.ShouldNotContain("#include");
     }
 
-    // Rok čekanja modela po jedinici: podrazumevano 60 s, a --ai-timeout se zadaje u sekundama
+    // Model timeout per unit: 60 s by default, and --ai-timeout is given in seconds
 
     [Theory]
     [InlineData(new string[0], 60)]
@@ -629,7 +629,7 @@ public sealed class ConvertCommandTests : IDisposable
 
         // Assert
         result.ExitCode.ShouldBe(ExpectedExitCode.IncorrectUse);
-        // Greška parsiranja: System.CommandLine ispisuje help na stdout, ali prevoda nema
+        // Parse error: System.CommandLine prints help to stdout, but there is no translation
         result.Stdout.ShouldNotContain("#include");
     }
 
@@ -640,7 +640,7 @@ public sealed class ConvertCommandTests : IDisposable
         return path;
     }
 
-    // PATH bez gfortrana i g++ (CLI #6); kolekcija bez paralelizma, pa niko drugi ne pokreće kompajlere
+    // PATH without gfortran and g++ (CLI #6); a collection without parallelism, so nobody else runs the compilers
     private async Task<CliRunResult> RunWithEmptyPath(params string[] args)
     {
         var originalPath = Environment.GetEnvironmentVariable("PATH");
@@ -657,11 +657,11 @@ public sealed class ConvertCommandTests : IDisposable
         }
     }
 
-    // Folderi koje provera pravi u sistemskom privremenom folderu
+    // Folders that verification creates in the system temporary folder
     private static string[] TempDirectories() =>
         Directory.GetDirectories(Path.GetTempPath(), "fortran2cpp-*");
 
-    // Folder uzorka se prevodi preko svog main.f90
+    // A sample folder is translated through its main.f90
     private static string SampleSourcePath(string path) =>
         Directory.Exists(path) ? Path.Combine(path, "main.f90") : path;
 

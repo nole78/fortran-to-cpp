@@ -5,14 +5,14 @@ using Shouldly;
 
 namespace Fortran2Cpp.Tests.CodeGen.Declarations;
 
-// Nizovi i konstruktor niza kao inicijalizator (#16).
+// Arrays and an array constructor as an initializer (#16).
 public partial class DeclEmitterTests
 {
     // ---------------------------------------------------------------------
-    // Nizovi (#16, odluka „Nizovi u CodeGen-u” #1)
+    // Arrays (#16, decision "Arrays in CodeGen" #1)
     // ---------------------------------------------------------------------
 
-    /// <summary>Granica kao u SemanticAnalyzer-u: literal, ili unarni minus nad literalom, sa tipom i vrednošću.</summary>
+    /// <summary>A bound as in the SemanticAnalyzer: a literal, or a unary minus over a literal, with a type and a value.</summary>
     private Expr Bound(long value)
     {
         var literal = Int(Math.Abs(value));
@@ -27,7 +27,7 @@ public partial class DeclEmitterTests
 
     private ArrayDim Range(long lower, long upper) => new(Bound(lower), Bound(upper));
 
-    /// <summary>Ime PARAMETER-a upotrebljeno u granici niza.</summary>
+    /// <summary>The name of a PARAMETER used in an array bound.</summary>
     private Expr ParameterRef(VariableSymbol constant)
     {
         var name = new NameExpr(constant.Name, L(3));
@@ -42,7 +42,7 @@ public partial class DeclEmitterTests
     /// real :: a(4)
     /// logical :: a(3)
     /// </code>
-    /// Sve donje granice su 1, pa ide kratak oblik. <c>real(8)</c> SemanticAnalyzer predaje kao DOUBLE PRECISION.
+    /// All lower bounds are 1, so the short form is used. The SemanticAnalyzer passes <c>real(8)</c> as DOUBLE PRECISION.
     /// </summary>
     [Theory]
     [InlineData(BaseType.Integer, "Array<int, 1> a(5);\n", 5L)]
@@ -88,7 +88,7 @@ public partial class DeclEmitterTests
     /// <code>
     /// integer :: a(2, -1:1)
     /// </code>
-    /// Jedna donja granica nije 1, pa sve dimenzije idu kao <c>Bounds</c>.
+    /// One lower bound is not 1, so all dimensions go as <c>Bounds</c>.
     /// </summary>
     [Fact]
     public void Emit_ArrayWithMixedLowerBounds_ShouldPassBoundsForEveryDimension()
@@ -108,7 +108,7 @@ public partial class DeclEmitterTests
     /// integer, parameter :: n = 3
     /// integer :: a(n)
     /// </code>
-    /// Granica je izraz iz modela i prevodi se kao svaki izraz, pa ostaje ime konstante.
+    /// The bound is an expression from the model and is translated like any expression, so the constant name stays.
     /// </summary>
     [Fact]
     public void Emit_ArrayUpperBoundFromParameter_ShouldKeepName()
@@ -126,10 +126,10 @@ public partial class DeclEmitterTests
 
     /// <summary>
     /// <code>
-    /// integer, parameter :: n = 0        ! ili n = 1
+    /// integer, parameter :: n = 0        ! or n = 1
     /// integer :: a(n:5)
     /// </code>
-    /// Da li je donja granica 1 odlučuje njena vrednost, ne oblik izraza.
+    /// Whether the lower bound is 1 is decided by its value, not by the form of the expression.
     /// </summary>
     [Theory]
     [InlineData(0L, "Array<int, 1> a({Bounds(n, 5)});\n")]
@@ -152,7 +152,7 @@ public partial class DeclEmitterTests
     /// character(len=3) :: a(2)
     /// character(len=3) :: a(0:1)
     /// </code>
-    /// Svaki element mora da zna svoju dužinu, pa niz stringova uvek ima <c>Bounds</c> oblik i početnu vrednost.
+    /// Every element must know its length, so a string array always has the <c>Bounds</c> form and an initial value.
     /// </summary>
     [Theory]
     [InlineData(1L, 2L, "Array<FixedString, 1> a({Bounds(1, 2)}, FixedString(3));\n")]
@@ -206,7 +206,7 @@ public partial class DeclEmitterTests
     /// double precision :: a(3) = 0.1
     /// logical :: a(3) = .true.
     /// </code>
-    /// Skalar je početna vrednost svih elemenata i konvertuje se kao kod skalara.
+    /// The scalar is the initial value of all elements and is converted as for a scalar.
     /// </summary>
     [Theory]
     [MemberData(nameof(InitializedArrays))]
@@ -245,11 +245,11 @@ public partial class DeclEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // Konstruktor niza kao inicijalizator (#16). [ ] i (/ /) daju isti AST čvor, pa oba zapisa
-    // proveravaju TranspilerTests i E2E.
+    // An array constructor as an initializer (#16). [ ] and (/ /) give the same AST node, so both forms
+    // are checked by TranspilerTests and E2E.
     // ---------------------------------------------------------------------
 
-    /// <summary>Konstruktor niza kako ga predaje SemanticAnalyzer: tip svake vrednosti i niz ranga 1.</summary>
+    /// <summary>An array constructor as the SemanticAnalyzer passes it: the type of every value and an array of rank 1.</summary>
     private ArrayConstructor Constructor(FortranType elementType, params Expr[] items)
     {
         foreach (var item in items)
@@ -273,7 +273,7 @@ public partial class DeclEmitterTests
         { FortranType.Logical, FortranType.Logical, [Bool(true), Bool(false)], "Array<bool, 1> a({Bounds(1, 2)}, {true, false});\n" },
         // integer :: a(1) = [.true.]
         { FortranType.Integer, FortranType.Logical, [Bool(true)], "Array<int, 1> a({Bounds(1, 1)}, {true});\n" },
-        // logical :: a(2) = [2, 0]   (int → bool je u C++ listi "narrowing", pa mora cast)
+        // logical :: a(2) = [2, 0]   (int → bool is "narrowing" in a C++ list, so a cast is needed)
         { FortranType.Logical, FortranType.Integer, [Int(2), Int(0)], "Array<bool, 1> a({Bounds(1, 2)}, {static_cast<bool>(2), static_cast<bool>(0)});\n" },
     };
 
@@ -285,7 +285,7 @@ public partial class DeclEmitterTests
     /// logical :: a(2) = [.true., .false.]
     /// logical :: a(2) = [2, 0]
     /// </code>
-    /// Svaka vrednost se konvertuje u tip elementa kao kod skalara.
+    /// Every value is converted to the element type as for a scalar.
     /// </summary>
     [Theory]
     [MemberData(nameof(ConstructorInitializers))]
@@ -327,7 +327,7 @@ public partial class DeclEmitterTests
     /// <code>
     /// character(len=3) :: a(2) = ['ab', 'cd']
     /// </code>
-    /// Element dobija dužinu niza (3), a ne dužinu literala (2).
+    /// The element gets the array's length (3), not the literal's length (2).
     /// </summary>
     [Fact]
     public void Emit_CharacterArrayWithConstructor_ShouldGiveEveryElementArrayLength()
@@ -371,7 +371,7 @@ public partial class DeclEmitterTests
     /// <code>
     /// integer :: a(2, 1) = [1, 2]
     /// </code>
-    /// Analizator ovo odbija (različit rang), a CodeGen ga ne sme tiho prevesti ni ako stigne.
+    /// The analyzer rejects this (different rank), and CodeGen must not translate it silently even if it arrives.
     /// </summary>
     [Fact]
     public void Emit_Rank2ArrayWithConstructor_ShouldReportCodeGenUnsupported()
@@ -414,7 +414,7 @@ public partial class DeclEmitterTests
     /// <code>
     /// integer :: a(3) = [[1, 2], 3]
     /// </code>
-    /// Ugnežđen niz Fortran razmotava, a CodeGen to ne radi.
+    /// Fortran flattens a nested array, and CodeGen does not.
     /// </summary>
     [Fact]
     public void Emit_ConstructorWithArrayValue_ShouldReportCodeGenUnsupportedAtValue()
@@ -439,7 +439,7 @@ public partial class DeclEmitterTests
     /// <code>
     /// integer :: a(2) = [1, 2] + 1
     /// </code>
-    /// Inicijalizator koji je niz, a nije konstruktor, je operacija nad celim nizom.
+    /// An initializer that is an array but not a constructor is an operation on the whole array.
     /// </summary>
     [Fact]
     public void Emit_ArrayWithArrayExpressionInitializer_ShouldReportCodeGenUnsupported()

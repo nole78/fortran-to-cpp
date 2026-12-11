@@ -4,12 +4,12 @@ using Shouldly;
 namespace Fortran2Cpp.Tests.Cli.Helpers;
 
 /// <summary>
-/// Ulaz alata (<c>docs/odluke.md</c>, CLI #3 i #5): putanja do <c>.f90</c> fajla ili do foldera uzorka sa
-/// <c>main.f90</c>. Ime uzorka je ime fajla bez ekstenzije, a za <c>main.f90</c> ime foldera (Verifikacija #9).
+/// The tool's input (<c>docs/decisions.md</c>, CLI #3 and #5): a path to a <c>.f90</c> file or to a sample folder with
+/// <c>main.f90</c>. The sample name is the file name without the extension, and for <c>main.f90</c> the folder name (Verification #9).
 /// </summary>
 public sealed class SampleSourceTests : IDisposable
 {
-    // Razmak u imenu: putanje sa razmacima moraju da rade
+    // A space in the name: paths with spaces must work
     private readonly string _workDir = Directory.CreateTempSubdirectory("f2c sample source ").FullName;
 
     public void Dispose() => Directory.Delete(_workDir, recursive: true);
@@ -79,13 +79,13 @@ public sealed class SampleSourceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("nema.f90")]           // ulaz ne postoji
-    [InlineData("prazan_folder")]      // folder bez main.f90
-    [InlineData("readme.txt")]         // nije .f90 fajl
+    [InlineData("missing.f90")]        // the input does not exist
+    [InlineData("empty_folder")]       // a folder without main.f90
+    [InlineData("readme.txt")]         // not a .f90 file
     public void Resolve_InvalidInput_ShouldReturnNullAndWriteReason(string name)
     {
         // Arrange
-        Directory.CreateDirectory(Path.Combine(_workDir, "prazan_folder"));
+        Directory.CreateDirectory(Path.Combine(_workDir, "empty_folder"));
         WriteFile("readme.txt");
         var stderr = new StringWriter();
 

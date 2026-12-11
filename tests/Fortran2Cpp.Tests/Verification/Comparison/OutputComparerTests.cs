@@ -50,7 +50,7 @@ public class OutputComparerTests
     [InlineData("1 2 3", "1\t2\t3")]
     [InlineData("1 2 3", "1\n2\n3")]
     [InlineData("1 2\n3\n", "1 2\r\n3\r\n")]
-    [InlineData("           1           2           3\n", "1 2 3\n")] // gfortran uvlači brojeve
+    [InlineData("           1           2           3\n", "1 2 3\n")] // gfortran indents numbers
     [InlineData("1 2 3", "  1 2 3  \n\n")]
     public void Compare_DifferentWhitespace_ShouldMatch(string fortran, string cpp)
     {
@@ -74,7 +74,7 @@ public class OutputComparerTests
         result.IsMatch.ShouldBeTrue();
     }
 
-    // Razlika u tokenima
+    // Token differences
 
     [Theory]
     [InlineData("1 2 3", "9 2 3", 0, "1", "9")]
@@ -141,7 +141,7 @@ public class OutputComparerTests
         ShouldContainSingleError(DiagnosticCodes.OutputMismatch);
     }
 
-    // Izlazni kod
+    // Exit code
 
     [Theory]
     [InlineData(0, 1)]
@@ -177,7 +177,7 @@ public class OutputComparerTests
         result.IsMatch.ShouldBeTrue();
     }
 
-    // STOP poruka na stderr
+    // STOP message on stderr
 
     [Theory]
     [InlineData("STOP 2\n", "STOP 3\n", "STOP 2", "STOP 3")]
@@ -221,7 +221,7 @@ public class OutputComparerTests
     }
 
     [Theory]
-    [InlineData("Fortran runtime error: End of file\n", "f2c: kraj ulaza\n")]
+    [InlineData("Fortran runtime error: End of file\n", "f2c: end of input\n")]
     [InlineData("Note: floating-point exception\n", "")]
     [InlineData("", "upozorenje\n")]
     public void Compare_DifferentStderrWithoutStopMessage_ShouldMatch(string fortran, string cpp)
@@ -233,7 +233,7 @@ public class OutputComparerTests
         result.IsMatch.ShouldBeTrue();
     }
 
-    // Više razlika odjednom
+    // Several differences at once
 
     [Fact]
     public void Compare_AllThreeDiffer_ShouldReportEveryDifference()

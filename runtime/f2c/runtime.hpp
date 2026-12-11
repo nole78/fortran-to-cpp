@@ -1,10 +1,10 @@
 #ifndef F2C_RUNTIME_HPP
 #define F2C_RUNTIME_HPP
 
-// Jedini header koji generisani kod uključuje: #include "f2c/runtime.hpp".
+// The only header the generated code includes: #include "f2c/runtime.hpp".
 //
-// Runtime je pisan u standardnom C++20 (g++ 11 ili noviji, -std=c++20), bez spoljnih
-// zavisnosti, i samo od headera (nema .cpp fajlova), pa se samo kopira uz generisani projekat.
+// The runtime is written in standard C++20 (g++ 11 or newer, -std=c++20), without external
+// dependencies, and header-only (no .cpp files), so it is simply copied next to the generated project.
 
 #include "args.hpp"
 #include "array.hpp"

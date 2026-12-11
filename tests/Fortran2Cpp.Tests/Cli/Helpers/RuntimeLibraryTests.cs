@@ -4,9 +4,9 @@ using Shouldly;
 namespace Fortran2Cpp.Tests.Cli.Helpers;
 
 /// <summary>
-/// Runtime pored izvršnog fajla alata (<c>docs/odluke.md</c>, CLI #4): build kopira <c>runtime/f2c</c> u
-/// <c>f2c/</c> pored alata, a <c>convert -o</c> ga kopira u <c>&lt;folder&gt;/f2c/</c>, jer generisani kod
-/// ima <c>#include "f2c/runtime.hpp"</c>.
+/// The runtime next to the tool's executable (<c>docs/decisions.md</c>, CLI #4): the build copies <c>runtime/f2c</c> to
+/// <c>f2c/</c> next to the tool, and <c>convert -o</c> copies it to <c>&lt;folder&gt;/f2c/</c>, because the generated code
+/// has <c>#include "f2c/runtime.hpp"</c>.
 /// </summary>
 public sealed class RuntimeLibraryTests : IDisposable
 {
@@ -33,7 +33,7 @@ public sealed class RuntimeLibraryTests : IDisposable
         // Act
         var path = RuntimeLibrary.Locate();
 
-        // Assert: traži se u odnosu na alat, ne na folder iz kog je pokrenut
+        // Assert: it is looked up relative to the tool, not to the folder it was started from
         path.ShouldNotBeNull();
         path.ShouldStartWith(AppContext.BaseDirectory);
     }
@@ -54,7 +54,7 @@ public sealed class RuntimeLibraryTests : IDisposable
     [Fact]
     public void CopyTo_ExistingRuntime_ShouldOverwriteFiles()
     {
-        // Arrange: stari prevod u istom folderu
+        // Arrange: an old translation in the same folder
         var stale = Path.Combine(_workDir, "f2c", "runtime.hpp");
         Directory.CreateDirectory(Path.GetDirectoryName(stale)!);
         File.WriteAllText(stale, "// stara verzija");

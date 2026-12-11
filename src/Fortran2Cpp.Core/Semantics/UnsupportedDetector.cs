@@ -31,7 +31,7 @@ public static class UnsupportedDetector
         foreach (var stmt in unit.Body)
             CheckStatement(stmt, diag);
 
-        // Inače bi se npr. "integer, save :: n" u internoj proceduri tiho izgubio
+        // Otherwise e.g. "integer, save :: n" in an internal procedure would be silently lost
         foreach (var inner in unit.Contains)
             CheckUnit(inner, diag);
     }

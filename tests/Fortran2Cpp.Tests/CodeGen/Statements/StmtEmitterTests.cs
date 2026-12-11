@@ -10,18 +10,18 @@ using Shouldly;
 namespace Fortran2Cpp.Tests.CodeGen.Statements;
 
 /// <summary>
-/// Testovi za StmtEmitter u opsegu issue-a #14: <c>PRINT</c> → <c>Print() &lt;&lt; a &lt;&lt; b;</c>,
-/// <c>READ</c> → <c>Read() &gt;&gt; a &gt;&gt; b;</c> (odluke o runtime-u #7, imena bez <c>f2c::</c> po odluci
-/// o <c>using namespace f2c;</c>) i dodela sa konverzijom tipa (ugovor #11, TypeConversions, odluka od
-/// 2026-12-02 #6–#8), i u opsegu issue-a #15: IF / ELSE IF / ELSE, DO, DO WHILE, DO bez kontrole,
-/// EXIT → <c>break</c>, CYCLE → <c>continue</c>, CONTINUE bez efekta, i u opsegu issue-a #17 CALL, RETURN i
-/// STOP (u <c>StmtEmitterTests.Procedures.cs</c>). Ostale naredbe su van opsega i daju F2C4002 sa severity <c>Unsupported</c> (odluka od 2026-12-02 #1 i #2).
-/// Ponašanje DO petlje (broj prolaza, vrednost promenljive posle petlje) proveravaju E2E testovi
-/// u <c>EndToEnd/Phase1SamplesTests</c>, jer zavisi od izvršavanja, a ne od oblika koda.
+/// Tests for StmtEmitter in the scope of issue #14: <c>PRINT</c> → <c>Print() &lt;&lt; a &lt;&lt; b;</c>,
+/// <c>READ</c> → <c>Read() &gt;&gt; a &gt;&gt; b;</c> (runtime decisions #7, names without <c>f2c::</c> per the decision
+/// on <c>using namespace f2c;</c>) and assignment with type conversion (contract #11, TypeConversions, decision from
+/// 2026-12-02 #6–#8), and in the scope of issue #15: IF / ELSE IF / ELSE, DO, DO WHILE, DO without control,
+/// EXIT → <c>break</c>, CYCLE → <c>continue</c>, CONTINUE without effect, and in the scope of issue #17 CALL, RETURN and
+/// STOP (in <c>StmtEmitterTests.Procedures.cs</c>). Other statements are out of scope and give F2C4002 with severity <c>Unsupported</c> (decision from 2026-12-02 #1 and #2).
+/// The behavior of the DO loop (trip count, value of the variable after the loop) is checked by the E2E tests
+/// in <c>EndToEnd/Phase1SamplesTests</c>, because it depends on execution, not on the shape of the code.
 /// </summary>
 public partial class StmtEmitterTests
 {
-    // xUnit pravi novu instancu klase za svaki test, pa writer, bag i builder nisu deljeni između testova.
+    // xUnit creates a new class instance for every test, so the writer, bag and builder are not shared between tests.
     private readonly DiagnosticBag _diagnostics = new();
     private readonly CppWriter _writer = new();
     private readonly SemanticModelBuilder _builder = new();
@@ -33,8 +33,8 @@ public partial class StmtEmitterTests
     }
 
     /// <summary>
-    /// Emiter se pravi tek posle Arrange-a: <c>SemanticModelBuilder.Build()</c> kopira rečnike,
-    /// pa model napravljen ranije ne bi video tipove koje test kasnije doda.
+    /// The emitter is created only after Arrange: <c>SemanticModelBuilder.Build()</c> copies the dictionaries,
+    /// so a model built earlier would not see types the test adds later.
     /// </summary>
     private StmtEmitter CreateEmitter()
     {
@@ -42,7 +42,7 @@ public partial class StmtEmitterTests
         return new StmtEmitter(_writer, new ExprEmitter(_diagnostics, model), _diagnostics, model);
     }
 
-    /// <summary>Emituje naredbe redom, jednim emiterom, i vraća sve što je napisano.</summary>
+    /// <summary>Emits the statements in order, with one emitter, and returns everything that was written.</summary>
     private string Emit(params Stmt[] statements)
     {
         var emitter = CreateEmitter();
@@ -53,7 +53,7 @@ public partial class StmtEmitterTests
 
     private static SourceSpan L(int line) => new("test.f90", line, 1, line, 1);
 
-    // Pomoćne metode prave čvor i odmah upisuju njegov tip u model (ugovor #6), kao SemanticAnalyzer.
+    // Helper methods create a node and immediately record its type in the model (contract #6), like the SemanticAnalyzer.
 
     private Expr Int(long value)
     {
@@ -97,7 +97,7 @@ public partial class StmtEmitterTests
         return e;
     }
 
-    /// <summary>Deklariše promenljivu (ako već nije) i vraća NameExpr vezan za nju, sa njenim tipom.</summary>
+    /// <summary>Declares the variable (if not already declared) and returns a NameExpr bound to it, with its type.</summary>
     private NameExpr Var(string name, FortranType type)
     {
         var symbol = _program.Lookup(name)
@@ -107,7 +107,7 @@ public partial class StmtEmitterTests
         return e;
     }
 
-    /// <summary>Element niza <c>a(1)</c>: NameOrCall vrste ArrayElement, sa tipom elementa.</summary>
+    /// <summary>An array element <c>a(1)</c>: a NameOrCall of kind ArrayElement, with the element type.</summary>
     private NameOrCall Element(string name, FortranType elementType)
     {
         var arrayType = elementType.WithDims(new ArrayDim(Int(1), Int(10)));
@@ -128,7 +128,7 @@ public partial class StmtEmitterTests
         _ => throw new ArgumentOutOfRangeException(nameof(baseType)),
     };
 
-    /// <summary>Literal datog osnovnog tipa, za Theory testove koji idu kroz celu tabelu konverzija.</summary>
+    /// <summary>A literal of the given base type, for Theory tests that go through the whole conversion table.</summary>
     private Expr LiteralOf(BaseType baseType) => baseType switch
     {
         BaseType.Integer => Int(2),
@@ -155,7 +155,7 @@ public partial class StmtEmitterTests
     /// <code>
     /// print *, 'Zdravo, svete'
     /// </code>
-    /// Literal ide kao <c>"..."</c>: runtime ima overload za <c>const char*</c> (napomene za CodeGen).
+    /// The literal goes as <c>"..."</c>: the runtime has an overload for <c>const char*</c> (notes for CodeGen).
     /// </summary>
     [Fact]
     public void EmitPrint_StringLiteral_ShouldStreamQuotedLiteral()
@@ -174,7 +174,7 @@ public partial class StmtEmitterTests
     /// <code>
     /// print *, n, x, y
     /// </code>
-    /// Jedan privremeni Print po naredbi, stavke redom kao u izvoru (odluke o runtime-u #7).
+    /// One temporary Print per statement, items in source order (runtime decisions #7).
     /// </summary>
     [Fact]
     public void EmitPrint_SeveralItems_ShouldStreamEachInSourceOrder()
@@ -194,7 +194,7 @@ public partial class StmtEmitterTests
     /// <code>
     /// print *, 'povrsina =', a * b
     /// </code>
-    /// Stavka može biti izraz; prevodi ga ExprEmitter.
+    /// An item can be an expression; ExprEmitter translates it.
     /// </summary>
     [Fact]
     public void EmitPrint_ExpressionItem_ShouldStreamTranslatedExpression()
@@ -214,7 +214,7 @@ public partial class StmtEmitterTests
     /// <code>
     /// print *
     /// </code>
-    /// gfortran ispisuje praznu liniju. Print bez stavki je i dalje naredba: destruktor završava liniju.
+    /// gfortran prints an empty line. A Print without items is still a statement: the destructor ends the line.
     /// </summary>
     [Fact]
     public void EmitPrint_NoItems_ShouldEmitEmptyPrint()
@@ -254,7 +254,7 @@ public partial class StmtEmitterTests
     /// integer :: v(10)
     /// print *, v
     /// </code>
-    /// Ceo niz ispisuje runtime (<c>Print::operator&lt;&lt;</c> za <c>Array</c>).
+    /// The runtime prints the whole array (<c>Print::operator&lt;&lt;</c> for <c>Array</c>).
     /// </summary>
     [Fact]
     public void EmitPrint_WholeArray_ShouldStreamArray()
@@ -296,8 +296,8 @@ public partial class StmtEmitterTests
     /// <code>
     /// read *, a, b
     /// </code>
-    /// Jedan Read po naredbi: svaki READ počinje od nove linije ulaza (odluke o runtime-u #7),
-    /// pa se ciljevi iste naredbe ne smeju razbiti na više Read objekata.
+    /// One Read per statement: every READ starts from a new input line (runtime decisions #7),
+    /// so the targets of one statement must not be split across several Read objects.
     /// </summary>
     [Fact]
     public void EmitRead_SeveralTargets_ShouldUseSingleReadInSourceOrder()
@@ -366,7 +366,7 @@ public partial class StmtEmitterTests
     /// logical :: a
     /// a = .true.
     /// </code>
-    /// Isti tip: bez cast-a i bez dijagnostika.
+    /// The same type: no cast and no diagnostics.
     /// </summary>
     [Theory]
     [InlineData(BaseType.Integer, "a = 2;\n")]
@@ -391,7 +391,7 @@ public partial class StmtEmitterTests
     /// integer :: a, b, c
     /// c = a / b
     /// </code>
-    /// Desna strana je izraz; prevodi ga ExprEmitter (celobrojno deljenje ostaje <c>/</c> nad <c>int</c>).
+    /// The right-hand side is an expression; ExprEmitter translates it (integer division stays <c>/</c> on <c>int</c>).
     /// </summary>
     [Fact]
     public void EmitAssignment_ExpressionValue_ShouldAssignTranslatedExpression()
@@ -413,7 +413,7 @@ public partial class StmtEmitterTests
     /// character(len=20) :: ime
     /// ime = 'Anja'
     /// </code>
-    /// Različita dužina nije konverzija (TypeConversions: Same): FixedString sam dopunjava razmacima.
+    /// A different length is not a conversion (TypeConversions: Same): FixedString pads with blanks itself.
     /// </summary>
     [Fact]
     public void EmitAssignment_CharacterOfDifferentLength_ShouldAssignWithoutCast()
@@ -437,7 +437,7 @@ public partial class StmtEmitterTests
         { BaseType.DoublePrecision, BaseType.Integer, "a = static_cast<double>(2);\n" },
         // real :: a; a = 2.5d0
         { BaseType.Real, BaseType.DoublePrecision, "a = static_cast<float>(2.5e0);\n" },
-        // double precision :: a; a = 2.5 (literal ostaje REAL(4), kao u gfortranu)
+        // double precision :: a; a = 2.5 (the literal stays REAL(4), as in gfortran)
         { BaseType.DoublePrecision, BaseType.Real, "a = static_cast<double>(2.5f);\n" },
         // integer :: a; a = 2.5
         { BaseType.Integer, BaseType.Real, "a = static_cast<int>(2.5f);\n" },
@@ -460,7 +460,7 @@ public partial class StmtEmitterTests
     /// integer :: a
     /// a = 2.5d0
     /// </code>
-    /// TypeConversions daje Cast ili LossyCast: <c>static_cast</c> u tip leve strane (ugovor #11).
+    /// TypeConversions gives Cast or LossyCast: a <c>static_cast</c> to the type of the left-hand side (contract #11).
     /// </summary>
     [Theory]
     [MemberData(nameof(CastAssignments))]
@@ -482,7 +482,7 @@ public partial class StmtEmitterTests
     /// real :: x
     /// x = n * 2
     /// </code>
-    /// Fortran prvo računa <c>n * 2</c> celobrojno, pa tek onda konvertuje: cast obuhvata ceo izraz.
+    /// Fortran first computes <c>n * 2</c> as an integer and only then converts: the cast covers the whole expression.
     /// </summary>
     [Fact]
     public void EmitAssignment_CompositeValueOfDifferentType_ShouldCastWholeExpression()
@@ -513,8 +513,8 @@ public partial class StmtEmitterTests
     /// integer :: a
     /// a = .true.
     /// </code>
-    /// gfortranovo proširenje: TypeConversions daje Implicit, pa ide bez cast-a i bez upozorenja
-    /// (odluka od 2026-12-02 #8).
+    /// gfortran's extension: TypeConversions gives Implicit, so there is no cast and no warning
+    /// (decision from 2026-12-02 #8).
     /// </summary>
     [Theory]
     [MemberData(nameof(IntegerLogicalAssignments))]
@@ -555,8 +555,8 @@ public partial class StmtEmitterTests
     /// a = 2
     /// ...
     /// </code>
-    /// gfortran ove parove odbija, pa ih odbija SemanticAnalyzer (F2C2006). Ako ipak stignu do CodeGen-a,
-    /// to je bug u alatu: izuzetak, a ne tiho pogrešan C++ (odluka od 2026-12-02 #6).
+    /// gfortran rejects these pairs, so the SemanticAnalyzer rejects them (F2C2006). If they reach CodeGen anyway,
+    /// it is a bug in the tool: an exception, not silently wrong C++ (decision from 2026-12-02 #6).
     /// </summary>
     [Theory]
     [MemberData(nameof(InvalidAssignments))]
@@ -597,7 +597,7 @@ public partial class StmtEmitterTests
     /// real :: a(10)
     /// a(1) = 2
     /// </code>
-    /// Konverzija ide u tip elementa (ugovor #11).
+    /// The conversion goes to the element type (contract #11).
     /// </summary>
     [Fact]
     public void EmitAssignment_ArrayElementOfDifferentType_ShouldCastToElementType()
@@ -613,13 +613,13 @@ public partial class StmtEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // Operacije nad celim nizom (odluka „Nizovi u CodeGen-u” #3)
+    // Whole-array operations (decision "Arrays in CodeGen" #3)
     // ---------------------------------------------------------------------
 
     private static FortranType IntegerArray => FortranType.Integer.WithDims(
         new ArrayDim(new IntLiteral(1, "1", L(1)), new IntLiteral(10, "10", L(1))));
 
-    /// <summary>Ime celog niza <c>integer :: v(10)</c>.</summary>
+    /// <summary>The name of a whole array <c>integer :: v(10)</c>.</summary>
     private NameExpr ArrayVar(string name) => Var(name, IntegerArray);
 
     /// <summary>
@@ -628,7 +628,7 @@ public partial class StmtEmitterTests
     /// v = 0
     /// v = w
     /// </code>
-    /// <c>v = w</c> bi u C++-u kopirao i granice od <c>w</c>, pa se ne piše ništa.
+    /// In C++ <c>v = w</c> would also copy the bounds of <c>w</c>, so nothing is written.
     /// </summary>
     [Theory]
     [InlineData("scalar")]
@@ -651,7 +651,7 @@ public partial class StmtEmitterTests
     /// integer :: v(10)
     /// v = [1, 2, 3]
     /// </code>
-    /// Konstruktor se prevodi samo kao inicijalizator u deklaraciji; ovo je dodela celom nizu.
+    /// A constructor is translated only as an initializer in a declaration; this is an assignment to the whole array.
     /// </summary>
     [Fact]
     public void EmitAssignment_ArrayConstructorIntoArray_ShouldReportCodeGenUnsupported()
@@ -705,7 +705,7 @@ public partial class StmtEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // Dijagnostike dodele (odluka od 2026-12-02 #7)
+    // Assignment diagnostics (decision from 2026-12-02 #7)
     // ---------------------------------------------------------------------
 
     /// <summary>
@@ -715,8 +715,8 @@ public partial class StmtEmitterTests
     /// integer :: a
     /// a = 2.5d0
     /// </code>
-    /// Odsecanje decimala menja vrednost: F2C4001 Warning, na mestu naredbe. Upozorenje ne blokira
-    /// generisanje, pa se dodela i dalje piše.
+    /// Truncating the decimals changes the value: F2C4001 Warning, at the statement. The warning does not block
+    /// generation, so the assignment is still written.
     /// </summary>
     [Theory]
     [InlineData(BaseType.Real)]
@@ -742,7 +742,7 @@ public partial class StmtEmitterTests
         { BaseType.Real, BaseType.Integer },
         { BaseType.DoublePrecision, BaseType.Integer },
         { BaseType.DoublePrecision, BaseType.Real },
-        // double → real gubi samo preciznost (odluka #7)
+        // double → real loses only precision (decision #7)
         { BaseType.Real, BaseType.DoublePrecision },
         { BaseType.Integer, BaseType.Integer },
     };
@@ -776,10 +776,10 @@ public partial class StmtEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // Naredbe van opsega #14 (F2C4002, odluke za CodeGen 2026-12-01 #1 i #2)
+    // Statements outside the scope of #14 (F2C4002, CodeGen decisions 2026-12-01 #1 and #2)
     // ---------------------------------------------------------------------
 
-    /// <summary>Naredbe koje StmtEmitter prevodi posle issue-a #14, #15 i #17. Ostale moraju da daju F2C4002.</summary>
+    /// <summary>The statements StmtEmitter translates after issues #14, #15 and #17. The others must give F2C4002.</summary>
     private static readonly Type[] SupportedStatements =
     [
         typeof(PrintStmt), typeof(ReadStmt), typeof(Assignment),
@@ -788,7 +788,7 @@ public partial class StmtEmitterTests
         typeof(CallStmt), typeof(ReturnStmt), typeof(StopStmt),
     ];
 
-    /// <summary>Svaki konkretan Stmt record koji StmtEmitter još ne prevodi, otkriven preko reflection-a.</summary>
+    /// <summary>Every concrete Stmt record that StmtEmitter does not translate yet, found through reflection.</summary>
     public static TheoryData<Type> UnsupportedStatementTypes()
     {
         var data = new TheoryData<Type>();
@@ -803,11 +803,11 @@ public partial class StmtEmitterTests
             .OrderBy(t => t.Name, StringComparer.Ordinal);
 
     /// <summary>
-    /// Reflection test iz issue-a #14 (ugovor #15: <c>switch</c> ne proverava potpunost). Za svaki
-    /// konkretan Stmt koji nije u <see cref="SupportedStatements"/> (UnsupportedStmt
-    /// i svaki novi record koji se doda u AST) emiter mora da prijavi F2C4002 Unsupported na mestu
-    /// naredbe, a ne da je tiho preskoči. Čvor se pravi bez konstruktora: emiter za nepodržanu naredbu
-    /// sme da pročita samo tip i Span.
+    /// Reflection test from issue #14 (contract #15: <c>switch</c> does not check exhaustiveness). For every
+    /// concrete Stmt that is not in <see cref="SupportedStatements"/> (UnsupportedStmt
+    /// and every new record added to the AST) the emitter must report F2C4002 Unsupported at the
+    /// statement, not silently skip it. The node is created without a constructor: the emitter for an unsupported statement
+    /// may read only the type and Span.
     /// </summary>
     [Theory]
     [MemberData(nameof(UnsupportedStatementTypes))]
@@ -825,8 +825,8 @@ public partial class StmtEmitterTests
     }
 
     /// <summary>
-    /// Čuva reflection test od toga da prođe naprazno: ako bi ConcreteStatementTypes vratio samo
-    /// podržane naredbe (npr. pogrešan assembly), Theory iznad ne bi imao nijedan slučaj.
+    /// Keeps the reflection test from passing vacuously: if ConcreteStatementTypes returned only
+    /// supported statements (e.g. the wrong assembly), the Theory above would have no cases.
     /// </summary>
     [Fact]
     public void ConcreteStatementTypes_ShouldIncludeSupportedAndOutOfScopeStatements()
@@ -848,8 +848,8 @@ public partial class StmtEmitterTests
     /// common /c/ x
     /// print *, 2
     /// </code>
-    /// Jedan prolaz prijavljuje sve nepodržane naredbe, a emitovanje se nastavlja posle njih
-    /// (odluke za CodeGen 2026-12-01 #2).
+    /// One pass reports all unsupported statements, and emitting continues after them
+    /// (CodeGen decisions 2026-12-01 #2).
     /// </summary>
     [Fact]
     public void Emit_SeveralUnsupportedStatements_ShouldReportEachAndContinue()
@@ -880,7 +880,7 @@ public partial class StmtEmitterTests
     /// a = 1
     /// print *, a
     /// </code>
-    /// unutar <c>int main()</c>. Uvlačenje je posao CppWriter-a; emiter piše jednu naredbu po liniji.
+    /// inside <c>int main()</c>. Indentation is CppWriter's job; the emitter writes one statement per line.
     /// </summary>
     [Fact]
     public void Emit_InsideOpenBlock_ShouldWriteOneIndentedLinePerStatement()

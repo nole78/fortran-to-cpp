@@ -8,14 +8,14 @@ using Fortran2Cpp.Core.Semantics;
 namespace Fortran2Cpp.Core.CodeGen.Declarations;
 
 /// <summary>
-/// Piše C++ deklaraciju jedne promenljive iz <see cref="VariableSymbol"/>-a (odluke.md, 2026-12-02, #1 i #2).
-/// Tip, vrsta i inicijalizator dolaze iz <c>SemanticModel</c>-a, ne iz <c>TypeDecl</c> čvora, pa se
-/// deklarišu i implicitno tipizovane promenljive. Gde deklaracija završava i koje se promenljive
-/// preskaču (<c>Dummy</c>) bira pozivalac (<see cref="CodeGenerator"/>).
+/// Writes the C++ declaration of one variable from a <see cref="VariableSymbol"/> (decisions.md, 2026-12-02, #1 and #2).
+/// The type, kind and initializer come from the <c>SemanticModel</c>, not from the <c>TypeDecl</c> node, so
+/// implicitly typed variables are declared too. Where the declaration ends up and which variables are
+/// skipped (<c>Dummy</c>) is chosen by the caller (<see cref="CodeGenerator"/>).
 /// </summary>
 /// <remarks>
-/// Izuzeci u ovoj klasi su samo za grane do kojih korisnikov ulaz ne može da stigne, jer ga ranije faze
-/// odbijaju (ugovor #8). Takva grana znači bug u alatu, pa se ne prijavljuje preko <c>DiagnosticBag</c>-a.
+/// Exceptions in this class are only for branches that user input cannot reach, because earlier phases
+/// reject it (contract #8). Such a branch means a bug in the tool, so it is not reported through the <c>DiagnosticBag</c>.
 /// </remarks>
 public partial class DeclEmitter(
     CppWriter writer,
@@ -24,17 +24,17 @@ public partial class DeclEmitter(
     SemanticModel model)
 {
     /// <summary>
-    /// Piše jednu liniju deklaracije. Promenljiva bez inicijalizatora kreće od nule, <c>PARAMETER</c> postaje
-    /// <c>constexpr</c> (string <c>const</c>), a inicijalizator drugog tipa se konvertuje po
-    /// <see cref="TypeConversions"/> (odluke #6–#8). Niz piše <see cref="EmitArray"/>.
+    /// Writes one declaration line. A variable without an initializer starts at zero, a <c>PARAMETER</c> becomes
+    /// <c>constexpr</c> (a string <c>const</c>), and an initializer of another type is converted according to
+    /// <see cref="TypeConversions"/> (decisions #6–#8). <see cref="EmitArray"/> writes arrays.
     /// </summary>
     /// <exception cref="NotSupportedException">
-    /// Inicijalizator tipa koji se ne može upisati u promenljivu (<see cref="ConversionKind.Invalid"/>), ili
-    /// string bez dužine (<c>len=*</c>). Oba mora da odbije SemanticAnalyzer, vidi <see cref="GetBasicInitializer"/>
-    /// i <see cref="GetStringInitializer"/>.
+    /// An initializer of a type that cannot be stored in the variable (<see cref="ConversionKind.Invalid"/>), or
+    /// a string without a length (<c>len=*</c>). SemanticAnalyzer must reject both, see <see cref="GetBasicInitializer"/>
+    /// and <see cref="GetStringInitializer"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// Inicijalizator nema tip u modelu (<c>SemanticModel.GetType</c>, ugovor #6): bug analizatora.
+    /// The initializer has no type in the model (<c>SemanticModel.GetType</c>, contract #6): an analyzer bug.
     /// </exception>
     public void Emit(VariableSymbol decl)
     {   
@@ -56,11 +56,11 @@ public partial class DeclEmitter(
     }
 
     /// <summary>
-    /// Piše skalar brojevnog ili logičkog tipa kao <c>T ime = vrednost;</c>, a konstantu kao
-    /// <c>constexpr T ime = vrednost;</c>. Konstanta koja zavisi od host konstante je <c>const</c>, jer je
-    /// host konstanta u internoj proceduri parametar, a ne konstantan izraz.
+    /// Writes a numeric or logical scalar as <c>T name = value;</c>, and a constant as
+    /// <c>constexpr T name = value;</c>. A constant that depends on a host constant is <c>const</c>, because
+    /// the host constant is a parameter in an internal procedure, not a constant expression.
     /// </summary>
-    /// <exception cref="NotSupportedException">Isto kao <see cref="GetBasicInitializer"/>.</exception>
+    /// <exception cref="NotSupportedException">Same as <see cref="GetBasicInitializer"/>.</exception>
     private void EmitBasic(VariableSymbol decl)
     {
         var line = new StringBuilder(Storage(decl));
@@ -74,28 +74,28 @@ public partial class DeclEmitter(
         writer.WriteLine(line.ToString());
     }
 
-    // Lokalna promenljiva sa SAVE semantikom čuva vrednost između poziva
+    // A local variable with SAVE semantics keeps its value between calls
     private static string Storage(VariableSymbol decl) => decl.IsSaved ? "static " : "";
 
-    // Da li se vrednost konstante zna pri prevođenju C++-a: koristi samo konstante iste jedinice
+    // Whether the constant's value is known when the C++ is compiled: it uses only constants of the same unit
     private bool IsCompileTime(VariableSymbol constant) =>
         constant.Initializer is null || AstWalker.SubExpressions(constant.Initializer).All(expr =>
             model.GetSymbol(expr) is not VariableSymbol used
             || (used.Owner == constant.Owner && used.Kind == VariableKind.NamedConstant && IsCompileTime(used)));
 
     /// <summary>
-    /// Vraća desnu stranu deklaracije skalara, ili početnu vrednost elemenata niza. Bez inicijalizatora je to nula tog tipa
-    /// (<see cref="GetDefault"/>). Sa inicijalizatorom odlučuje <see cref="TypeConversions"/>:
-    /// <c>Same</c> i <c>Implicit</c> (integer ↔ logical) pišu izraz bez izmene, <c>Cast</c> ga omota u
-    /// <c>static_cast</c>, a <c>LossyCast</c> uz to prijavljuje F2C4001 (<see cref="WarnLossy"/>).
+    /// Returns the right-hand side of a scalar declaration, or the initial value of array elements. Without an initializer it is the zero of that type
+    /// (<see cref="GetDefault"/>). With an initializer <see cref="TypeConversions"/> decides:
+    /// <c>Same</c> and <c>Implicit</c> (integer ↔ logical) write the expression unchanged, <c>Cast</c> wraps it in
+    /// <c>static_cast</c>, and <c>LossyCast</c> also reports F2C4001 (<see cref="WarnLossy"/>).
     /// </summary>
-    /// <param name="type">C++ tip promenljive, već izračunat preko <see cref="TypeMapper"/>.</param>
+    /// <param name="type">The variable's C++ type, already computed through <see cref="TypeMapper"/>.</param>
     /// <exception cref="NotSupportedException">
-    /// Za <see cref="ConversionKind.Invalid"/> (npr. <c>real :: x = .true.</c>). gfortran takav par odbija, pa ga
-    /// mora odbiti i SemanticAnalyzer (F2C2006), a CodeGen se tada ne pokreće (ugovor #8).
+    /// For <see cref="ConversionKind.Invalid"/> (e.g. <c>real :: x = .true.</c>). gfortran rejects such a pair, so
+    /// SemanticAnalyzer must reject it too (F2C2006), and then CodeGen does not run (contract #8).
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Za vrednost <see cref="ConversionKind"/> koja nije imenovana u enumu (nevažeći cast). Greška u kodu alata.
+    /// For a <see cref="ConversionKind"/> value that is not named in the enum (an invalid cast). A bug in the tool's code.
     /// </exception>
     private string GetBasicInitializer(VariableSymbol decl, string type)
     {
@@ -105,13 +105,13 @@ public partial class DeclEmitter(
     }
 
     /// <summary>
-    /// Piše <paramref name="value"/> kao vrednost tipa promenljive (za niz: tipa elementa), po
+    /// Writes <paramref name="value"/> as a value of the variable's type (for an array: the element type), according to
     /// <see cref="TypeConversions"/>.
     /// </summary>
-    /// <param name="type">C++ tip vrednosti koja se dobija.</param>
-    /// <param name="warnAt">Mesto upozorenja F2C4001 kod <c>LossyCast</c>.</param>
-    /// <exception cref="NotSupportedException">Isto kao <see cref="GetBasicInitializer"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Isto kao <see cref="GetBasicInitializer"/>.</exception>
+    /// <param name="type">The C++ type of the resulting value.</param>
+    /// <param name="warnAt">Where the F2C4001 warning goes for <c>LossyCast</c>.</param>
+    /// <exception cref="NotSupportedException">Same as <see cref="GetBasicInitializer"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Same as <see cref="GetBasicInitializer"/>.</exception>
     private string Convert(VariableSymbol decl, Expr value, string type, SourceSpan warnAt)
     {
         var valueType = model.GetType(value);
@@ -128,12 +128,12 @@ public partial class DeclEmitter(
     }
 
     /// <summary>
-    /// Nula za tip promenljive bez inicijalizatora: gfortran promenljive glavnog programa kreću od nule,
-    /// a lokalne promenljive u C++-u nisu inicijalizovane (odluke.md, napomene za CodeGen).
+    /// Zero for the type of a variable without an initializer: gfortran main program variables start at zero,
+    /// while local variables in C++ are not initialized (decisions.md, notes for CodeGen).
     /// </summary>
     /// <exception cref="NotSupportedException">
-    /// Za niz ili tip koji nije broj ni logical. Niz ide kroz <see cref="EmitArray"/>, a string ide kroz
-    /// <see cref="GetStringInitializer"/>, pa se ovo dešava samo pri grešci u kodu alata.
+    /// For an array or a type that is neither a number nor logical. Arrays go through <see cref="EmitArray"/>, and strings go through
+    /// <see cref="GetStringInitializer"/>, so this happens only on a bug in the tool's code.
     /// </exception>
     private static string GetDefault(FortranType type)
     {
@@ -149,13 +149,13 @@ public partial class DeclEmitter(
         };
     }
     /// <summary>
-    /// Real/double u integer (<see cref="ConversionKind.LossyCast"/>): prijavljuje <c>LossyConversion</c>
-    /// (F2C4001, Warning, odluka #7) i vraća <c>static_cast</c>. Cast odseca decimale (<c>2.7</c> → <c>2</c>)
-    /// isto kao gfortran, pa je izlaz ispravan, a upozorenje ne blokira generisanje.
+    /// Real/double to integer (<see cref="ConversionKind.LossyCast"/>): reports <c>LossyConversion</c>
+    /// (F2C4001, Warning, decision #7) and returns a <c>static_cast</c>. The cast drops the fraction (<c>2.7</c> → <c>2</c>)
+    /// the same way gfortran does, so the output is correct, and the warning does not block generation.
     /// </summary>
     private string WarnLossy(string type, FortranType valueType, VariableSymbol decl, Expr value, SourceSpan warnAt)
     {
-        diagnostics.Warning(DiagnosticCodes.LossyConversion,$"Konverzija sa gubitcima iz {valueType} u {decl.Type}", warnAt);
+        diagnostics.Warning(DiagnosticCodes.LossyConversion,$"Lossy conversion from {valueType} to {decl.Type}", warnAt);
         return $"static_cast<{type}>({exprEmitter.Emit(value)})";
     }
 }

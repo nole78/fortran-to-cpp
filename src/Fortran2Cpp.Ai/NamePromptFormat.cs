@@ -5,8 +5,8 @@ using Microsoft.Extensions.AI;
 namespace Fortran2Cpp.Ai;
 
 /// <summary>
-/// Prompt i JSON odgovor za predloge imena. Model vidi samo id-eve (v1, v2...), a mapiranje
-/// id → <see cref="Symbol"/> drži ovaj kod. Tekstovi promptova su u folderu Prompts.
+/// The prompt and JSON response for name suggestions. The model sees only ids (v1, v2...), and the
+/// id → <see cref="Symbol"/> mapping is kept by this code. The prompt texts are in the Prompts folder.
 /// </summary>
 public sealed class NamePromptFormat(string source) : IUnitPromptFormat
 {
@@ -48,14 +48,14 @@ public sealed class NamePromptFormat(string source) : IUnitPromptFormat
         foreach (var (id, name) in ReadRenames(response))
         {
             if (bySymbolId.TryGetValue(id, out var symbol))
-                result.TryAdd(symbol, name);              // ponovljen id: važi prvi
+                result.TryAdd(symbol, name);              // repeated id: the first one wins
         }
 
         return result;
     }
 
     /// <summary>
-    /// Tolerantno čitanje: ograde (```json) i tekst oko JSON-a se ignorišu, a loš odgovor daje prazan spisak.
+    /// Lenient parsing: fences (```json) and text around the JSON are ignored, and a bad response gives an empty list.
     /// </summary>
     internal static IEnumerable<(string Id, string Name)> ReadRenames(string text)
     {

@@ -8,12 +8,12 @@ using Xunit;
 namespace Fortran2Cpp.Tests.Semantics;
 
 /// <summary>
-/// Semantika proverena na prostim programima iz korpusa (01–05): jedinica, tabela simbola
-/// (ime, tip, vrsta) i to da ispravni programi nemaju nijednu dijagnostiku.
+/// Semantics checked on simple programs from the corpus (01–05): the unit, the symbol table
+/// (name, type, kind), and that valid programs have no diagnostics at all.
 /// </summary>
 public class SemanticAnalyzerCorpusTests
 {
-    /// <summary>Rezultat analize jednog programa iz korpusa.</summary>
+    /// <summary>The analysis result of one corpus program.</summary>
     private sealed record Analyzed(CompilationUnit Ast, SemanticModel Model, DiagnosticBag Diagnostics);
 
     private static Analyzed AnalyzeSample(string fileName)
@@ -49,7 +49,7 @@ public class SemanticAnalyzerCorpusTests
         }
     }
 
-    /// <summary>01_hello: program bez promenljiva.</summary>
+    /// <summary>01_hello: a program without variables.</summary>
     [Fact]
     public void Analyze_Hello_HasProgramUnitWithoutVariables()
     {
@@ -76,7 +76,7 @@ public class SemanticAnalyzerCorpusTests
         ShouldHaveIntegerLocals(r.Model.Units[0], "a", "b", "c");
     }
 
-    /// <summary>03_if: integer :: x; uslovi su logical.</summary>
+    /// <summary>03_if: integer :: x; the conditions are logical.</summary>
     [Fact]
     public void Analyze_If_DeclaresIntegerAndAcceptsConditions()
     {
@@ -88,7 +88,7 @@ public class SemanticAnalyzerCorpusTests
         ShouldHaveIntegerLocals(r.Model.Units[0], "x");
     }
 
-    /// <summary>04_do: integer :: i, s; promenljiva petlje, mod, exit i cycle unutar petlje.</summary>
+    /// <summary>04_do: integer :: i, s; the loop variable, mod, exit and cycle inside the loop.</summary>
     [Fact]
     public void Analyze_Do_DeclaresLoopVariablesAndResolvesMod()
     {
@@ -100,7 +100,7 @@ public class SemanticAnalyzerCorpusTests
         ShouldHaveIntegerLocals(r.Model.Units[0], "i", "s");
     }
 
-    /// <summary>05_do_while: integer :: n, steps; do while sa logičkim uslovom.</summary>
+    /// <summary>05_do_while: integer :: n, steps; do while with a logical condition.</summary>
     [Fact]
     public void Analyze_DoWhile_DeclaresIntegers()
     {
@@ -113,8 +113,8 @@ public class SemanticAnalyzerCorpusTests
     }
 
     /// <summary>
-    /// Svaki entitet iz deklaracije u 02_aritmetika je vezan za svoju promenljivu
-    /// (David čita simbol po čvoru deklaracije).
+    /// Every entity from a declaration in 02_aritmetika is bound to its variable
+    /// (the back end reads the symbol by the declaration node).
     /// </summary>
     [Fact]
     public void Analyze_Arithmetic_EveryDeclaredEntityIsBoundToVariable()

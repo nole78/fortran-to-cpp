@@ -18,7 +18,7 @@ public class SemanticAnalyzerExpressionTests
         return (model, diag, ast);
     }
 
-    /// <summary>Desna strana prve naredbe dodele u glavnom programu.</summary>
+    /// <summary>The right-hand side of the first assignment in the main program.</summary>
     private static Expr FirstValue(CompilationUnit ast) =>
         ast.Units[0].Body.OfType<Assignment>().First().Value;
 
@@ -63,7 +63,7 @@ public class SemanticAnalyzerExpressionTests
         model.GetType(FirstValue(ast)).Base.ShouldBe(expected);
     }
 
-    /// <summary>Relacioni i logički operatori daju logical.</summary>
+    /// <summary>Relational and logical operators give logical.</summary>
     [Theory]
     [InlineData("1 < 2")]
     [InlineData("1.0 >= 2")]
@@ -82,7 +82,7 @@ public class SemanticAnalyzerExpressionTests
         model.GetType(FirstValue(ast)).Base.ShouldBe(BaseType.Logical);
     }
 
-    /// <summary>Svaki podizraz ima tip, uključujući zagrade i operande.</summary>
+    /// <summary>Every subexpression has a type, including parentheses and operands.</summary>
     [Fact]
     public void Analyze_NestedExpression_EverySubexpressionHasType()
     {
@@ -101,7 +101,7 @@ public class SemanticAnalyzerExpressionTests
         model.GetType(mul.Right).Base.ShouldBe(BaseType.Real);
     }
 
-    /// <summary>Niz u izrazu zadržava rang: niz + skalar je niz.</summary>
+    /// <summary>An array in an expression keeps its rank: array + scalar is an array.</summary>
     [Fact]
     public void Analyze_ArrayPlusScalar_IsArray()
     {
@@ -116,7 +116,7 @@ public class SemanticAnalyzerExpressionTests
         model.GetType(FirstValue(ast)).Rank.ShouldBe(1);
     }
 
-    /// <summary>a(i) gde je a niz → ArrayElement, tip elementa.</summary>
+    /// <summary>a(i) where a is an array → ArrayElement, the element type.</summary>
     [Fact]
     public void Analyze_ArrayAccess_IsArrayElement()
     {
@@ -134,7 +134,7 @@ public class SemanticAnalyzerExpressionTests
         model.GetType(call).Base.ShouldBe(BaseType.Real);
     }
 
-    /// <summary>f(x) gde je f funkcija iz fajla → FunctionCall, tip je tip rezultata.</summary>
+    /// <summary>f(x) where f is a function from the file → FunctionCall, the type is the result type.</summary>
     [Fact]
     public void Analyze_FunctionCall_IsFunctionCallWithResultType()
     {
@@ -153,7 +153,7 @@ public class SemanticAnalyzerExpressionTests
         model.GetSymbol(call).ShouldBeOfType<UnitSymbol>();
     }
 
-    /// <summary>Intrinsic mod(i, 2) je poziv bez simbola, a tip je integer.</summary>
+    /// <summary>The intrinsic mod(i, 2) is a call without a symbol, and the type is integer.</summary>
     [Fact]
     public void Analyze_IntrinsicMod_IsFunctionCallWithoutSymbol()
     {
@@ -172,7 +172,7 @@ public class SemanticAnalyzerExpressionTests
         model.GetType(call).Base.ShouldBe(BaseType.Integer);
     }
 
-    /// <summary>Nepoznata funkcija nije greška koja ruši analizu: prijavljuje se kao nepodržano.</summary>
+    /// <summary>An unknown function is not an error that breaks the analysis: it is reported as unsupported.</summary>
     [Fact]
     public void Analyze_UnknownFunction_ReportsUnsupported()
     {
@@ -187,7 +187,7 @@ public class SemanticAnalyzerExpressionTests
         diag.HasErrors.ShouldBeFalse();
     }
 
-    /// <summary>F2C2005: pogrešan broj argumenata funkcije.</summary>
+    /// <summary>F2C2005: wrong number of function arguments.</summary>
     [Fact]
     public void Analyze_FunctionWithWrongArgCount_ReportsF2C2005()
     {
@@ -202,7 +202,7 @@ public class SemanticAnalyzerExpressionTests
         Has(diag, DiagnosticCodes.ArgumentCountMismatch).ShouldBeTrue();
     }
 
-    /// <summary>F2C2005: indeksiranje niza sa pogrešnim brojem indeksa.</summary>
+    /// <summary>F2C2005: indexing an array with the wrong number of indices.</summary>
     [Fact]
     public void Analyze_ArrayWithWrongRank_ReportsF2C2005()
     {
@@ -216,7 +216,7 @@ public class SemanticAnalyzerExpressionTests
         Has(diag, DiagnosticCodes.ArgumentCountMismatch).ShouldBeTrue();
     }
 
-    /// <summary>F2C2006: argument pogrešnog tipa (integer umesto real).</summary>
+    /// <summary>F2C2006: an argument of the wrong type (integer instead of real).</summary>
     [Fact]
     public void Analyze_ArgumentOfWrongType_ReportsF2C2006()
     {
@@ -231,7 +231,7 @@ public class SemanticAnalyzerExpressionTests
         Has(diag, DiagnosticCodes.TypeMismatch).ShouldBeTrue();
     }
 
-    /// <summary>F2C2006: character + integer, uslov koji nije logical.</summary>
+    /// <summary>F2C2006: character + integer, a condition that is not logical.</summary>
     [Theory]
     [InlineData("program p\ncharacter(len=3) :: s\ns = 'a' + 1\nend program p")]
     [InlineData("program p\nif (1) then\nend if\nend program p")]
@@ -259,7 +259,7 @@ public class SemanticAnalyzerExpressionTests
         diag.HasErrors.ShouldBeFalse();
     }
 
-    /// <summary>F2C2004: dodela konstanti.</summary>
+    /// <summary>F2C2004: assignment to a constant.</summary>
     [Fact]
     public void Analyze_AssignToParameter_ReportsF2C2004()
     {
@@ -273,7 +273,7 @@ public class SemanticAnalyzerExpressionTests
         Has(diag, DiagnosticCodes.AssignToParameter).ShouldBeTrue();
     }
 
-    /// <summary>Granice niza (<c>a(n)</c> sa parametrom n) dobijaju tip, a konstantan izraz vrednost.</summary>
+    /// <summary>Array bounds (<c>a(n)</c> with parameter n) get a type, and a constant expression gets a value.</summary>
     [Fact]
     public void Analyze_ArrayBounds_HaveTypesAndConstantValues()
     {
@@ -290,7 +290,7 @@ public class SemanticAnalyzerExpressionTests
         model.GetConstantValue(upper).ShouldBe(8L);
     }
 
-    /// <summary>Redosled deklaracija ne sme da bude bitan: granica je dummy koji se deklariše kasnije.</summary>
+    /// <summary>Declaration order must not matter: the bound is a dummy declared later.</summary>
     [Fact]
     public void Analyze_DimensionUsesLaterDeclaredDummy_NoImplicitNone()
     {
@@ -306,7 +306,7 @@ public class SemanticAnalyzerExpressionTests
         model.Units[0].Lookup("n")!.IsImplicitlyTyped.ShouldBeFalse();
     }
 
-    /// <summary>Poziv potprograma iz fajla: veže se za jedinicu i proverava broj argumenata.</summary>
+    /// <summary>A call to a subroutine from the file: binds to the unit and checks the number of arguments.</summary>
     [Fact]
     public void Analyze_CallStatement_BindsSubroutineAndChecksCount()
     {

@@ -7,8 +7,8 @@ using Shouldly;
 namespace Fortran2Cpp.Tests.Verification;
 
 /// <summary>
-/// Testovi za ProgramRunner. Programi koji se pokreću prave se pravim kompajlerima,
-/// pa testovi traže g++ i gfortran.
+/// Tests for ProgramRunner. The programs that are run are built with real compilers,
+/// so the tests need g++ and gfortran.
 /// </summary>
 [Trait("Category", "E2E")]
 public sealed class ProgramRunnerTests : IDisposable
@@ -49,7 +49,7 @@ public sealed class ProgramRunnerTests : IDisposable
 
     public void Dispose() => Directory.Delete(_workDir, recursive: true);
 
-    // Izlaz i izlazni kod
+    // Output and exit code
 
     [Fact]
     public async Task Run_ProgramWritesToStdout_ShouldCaptureStdout()
@@ -57,14 +57,14 @@ public sealed class ProgramRunnerTests : IDisposable
         // Arrange
         var program = await BuildCpp("""
             #include <iostream>
-            int main() { std::cout << "prvi\ndrugi\n"; return 0; }
+            int main() { std::cout << "first\nsecond\n"; return 0; }
             """);
 
         // Act
         var output = await CreateRunner().Run(program, EnoughTime);
 
         // Assert
-        Normalize(output.StdOut).ShouldBe("prvi\ndrugi\n");
+        Normalize(output.StdOut).ShouldBe("first\nsecond\n");
         output.StdErr.ShouldBeEmpty();
     }
 
@@ -123,7 +123,7 @@ public sealed class ProgramRunnerTests : IDisposable
     [InlineData(2)]
     public async Task Run_ProgramExits_ShouldNotAddDiagnostics(int exitCode)
     {
-        // Arrange: izlazni kod različit od 0 je očekivano ponašanje (STOP, loš ulaz)
+        // Arrange: an exit code other than 0 is expected behavior (STOP, bad input)
         var program = await BuildCpp($"int main() {{ return {exitCode}; }}");
 
         // Act
@@ -153,7 +153,7 @@ public sealed class ProgramRunnerTests : IDisposable
     [Fact]
     public async Task Run_LargeOutputOnBothStreams_ShouldCaptureAllWithoutDeadlock()
     {
-        // Arrange: po 1 MB na oba izlaza, naizmenično, više od bafera pipe-a
+        // Arrange: 1 MB on both outputs, alternating, more than the pipe buffer
         var program = await BuildCpp("""
             #include <cstdio>
             int main()
@@ -192,7 +192,7 @@ public sealed class ProgramRunnerTests : IDisposable
         output.StdErr.ShouldContain("STOP 2");
     }
 
-    // Ulaz
+    // Input
 
     [Fact]
     public async Task Run_InputFileGiven_ShouldPassItsContentToStdin()
@@ -228,7 +228,7 @@ public sealed class ProgramRunnerTests : IDisposable
     [InlineData("")]
     public async Task Run_NoInputFile_ShouldGiveProgramEndOfInput(string? inputFilePath)
     {
-        // Arrange: program čita do kraja ulaza, pa ne sme da ostane da čeka
+        // Arrange: the program reads until the end of input, so it must not be left waiting
         var program = await BuildCpp(EchoStdin);
 
         // Act
@@ -242,7 +242,7 @@ public sealed class ProgramRunnerTests : IDisposable
     [Fact]
     public async Task Run_ProgramIgnoresLargeInput_ShouldComplete()
     {
-        // Arrange: program izlazi pre nego što pročita ulaz
+        // Arrange: the program exits before it reads the input
         var program = await BuildCpp(DoNothing);
         var input = WriteFile("veliki.txt", new string('1', 1_000_000));
 
@@ -258,8 +258,8 @@ public sealed class ProgramRunnerTests : IDisposable
     public async Task Run_PathsWithSpaces_ShouldPassInputToProgram()
     {
         // Arrange
-        var program = await BuildCpp(EchoStdin, Path.Combine("folder sa razmakom", "moj program"));
-        var input = WriteFile(Path.Combine("ulazni folder", "moj ulaz.txt"), "42\n");
+        var program = await BuildCpp(EchoStdin, Path.Combine("folder with space", "my program"));
+        var input = WriteFile(Path.Combine("input folder", "my input.txt"), "42\n");
 
         // Act
         var output = await CreateRunner().Run(program, EnoughTime, input);
@@ -313,7 +313,7 @@ public sealed class ProgramRunnerTests : IDisposable
     [Fact]
     public async Task Run_ProgramWaitsLongerThanTimeout_ShouldReturnTimeoutStatus()
     {
-        // Arrange: program ne troši procesor, samo spava
+        // Arrange: the program does not use the CPU, it only sleeps
         var program = await BuildCpp("""
             #include <chrono>
             #include <thread>
@@ -327,7 +327,7 @@ public sealed class ProgramRunnerTests : IDisposable
         output.Status.ShouldBe(ProgramStatus.Timeout);
     }
 
-    // Program ne može da se pokrene
+    // The program cannot be started
 
     [Fact]
     public async Task Run_MissingExecutable_ShouldFailWithProgramStartFailedError()
@@ -347,7 +347,7 @@ public sealed class ProgramRunnerTests : IDisposable
     public async Task Run_FileIsNotExecutable_ShouldFailWithProgramStartFailedError()
     {
         // Arrange
-        var program = WriteFile("tekst.txt", "ovo nije program");
+        var program = WriteFile("text.txt", "this is not a program");
 
         // Act
         var output = await CreateRunner().Run(program, EnoughTime);
@@ -357,12 +357,12 @@ public sealed class ProgramRunnerTests : IDisposable
         ShouldContainSingleError(DiagnosticCodes.ProgramStartFailed);
     }
 
-    // Ulazni fajl ne može da se pročita
+    // The input file cannot be read
 
     [Theory]
     [InlineData("nema_me.txt")]
-    [InlineData("nema_foldera/ulaz.txt")]
-    [InlineData(".")] // folder umesto fajla
+    [InlineData("missing_folder/input.txt")]
+    [InlineData(".")] // a folder instead of a file
     public async Task Run_UnreadableInput_ShouldFailWithInputFileFailedError(string relativeInputPath)
     {
         // Arrange
@@ -429,6 +429,6 @@ public sealed class ProgramRunnerTests : IDisposable
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "runtime", "f2c", "runtime.hpp")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c nije pronađen");
+        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c not found");
     }
 }

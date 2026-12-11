@@ -6,27 +6,27 @@ using Fortran2Cpp.Core.Semantics;
 
 namespace Fortran2Cpp.Core.CodeGen.Expressions;
 
-// Pozivi procedura i njihovi argumenti (odluke.md, „Potprogrami i funkcije u CodeGen-u”).
+// Procedure calls and their arguments (decisions.md, "Subroutines and functions in CodeGen").
 public partial class ExprEmitter
 {
     /// <summary>
-    /// Poziv potprograma ili funkcije, bez <c>;</c>. Posle argumenata iz Fortrana idu host promenljive
-    /// koje interna procedura traži. Argument koji se ne može tačno preneti daje <c>CodeGenUnsupportedNode</c>
-    /// (F2C4002) i placeholder.
+    /// A subroutine or function call, without <c>;</c>. After the arguments from Fortran come the host variables
+    /// the internal procedure needs. An argument that cannot be passed exactly gives <c>CodeGenUnsupportedNode</c>
+    /// (F2C4002) and a placeholder.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// Emiter nema <see cref="SemanticModel"/>, ili se broj ili tip argumenata ne slaže sa parametrima:
-    /// to analizator odbija (F2C2005, F2C2006), pa je greška u alatu.
+    /// The emitter has no <see cref="SemanticModel"/>, or the number or types of the arguments do not match the parameters:
+    /// the analyzer rejects that (F2C2005, F2C2006), so it is a bug in the tool.
     /// </exception>
     public string EmitCall(UnitSymbol callee, IReadOnlyList<Expr> args)
     {
         if (model is null)
-            throw new InvalidOperationException($"ExprEmitter nema SemanticModel, a poziv '{callee.Name}' ga traži.");
+            throw new InvalidOperationException($"ExprEmitter has no SemanticModel, but the call to '{callee.Name}' needs one.");
 
         var parameters = callee.Params;
         if (parameters.Length != args.Count)
             throw new InvalidOperationException(
-                $"'{callee.Name}' ima {parameters.Length} parametara, a poziv {args.Count} argumenata.");
+                $"'{callee.Name}' has {parameters.Length} parameters, but the call has {args.Count} arguments.");
 
         var emitted = args.Select((arg, i) => EmitArgument(model, parameters[i], arg)).ToList();
         if (scope is not null)
@@ -37,40 +37,40 @@ public partial class ExprEmitter
 
     private string EmitArgument(SemanticModel semantics, VariableSymbol parameter, Expr argument)
     {
-        // Zagrade oko promenljive u Fortranu znače "prosledi kopiju"
+        // Parentheses around a variable in Fortran mean "pass a copy"
         var inner = Unparenthesize(argument);
         var type = semantics.GetType(argument);
         if (type.Base != parameter.Type.Base)
             throw new InvalidOperationException(
-                $"Argument na {argument.Span} je {type}, a parametar '{parameter.Name}' je {parameter.Type}.");
+                $"The argument at {argument.Span} is {type}, but parameter '{parameter.Name}' is {parameter.Type}.");
 
         if (parameter.Type.IsArray)
             return EmitArrayArgument(semantics, parameter, argument);
         if (type.IsArray)
-            return UnsupportedArgument(argument, "ceo niz za skalarni parametar");
+            return UnsupportedArgument(argument, "a whole array for a scalar parameter");
 
         var variable = ActualVariable(semantics, inner);
         var isCopy = variable is null || !ReferenceEquals(inner, argument);
 
-        // gfortran ovo ne kompajlira, pa se ne sme prevesti u kod koji radi
+        // gfortran does not compile this, so it must not be translated into code that runs
         if (parameter.Intent is Intent.Out or Intent.InOut && (isCopy || variable!.Intent == Intent.In))
             return UnsupportedArgument(argument,
-                $"parametar '{parameter.Name}' menja argument, a on nije promenljiva koja sme da se menja");
+                $"parameter '{parameter.Name}' modifies the argument, which is not a modifiable variable");
 
         var isConst = parameter.Intent == Intent.In;
 
         if (parameter.Type.Base == BaseType.Character)
         {
             var length = StringLength(semantics, inner);
-            // Parametar fiksne dužine vidi samo toliko znakova, a FixedString& nosi dužinu argumenta
+            // A fixed-length parameter sees only that many characters, while FixedString& carries the argument's length
             if (variable is not null && parameter.Type.CharLength is { } expected && length != expected)
                 return UnsupportedArgument(argument,
-                    $"dužina argumenta nije jednaka dužini parametra '{parameter.Name}' ({expected})");
+                    $"the argument length differs from the length of parameter '{parameter.Name}' ({expected})");
         }
 
         if (!isCopy)
         {
-            // INTENT(IN) argument prosleđen parametru bez INTENT-a: gfortran prosleđuje istu promenljivu
+            // An INTENT(IN) argument passed to a parameter without INTENT: gfortran passes the same variable
             return isConst || variable!.Intent != Intent.In
                 ? Emit(inner)
                 : $"const_cast<{TypeMapper.ToCppType(parameter.Type)}&>({Emit(inner)})";
@@ -83,14 +83,14 @@ public partial class ExprEmitter
             ? EmitStringValue(semantics, parameter, inner)
             : Emit(inner);
 
-        // Privremena vrednost se vezuje za const T&, a za T& samo preko Temporary
+        // A temporary binds to const T&, and to T& only through Temporary
         return isConst ? value : $"Temporary({value})";
     }
 
     /// <summary>
-    /// String vrednost koja nije promenljiva, kao <c>FixedString</c>. Konstanta i rezultat funkcije to već
-    /// jesu; literal i <c>//</c> se pakuju, sa dužinom parametra (duža vrednost se odseca) ili, za
-    /// <c>len=*</c>, svojom.
+    /// A string value that is not a variable, as a <c>FixedString</c>. A constant and a function result already
+    /// are one; a literal and <c>//</c> are wrapped, with the parameter's length (a longer value is truncated) or, for
+    /// <c>len=*</c>, their own.
     /// </summary>
     private string EmitStringValue(SemanticModel semantics, VariableSymbol parameter, Expr value)
     {
@@ -101,16 +101,16 @@ public partial class ExprEmitter
         if (isFixedString && (expected is null || expected == length))
             return Emit(value);
 
-        // Kraća vrednost od parametra nije ispravan Fortran: gfortran tada čita memoriju iza nje
+        // A value shorter than the parameter is not valid Fortran: gfortran then reads memory past it
         if (length < expected)
-            return UnsupportedArgument(value, $"vrednost je kraća od parametra '{parameter.Name}' ({expected})");
+            return UnsupportedArgument(value, $"the value is shorter than parameter '{parameter.Name}' ({expected})");
 
         return (expected ?? length) is { } size
             ? $"FixedString({size}, {Emit(value)})"
-            : UnsupportedArgument(value, "dužina stringa nije poznata pri prevođenju");
+            : UnsupportedArgument(value, "the string length is not known at translation time");
     }
 
-    // gfortran dužinu stringa broji u bajtovima, a analizator u znakovima, pa se literal broji ovde
+    // gfortran counts string length in bytes, and the analyzer in characters, so the literal is counted here
     private static long? StringLength(SemanticModel semantics, Expr expr) => expr switch
     {
         StringLiteral literal => Encoding.UTF8.GetByteCount(literal.Value),
@@ -121,29 +121,29 @@ public partial class ExprEmitter
     };
 
     /// <summary>
-    /// Ceo niz: procedura od njega pravi pogled i daje mu granice iz svoje deklaracije, pa granice i rang
-    /// argumenta ne moraju da se slažu sa parametrom. Dužina stringa fiksne dužine mora, jer pogled deli
-    /// cele elemente.
+    /// A whole array: the procedure builds a view from it and gives it the bounds from its own declaration, so the argument's
+    /// bounds and rank do not have to match the parameter. A fixed string length must match, because the view shares
+    /// whole elements.
     /// </summary>
     private string EmitArrayArgument(SemanticModel semantics, VariableSymbol parameter, Expr argument)
     {
         if (argument is not NameExpr name || semantics.GetVariable(name) is not { Type.IsArray: true } variable)
-            return UnsupportedArgument(argument, "za niz kao parametar argument mora da bude ceo niz");
+            return UnsupportedArgument(argument, "for an array parameter the argument must be a whole array");
 
         if (parameter.Type.Base == BaseType.Character
             && parameter.Type.CharLength is { } expected && variable.Type.CharLength != expected)
             return UnsupportedArgument(argument,
-                $"dužina elementa niza '{variable.Name}' nije jednaka dužini parametra '{parameter.Name}' ({expected})");
+                $"the element length of array '{variable.Name}' differs from the length of parameter '{parameter.Name}' ({expected})");
 
         if (variable.Intent != Intent.In || parameter.Intent == Intent.In)
             return NameOf(variable);
 
         return parameter.Intent is null
             ? $"{NameOf(variable)}.asMutable()"
-            : UnsupportedArgument(argument, $"parametar '{parameter.Name}' menja INTENT(IN) niz");
+            : UnsupportedArgument(argument, $"parameter '{parameter.Name}' modifies an INTENT(IN) array");
     }
 
-    // Promenljiva ili element niza koji se može proslediti po referenci; null za sve ostalo
+    // A variable or array element that can be passed by reference; null for everything else
     private static VariableSymbol? ActualVariable(SemanticModel semantics, Expr expr) => expr switch
     {
         NameExpr name => semantics.GetVariable(name) is { Kind: not VariableKind.NamedConstant } v ? v : null,
@@ -158,7 +158,7 @@ public partial class ExprEmitter
     private string UnsupportedArgument(Expr argument, string reason)
     {
         diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
-            $"Argument nije podržan u CodeGen-u: {reason}", argument.Span);
+            $"Argument not supported in CodeGen: {reason}", argument.Span);
         return Unsupported;
     }
 }

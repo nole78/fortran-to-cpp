@@ -1,24 +1,24 @@
 namespace Fortran2Cpp.Ai;
 
-/// <summary>Stanje keša: folder, broj unosa i ukupna veličina u bajtovima.</summary>
+/// <summary>Cache state: folder, number of entries and total size in bytes.</summary>
 public sealed record AiCacheInfo(string Directory, int Entries, long Bytes);
 
-/// <summary>Ishod brisanja: obrisani unosi i njihova veličina, i fajlovi koji nisu mogli da se obrišu.</summary>
+/// <summary>The outcome of clearing: deleted entries and their size, and the files that could not be deleted.</summary>
 public sealed record AiCacheClearResult(int Deleted, long Bytes, IReadOnlyList<string> Failed);
 
 /// <summary>
-/// Keš AI odgovora na disku (odluke.md, „AI predlozi imena” #9). Unos je jedan <c>*.json</c> fajl direktno u folderu.
-/// Radi samo sa fajlovima, bez modela i bez Ollama (odluke.md, „Komanda <c>cache</c>”).
+/// The on-disk AI response cache (decisions.md, "AI name suggestions" #9). An entry is one <c>*.json</c> file directly in the folder.
+/// Works with files only, without a model and without Ollama (decisions.md, "The <c>cache</c> command").
 /// </summary>
 public static class AiCache
 {
-    /// <summary>Podrazumevani folder: <c>~/.local/share/fortran2cpp/ai-cache</c> na Linux-u, <c>%LOCALAPPDATA%</c> na Windows-u.</summary>
+    /// <summary>The default folder: <c>~/.local/share/fortran2cpp/ai-cache</c> on Linux, <c>%LOCALAPPDATA%</c> on Windows.</summary>
     public static string DefaultDirectory { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "fortran2cpp", "ai-cache");
 
     private const string EntryPattern = "*.json";
 
-    /// <summary>Unosi u folderu; folder koji ne postoji je prazan keš.</summary>
+    /// <summary>Entries in the folder; a folder that does not exist is an empty cache.</summary>
     public static AiCacheInfo Info(string directory)
     {
         var entries = Entries(directory);
@@ -26,8 +26,8 @@ public static class AiCache
     }
 
     /// <summary>
-    /// Briše samo <c>*.json</c> fajlove direktno u folderu, ne podfoldere ni druge fajlove, da pogrešna putanja ne obriše
-    /// nešto tuđe. Fajl koji ne može da se obriše ide u <see cref="AiCacheClearResult.Failed"/>, a ostali se brišu.
+    /// Deletes only <c>*.json</c> files directly in the folder, not subfolders or other files, so a wrong path does not delete
+    /// someone else's files. A file that cannot be deleted goes into <see cref="AiCacheClearResult.Failed"/>, and the others are deleted.
     /// </summary>
     public static AiCacheClearResult Clear(string directory)
     {

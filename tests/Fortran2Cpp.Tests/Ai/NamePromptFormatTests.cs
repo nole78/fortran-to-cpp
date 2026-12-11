@@ -41,7 +41,7 @@ public class NamePromptFormatTests
 
     private static CppNameMap Names(SemanticModel model) => CppNameMap.Build(model);
 
-    /// <summary>Id koji je model video za promenljivu (v1, v2...), iz prompta.</summary>
+    /// <summary>The id the model saw for a variable (v1, v2...), from the prompt.</summary>
     private static string IdOf(string prompt, string name) =>
         Regex.Match(prompt, $@"(v\d+): {name} \(").Groups[1].Value;
 
@@ -57,10 +57,10 @@ public class NamePromptFormatTests
         // Assert
         text.ShouldContain("n (INTEGER, local)");
         text.ShouldContain("total (INTEGER, local)");
-        text.ShouldNotContain("k (INTEGER");        // PARAMETER konstanta se ne preimenuje
+        text.ShouldNotContain("k (INTEGER");        // a PARAMETER constant is not renamed
         text.ShouldContain("Names already in use:");
-        text.ShouldContain("helper");                // ime procedure je zauzeto
-        text.ShouldContain("n = 1");                 // izvor jedinice je u promptu
+        text.ShouldContain("helper");                // the procedure name is taken
+        text.ShouldContain("n = 1");                 // the unit's source is in the prompt
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class NamePromptFormatTests
         text.ShouldNotContain("p1:");
     }
 
-    /// <summary>Spisak zauzetih imena ima C++ ime druge procedure, ne Fortran ime.</summary>
+    /// <summary>The list of taken names has the C++ name of the other procedure, not the Fortran name.</summary>
     [Fact]
     public void Build_RenamedProcedure_TakenNamesUseCppName()
     {
@@ -161,13 +161,13 @@ public class NamePromptFormatTests
         // Arrange
         var (model, format) = Setup();
         var helper = model.Units[0].Internal.Single();
-        var rejected = new[] { new RejectedName(helper, "delete", "je C++ ključna reč") };
+        var rejected = new[] { new RejectedName(helper, "delete", "is a C++ keyword") };
 
         // Act
         var text = format.BuildRetry(model, helper, Names(model), rejected).Text;
 
         // Assert
-        text.ShouldContain("p1: 'delete' - je C++ ključna reč");
+        text.ShouldContain("p1: 'delete' - is a C++ keyword");
     }
 
     [Fact]
@@ -208,11 +208,11 @@ public class NamePromptFormatTests
     [Theory]
     [InlineData("")]
     [InlineData("nema json-a")]
-    [InlineData("{ ovo nije json }")]
-    [InlineData("""{"renames": "nije niz"}""")]
+    [InlineData("{ this is not json }")]
+    [InlineData("""{"renames": "not an array"}""")]
     [InlineData("""{"renames":[{"id":"v99","name":"x"}]}""")]       // nepoznat id
-    [InlineData("""{"renames":[{"id":"v1","name":42}]}""")]         // ime nije tekst
-    [InlineData("""{"renames":[{"name":"x"}]}""")]                  // nema id
+    [InlineData("""{"renames":[{"id":"v1","name":42}]}""")]         // the name is not text
+    [InlineData("""{"renames":[{"name":"x"}]}""")]                  // no id
     public void Parse_Garbage_ReturnsEmpty(string answer)
     {
         // Arrange
@@ -233,12 +233,12 @@ public class NamePromptFormatTests
         var main = model.Units[0];
         var names = Names(model);
         var id = IdOf(UserText(format.Build(model, main, names)), "n");
-        var rejected = new[] { new RejectedName(main.Lookup("n")!, "int", "je C++ ključna reč") };
+        var rejected = new[] { new RejectedName(main.Lookup("n")!, "int", "is a C++ keyword") };
 
         // Act
         var text = format.BuildRetry(model, main, names, rejected).Text;
 
         // Assert
-        text.ShouldContain($"{id}: 'int' - je C++ ključna reč");
+        text.ShouldContain($"{id}: 'int' - is a C++ keyword");
     }
 }

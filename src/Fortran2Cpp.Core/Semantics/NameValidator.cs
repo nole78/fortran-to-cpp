@@ -2,16 +2,16 @@ using System.Text.RegularExpressions;
 
 namespace Fortran2Cpp.Core.Semantics;
 
-/// <summary>Predlog koji je validator odbacio, sa razlogom (vidi se samo u opcionom ispisu na stderr).</summary>
+/// <summary>A suggestion the validator rejected, with the reason (shown only in the optional stderr output).</summary>
 public sealed record RejectedName(Symbol Symbol, string Name, string Reason);
 
-/// <summary>Ishod validacije jednog odgovora modela.</summary>
+/// <summary>The validation outcome of one model response.</summary>
 public sealed record NameValidationResult(int Accepted, IReadOnlyList<RejectedName> Rejected);
 
 /// <summary>
-/// Deterministička provera predloga imena (bez modela). Pravila su u docs/odluke.md,
-/// odeljak „AI predlozi imena“. Prihvaćen predlog menja samo unos u <see cref="CppNameMap"/>,
-/// odbijen ostavlja deterministično ime. Odbijanje jednog predloga ne utiče na ostale.
+/// A deterministic check of name suggestions (no model). The rules are in docs/decisions.md,
+/// section "AI name suggestions". An accepted suggestion changes only the entry in <see cref="CppNameMap"/>;
+/// a rejected one keeps the deterministic name. Rejecting one suggestion does not affect the others.
 /// </summary>
 public static partial class NameValidator
 {
@@ -21,9 +21,9 @@ public static partial class NameValidator
     private static partial Regex ValidForm();
 
     /// <summary>
-    /// Proverava predloge za jednu jedinicu i prihvaćene upisuje u <paramref name="map"/>.
-    /// Predlozi se obrađuju redom iz rečnika; kad se dva predloga sudare, odbija se onaj koji dođe drugi.
-    /// Sa <paramref name="apply"/> = false mapa se ne menja (probna provera, npr. pre dodatnog pokušaja kod modela).
+    /// Checks the suggestions for one unit and writes the accepted ones into <paramref name="map"/>.
+    /// Suggestions are processed in dictionary order; when two suggestions collide, the one that comes second is rejected.
+    /// With <paramref name="apply"/> = false the map does not change (a dry run, e.g. before another attempt with the model).
     /// </summary>
     public static NameValidationResult Validate(
         UnitSymbol unit,
@@ -42,7 +42,7 @@ public static partial class NameValidator
 
             if (reason is null)
             {
-                // Isto ime kao sada nije greška, samo nema šta da se menja.
+                // The same name as now is not an error; there is just nothing to change.
                 if (map.Get(symbol) == name) continue;
 
                 if (apply) map.Replace(symbol, name);
@@ -58,41 +58,41 @@ public static partial class NameValidator
         return new NameValidationResult(accepted, rejected);
     }
 
-    /// <summary>Razlog odbijanja ili <c>null</c> ako je predlog ispravan.</summary>
+    /// <summary>The rejection reason, or <c>null</c> if the suggestion is valid.</summary>
     private static string? Check(
         UnitSymbol unit, Symbol symbol, string name, HashSet<VariableSymbol> inUnit,
         CppNameMap map, Dictionary<string, Symbol> takenBySuggestion)
     {
         if (!map.TryGet(symbol, out var current))
-            return "simbol nije promenljiva ni procedura iz ove jedinice";
+            return "the symbol is neither a variable nor a procedure of this unit";
 
         switch (symbol)
         {
-            // Procedura se preimenuje samo dok se obrađuje njena jedinica (odluke.md, „Imena procedura u CppNameMap” #2)
+            // A procedure is renamed only while its own unit is processed (decisions.md, "Procedure names in CppNameMap" #2)
             case UnitSymbol procedure when !ReferenceEquals(procedure, unit):
-                return "procedura se preimenuje samo u svojoj jedinici";
+                return "a procedure is renamed only in its own unit";
             case UnitSymbol:
                 break;
             case VariableSymbol v when !inUnit.Contains(v):
-                return "simbol nije u ovoj jedinici";
+                return "the symbol is not in this unit";
             case VariableSymbol { Kind: not (VariableKind.Local or VariableKind.Dummy) }:
-                return "preimenuju se samo lokalne promenljive, argumenti i procedura";
+                return "only local variables, arguments and the procedure are renamed";
         }
 
         if (string.IsNullOrEmpty(name) || !ValidForm().IsMatch(name))
-            return $"'{name}' nije ispravan oblik imena (^[a-z_][a-z0-9_]*$)";
+            return $"'{name}' is not a valid name (^[a-z_][a-z0-9_]*$)";
         if (name.Length > MaxLength)
-            return $"ime je duže od {MaxLength} znakova";
+            return $"the name is longer than {MaxLength} characters";
         if (name == current)
             return null;
         if (CppNameMap.IsReserved(name))
-            return $"'{name}' je C++ ključna reč ili ime koje koristi generisani kod";
+            return $"'{name}' is a C++ keyword or a name used by the generated code";
         if (takenBySuggestion.TryGetValue(name, out var other))
-            return $"'{name}' je već predloženo za '{other.Name}'";
+            return $"'{name}' was already suggested for '{other.Name}'";
         if (map.IsTaken(symbol, name))
             return symbol is UnitSymbol
-                ? $"'{name}' je već zauzeto kao ime procedure ili promenljive u fajlu"
-                : $"'{name}' je već zauzeto u ovoj jedinici, njenom hostu ili kao ime procedure";
+                ? $"'{name}' is already taken by a procedure or variable in the file"
+                : $"'{name}' is already taken in this unit, its host, or by a procedure";
 
         return null;
     }

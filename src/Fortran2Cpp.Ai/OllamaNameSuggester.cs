@@ -7,9 +7,9 @@ using Microsoft.Extensions.AI;
 namespace Fortran2Cpp.Ai;
 
 /// <summary>
-/// <see cref="INameSuggester"/> preko <see cref="IChatClient"/> (Ollama u produkciji, lažni klijent u testovima).
-/// Svaka greška modela (nedostupan, timeout, izuzetak) daje prazan rečnik i upozorenje, nikad grešku
-/// prevođenja: alat tada radi kao bez AI-ja.
+/// <see cref="INameSuggester"/> over an <see cref="IChatClient"/> (Ollama in production, a fake client in tests).
+/// Any model failure (unavailable, timeout, exception) gives an empty dictionary and a warning, never a translation
+/// error: the tool then works as if AI were off.
 /// </summary>
 public sealed class OllamaNameSuggester : INameSuggester
 {
@@ -20,7 +20,7 @@ public sealed class OllamaNameSuggester : INameSuggester
     private readonly AiOptions _options;
     private readonly Action<string> _warn;
 
-    /// <param name="warn">Gde idu upozorenja (Cli prosleđuje ispis na stderr).</param>
+    /// <param name="warn">Where warnings go (Cli passes stderr output).</param>
     public OllamaNameSuggester(IChatClient client, IUnitPromptFormat format, AiOptions options, Action<string> warn)
     {
         _client = client;
@@ -72,13 +72,13 @@ public sealed class OllamaNameSuggester : INameSuggester
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            // Ime jedinice, da se vidi koja je ostala bez imena, i savet, jer se jedinica bez odgovora ne kešira
-            _warn($"AI: model '{_options.Model}' nije odgovorio za {_options.Timeout.TotalSeconds:0}s za jedinicu '{unit.Name}', " +
-                  "ostaju osnovna imena. Probaj veći --ai-timeout.");
+            // The unit name, so it is clear which one was left without names, and advice, because a unit without a response is not cached
+            _warn($"AI: model '{_options.Model}' did not respond within {_options.Timeout.TotalSeconds:0}s for unit '{unit.Name}', " +
+                  "keeping the default names. Try a larger --ai-timeout.");
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            _warn($"AI: greška modela '{_options.Model}': {e.Message}. Ostaju osnovna imena.");
+            _warn($"AI: model '{_options.Model}' failed: {e.Message}. Keeping the default names.");
         }
 
         return new Dictionary<Symbol, string>();

@@ -4,8 +4,8 @@ options { caseInsensitive = true; }
 
 compilationUnit : EOL* programUnit+ EOF ;
 
-// mainProgram je poslednji: bez toga bi "recursive subroutine s ... end" mogao da bude program bez
-// zaglavlja čija je prva naredba nepodržana
+// mainProgram comes last: without that, "recursive subroutine s ... end" could be a program without
+// a header whose first statement is unsupported
 programUnit 
     : subroutineDef
     | functionDef
@@ -32,7 +32,7 @@ functionDef
       (END_FUNCTION | END) ID? eos
     ;
 
-// "recursive"; AstBuilder proverava reč, pa ona ne mora da bude rezervisana
+// "recursive"; AstBuilder checks the word, so it does not have to be reserved
 procPrefix : ID ;
 
 paramList : ID (',' ID)* ;

@@ -259,8 +259,8 @@ public class AstBuilderUnitTests
     }
 
     /// <summary>
-    /// <c>RECURSIVE SUBROUTINE s</c> i <c>RECURSIVE</c> pre ili posle tipa funkcije. AST je isti kao bez te
-    /// reči, a ime i <c>END</c> ime se ne pomeraju.
+    /// <c>RECURSIVE SUBROUTINE s</c> and <c>RECURSIVE</c> before or after the function type. The AST is the same as without that
+    /// word, and the name and the <c>END</c> name do not shift.
     /// </summary>
     [Theory]
     [InlineData("recursive subroutine s(n)\nend subroutine s")]
@@ -286,8 +286,8 @@ public class AstBuilderUnitTests
     }
 
     /// <summary>
-    /// Posle programa: eksterna <c>RECURSIVE SUBROUTINE</c> koja se završava golim <c>END</c> je potprogram,
-    /// a ne nov program bez zaglavlja.
+    /// After the program: an external <c>RECURSIVE SUBROUTINE</c> that ends with a bare <c>END</c> is a subroutine,
+    /// not a new program without a header.
     /// </summary>
     [Fact]
     public void Build_RecursiveSubroutineEndingWithBareEnd_ShouldBeSubroutine()
@@ -306,7 +306,7 @@ public class AstBuilderUnitTests
         Assert.IsType<Subroutine>(ast.Units[1]);
     }
 
-    /// <summary><c>recursive</c> nije rezervisana reč: <c>integer :: recursive</c> je ispravan Fortran.</summary>
+    /// <summary><c>recursive</c> is not a reserved word: <c>integer :: recursive</c> is valid Fortran.</summary>
     [Fact]
     public void Build_VariableNamedRecursive_ShouldParse()
     {
@@ -323,7 +323,7 @@ public class AstBuilderUnitTests
         Assert.Single(Assert.IsType<MainProgram>(Assert.Single(ast.Units)).Body);
     }
 
-    /// <summary>Drugi prefiksi (<c>PURE</c>, <c>ELEMENTAL</c>) se ne prihvataju tiho.</summary>
+    /// <summary>Other prefixes (<c>PURE</c>, <c>ELEMENTAL</c>) are not accepted silently.</summary>
     [Theory]
     [InlineData("pure function s(n) result(r)\nend function s")]
     [InlineData("elemental subroutine s(n)\nend subroutine s")]

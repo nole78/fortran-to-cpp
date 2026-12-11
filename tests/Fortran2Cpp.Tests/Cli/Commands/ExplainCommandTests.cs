@@ -5,8 +5,8 @@ using static Fortran2Cpp.Tests.Cli.CliTestHelpers;
 namespace Fortran2Cpp.Tests.Cli.Commands;
 
 /// <summary>
-/// <c>explain [šifra]</c> (issue #79): bez argumenta spisak svih šifara sa naslovima, sa šifrom ceo tekst
-/// objašnjenja, nepoznata šifra je greška upotrebe (kod 1). Ne traži kompajlere ni ulazni fajl.
+/// <c>explain [code]</c> (issue #79): without an argument, a list of all codes with titles; with a code, the full text
+/// of the explanation; an unknown code is a usage error (code 1). It needs no compilers and no input file.
 /// </summary>
 public sealed class ExplainCommandTests
 {
@@ -21,7 +21,7 @@ public sealed class ExplainCommandTests
         foreach (var (code, title) in DiagnosticCodes.All())
         {
             var line = result.Stdout.Split('\n').FirstOrDefault(l => l.StartsWith(code, StringComparison.Ordinal));
-            line.ShouldNotBeNull($"spisak ne sadrži {code}");
+            line.ShouldNotBeNull($"the list does not contain {code}");
             line.ShouldContain(title);
         }
         result.Stderr.ShouldBeEmpty();

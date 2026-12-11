@@ -32,5 +32,5 @@ public class FortranTypeTests
 
     [Fact]
     public void ToString_is_safe_in_interpolated_message() =>
-        Assert.Contains("INTEGER", $"{FortranType.Integer} nije podržan");
+        Assert.Contains("INTEGER", $"{FortranType.Integer} is not supported");
 }

@@ -1,14 +1,14 @@
-// NAMERNO POKVARENA kopija Fixtures/demo-runtime/main.cpp, za VerifierTests.
-// Greška: petlja u scale() preskače poslednji element (k <= 3 umesto k <= 4).
-// Ručni prevod main.f90, onako kako bi ga generisao CodeGen.
-// Svaki blok ima Fortran original u komentaru.
+// A DELIBERATELY BROKEN copy of Fixtures/demo-runtime/main.cpp, for VerifierTests.
+// The bug: the loop in scale() skips the last element (k <= 3 instead of k <= 4).
+// A hand-written translation of main.f90, the way CodeGen would generate it.
+// Every block has the Fortran original in a comment.
 #include "f2c/runtime.hpp"
 
 using namespace f2c;
 
 // subroutine scale(x, factor)
-//   real, intent(inout) :: x(0:4)     → referenca, jer potprogram menja niz
-//   integer, intent(in) :: factor     → const referenca
+//   real, intent(inout) :: x(0:4)     → a reference, because the subroutine modifies the array
+//   integer, intent(in) :: factor     → a const reference
 void scale(Array<float, 1>& x, const int& factor)
 {
     int k = 0;
@@ -21,7 +21,7 @@ void scale(Array<float, 1>& x, const int& factor)
 //   real, intent(in) :: x(0:4)
 double mean(const Array<float, 1>& x)
 {
-    double result = 0;  // promenljiva rezultata (u Fortranu se zove isto kao funkcija)
+    double result = 0;  // the result variable (in Fortran it has the same name as the function)
     int k = 0;
     result = 0.0;
     for (k = 0; k <= 4; ++k) {
@@ -63,14 +63,14 @@ int main()
     avg = mean(v);
     Print() << "prosek:" << avg;
 
-    // 1.0 je REAL (float), 1.0d0 je DOUBLE PRECISION (double)
+    // 1.0 is REAL (float), 1.0d0 is DOUBLE PRECISION (double)
     Print() << "real, double:" << 1.0f / 3.0f << 1.0 / 3.0;
 
     // 2**10, 2**(-1), 1.5**2, 2.0**0.5
     Print() << "stepeni:" << ipow(2, 10) << ipow(2, -1)
                  << ipow(1.5f, 2) << rpow(2.0f, 0.5f);
 
-    // ok = name == 'Ana'  (razmaci na kraju se ne računaju)
+    // ok = name == 'Ana'  (trailing blanks do not count)
     ok = name == "Ana";
     Print() << "ime: [" << name << "] isto kao Ana: " << ok;
     name = "Aleksandra";

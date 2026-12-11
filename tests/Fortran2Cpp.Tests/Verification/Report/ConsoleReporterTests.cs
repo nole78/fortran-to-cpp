@@ -34,7 +34,7 @@ public class ConsoleReporterTests
         WrittenLines().Where(line => line.Contains(text, StringComparison.OrdinalIgnoreCase))
             .ShouldHaveSingleItem();
 
-    /// <summary>Proverava da je prva vrednost ispisana uz "expected", a druga uz "actual".</summary>
+    /// <summary>Checks that the first value is printed with "expected", and the second with "actual".</summary>
     private static void ShouldShowExpectedAndActual(string line, string expected, string actual)
     {
         var expectedLabel = line.IndexOf("expected", StringComparison.Ordinal);
@@ -46,7 +46,7 @@ public class ConsoleReporterTests
         line[actualLabel..].ShouldContain(actual);
     }
 
-    // Status, uzorak i ulaz
+    // Status, sample and input
 
     [Theory]
     [InlineData(VerificationResult.Match, "[Match]")]
@@ -177,7 +177,7 @@ public class ConsoleReporterTests
         ShouldShowExpectedAndActual(LineContaining("stdout"), shownExpected, shownActual);
     }
 
-    // Razlika u izlaznom kodu
+    // Exit code difference
 
     [Fact]
     public void Report_ExitCodeDifference_ShouldWriteExpectedAndActualCode()
@@ -189,7 +189,7 @@ public class ConsoleReporterTests
         ShouldShowExpectedAndActual(LineContaining("exit code"), "3", "139");
     }
 
-    // Razlika u STOP poruci
+    // STOP message difference
 
     [Fact]
     public void Report_StopMessageDifference_ShouldWriteExpectedAndActualMessage()
@@ -214,7 +214,7 @@ public class ConsoleReporterTests
         ShouldShowExpectedAndActual(LineContaining("stop message"), shownExpected, shownActual);
     }
 
-    // Više razlika
+    // Several differences
 
     [Fact]
     public void Report_AllDifferences_ShouldWriteStatusLineAndOneLinePerDifference()

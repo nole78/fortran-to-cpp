@@ -4,12 +4,12 @@ using Fortran2Cpp.Ai;
 namespace Fortran2Cpp.Cli.Commands;
 
 /// <summary>
-/// <c>cache info</c> i <c>cache clear</c>: keš AI odgovora (odluke.md, „Komanda <c>cache</c>”).
-/// Radi samo sa fajlovima, bez modela, Ollama i kompajlera.
+/// <c>cache info</c> and <c>cache clear</c>: the AI response cache (decisions.md, "The <c>cache</c> command").
+/// Works with files only, without a model, Ollama or compilers.
 /// </summary>
 public static class CacheCommand
 {
-    /// <param name="directory">folder keša; <c>null</c> je podrazumevani (<see cref="AiCache.DefaultDirectory"/>), testovi zadaju privremeni</param>
+    /// <param name="directory">the cache folder; <c>null</c> is the default (<see cref="AiCache.DefaultDirectory"/>), tests pass a temporary one</param>
     public static Command Create(string? directory = null)
     {
         var folder = directory ?? AiCache.DefaultDirectory;
@@ -37,7 +37,7 @@ public static class CacheCommand
             else
                 stdout.WriteLine($"Deleted {result.Deleted} {(result.Deleted == 1 ? "entry" : "entries")} ({FormatBytes(result.Bytes)}) from {folder}");
 
-            // Fajl koji ne može da se obriše je kao folder koji ne može da se upiše (CLI #1): kod 1
+            // A file that cannot be deleted is like a folder that cannot be written (CLI #1): code 1
             foreach (var file in result.Failed)
                 stderr.WriteLine($"Could not delete: {file}");
             return result.Failed.Count == 0 ? (int)ExitCode.Success : (int)ExitCode.IncorrectUse;

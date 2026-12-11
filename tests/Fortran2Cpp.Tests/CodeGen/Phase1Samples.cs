@@ -4,18 +4,18 @@ using Fortran2Cpp.Core.Semantics;
 
 namespace Fortran2Cpp.Tests.CodeGen;
 
-/// <summary>Ručno napravljen AST i SemanticModel za jedan uzorak, onako kako bi ih dali AstBuilder i SemanticAnalyzer.</summary>
+/// <summary>A hand-made AST and SemanticModel for one sample, as the AstBuilder and SemanticAnalyzer would produce them.</summary>
 internal sealed record SampleAst(string Name, CompilationUnit Unit, SemanticModel Model);
 
 /// <summary>
-/// Uzorci iz kriterijuma prihvatanja issue-a #14 (<c>01_hello</c>, <c>02_aritmetika</c>, <c>07_tipovi</c>,
-/// <c>15_pravougaonik</c>) i #15 (<c>03_if</c>, <c>04_do</c>, <c>05_do_while</c>, <c>06_logika</c>, <c>13_veliko_malo</c>,
-/// <c>14_zbir</c>, u <c>Phase1Samples.ControlFlow.cs</c>) i #16 (<c>08_nizovi</c>, u <c>Phase1Samples.Arrays.cs</c>) i #17
-/// (<c>09</c>–<c>12</c> i <c>16_rekurzija</c>, u <c>Phase1Samples.Procedures.cs</c>) i #50 (<c>17_intrinsici</c>, u
-/// <c>Phase1Samples.Intrinsics.cs</c>), bez parsera. Svaki izraz ima tip u modelu (ugovor #6), a tip međurezultata je
-/// onaj koji bi dao SemanticAnalyzer (promocija u širi tip, ugovor #11). Brojevi linija prate
+/// Samples from the acceptance criterion of issue #14 (<c>01_hello</c>, <c>02_aritmetika</c>, <c>07_tipovi</c>,
+/// <c>15_pravougaonik</c>) and #15 (<c>03_if</c>, <c>04_do</c>, <c>05_do_while</c>, <c>06_logika</c>, <c>13_veliko_malo</c>,
+/// <c>14_zbir</c>, in <c>Phase1Samples.ControlFlow.cs</c>) and #16 (<c>08_nizovi</c>, in <c>Phase1Samples.Arrays.cs</c>) and #17
+/// (<c>09</c>–<c>12</c> and <c>16_rekurzija</c>, in <c>Phase1Samples.Procedures.cs</c>) and #50 (<c>17_intrinsici</c>, in
+/// <c>Phase1Samples.Intrinsics.cs</c>), without the parser. Every expression has a type in the model (contract #6), and the type of
+/// an intermediate result is the one the SemanticAnalyzer would give (promotion to the wider type, contract #11). Line numbers follow
 /// <c>samples/free-form/</c>.
-/// Koriste ih snapshot testovi u <see cref="CodeGeneratorTests"/> i E2E testovi u <c>EndToEnd/</c>.
+/// They are used by the snapshot tests in <see cref="CodeGeneratorTests"/> and the E2E tests in <c>EndToEnd/</c>.
 /// </summary>
 internal static partial class Phase1Samples
 {
@@ -59,8 +59,8 @@ internal static partial class Phase1Samples
     ///     print *, (a + b) * 3
     /// end program aritmetika
     /// </code>
-    /// Stablo prati prioritet i asocijativnost iz Fortrana: <c>a - b - 3</c> je (a-b)-3, <c>2**3**2</c> je
-    /// 2**(3**2), a unarni minus je slabiji od <c>**</c> i <c>*</c>: <c>-a**2</c> je -(a**2), <c>-a*b</c> je -(a*b).
+    /// The tree follows Fortran precedence and associativity: <c>a - b - 3</c> is (a-b)-3, <c>2**3**2</c> is
+    /// 2**(3**2), and unary minus binds weaker than <c>**</c> and <c>*</c>: <c>-a**2</c> is -(a**2), <c>-a*b</c> is -(a*b).
     /// </summary>
     public static SampleAst Aritmetika()
     {
@@ -108,7 +108,7 @@ internal static partial class Phase1Samples
     ///     print *, ok
     /// end program tipovi
     /// </code>
-    /// <c>real(8)</c> SemanticAnalyzer predaje kao DOUBLE PRECISION (FortranType nema kind).
+    /// The SemanticAnalyzer passes <c>real(8)</c> as DOUBLE PRECISION (FortranType has no kind).
     /// </summary>
     public static SampleAst Tipovi()
     {
@@ -167,10 +167,10 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// Izvor za <see cref="Konverzije"/>. Nije uzorak iz <c>samples/</c> (uzorci se ne menjaju), pa ga E2E
-    /// test upisuje u privremeni folder. Pokriva svaki ishod TypeConversions-a koji dodela može da da:
-    /// LossyCast (odsecanje ka nuli), Cast (int → real, double → real, real → double, int → double)
-    /// i Implicit (int ↔ logical, gfortranovo proširenje).
+    /// The source for <see cref="Konverzije"/>. It is not a sample from <c>samples/</c> (samples are not changed), so the E2E
+    /// test writes it to a temporary folder. It covers every TypeConversions outcome an assignment can give:
+    /// LossyCast (truncation toward zero), Cast (int → real, double → real, real → double, int → double)
+    /// and Implicit (int ↔ logical, gfortran's extension).
     /// </summary>
     public const string KonverzijeSource = """
         program konverzije
@@ -196,9 +196,9 @@ internal static partial class Phase1Samples
         """;
 
     /// <summary>
-    /// AST za <see cref="KonverzijeSource"/>. gfortran ispisuje <c>2 -2 1</c>, <c>7.0 0.333333343</c>,
-    /// <c>0.10000000149011612 3.0</c> i <c>T</c>: <c>d = 0.1</c> zadržava grešku REAL(4) literala, a
-    /// <c>q = 1.0d0 / 3.0d0</c> se deli u double pa tek onda skraćuje.
+    /// The AST for <see cref="KonverzijeSource"/>. gfortran prints <c>2 -2 1</c>, <c>7.0 0.333333343</c>,
+    /// <c>0.10000000149011612 3.0</c> and <c>T</c>: <c>d = 0.1</c> keeps the error of the REAL(4) literal, and
+    /// <c>q = 1.0d0 / 3.0d0</c> is divided in double and only then narrowed.
     /// </summary>
     public static SampleAst Konverzije()
     {
@@ -230,8 +230,8 @@ internal static partial class Phase1Samples
     }
 
     /// <summary>
-    /// Pravi čvorove i odmah upisuje njihov tip (i vezu imena sa simbolom) u model.
-    /// Linija izraza je linija naredbe koja se trenutno pravi.
+    /// Creates nodes and immediately records their type (and the name's binding to the symbol) in the model.
+    /// The expression's line is the line of the statement currently being built.
     /// </summary>
     private sealed partial class SampleBuilder
     {
@@ -244,9 +244,9 @@ internal static partial class Phase1Samples
         public SampleBuilder(string file, string programName)
         {
             _file = file;
-            // UnitSymbol traži čvor jedinice, a čvor jedinice traži telo koje se pravi tek posle
-            // deklaracija. Zato se jedinica deklariše nad čvorom bez tela, a Build vezuje pravi čvor
-            // (sa telom) za isti UnitSymbol. CodeGenerator traži jedinicu preko pravog čvora (GetUnit).
+            // UnitSymbol needs the unit node, and the unit node needs the body, which is built only after the
+            // declarations. So the unit is declared over a node without a body, and Build binds the real node
+            // (with the body) to the same UnitSymbol. CodeGenerator finds the unit through the real node (GetUnit).
             _placeholder = new MainProgram(programName, [], [], [], L(1));
             _unit = _model.DeclareUnit(_placeholder);
         }
@@ -292,8 +292,8 @@ internal static partial class Phase1Samples
             return new Assignment(target, value, L(line));
         }
 
-        // Izrazi. Argumenti metoda se računaju pre tela, pa izraz dobija liniju prethodne naredbe;
-        // za ove testove je to nebitno, a Span naredbe je tačan.
+        // Expressions. Method arguments are evaluated before the body, so an expression gets the previous statement's line;
+        // for these tests that does not matter, and the statement's Span is correct.
 
         private T Typed<T>(T expr, FortranType type) where T : Expr
         {

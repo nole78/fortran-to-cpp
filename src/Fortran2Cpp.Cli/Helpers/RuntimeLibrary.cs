@@ -1,17 +1,17 @@
 namespace Fortran2Cpp.Cli.Helpers;
 
 /// <summary>
-/// C++ runtime (<c>f2c/</c>) koji build kopira pored izvršnog fajla alata (odluke, CLI #4).
-/// Traži se u odnosu na alat, a ne na trenutni folder, da bi alat radio i van korena repoa.
+/// The C++ runtime (<c>f2c/</c>) that the build copies next to the tool's executable (decisions, CLI #4).
+/// It is looked up relative to the tool, not the current folder, so the tool also works outside the repo root.
 /// </summary>
 public static class RuntimeLibrary
 {
-    /// <summary>Ime foldera i u izlazu build-a i u generisanom projektu; generisani kod ima <c>#include "f2c/runtime.hpp"</c>.</summary>
+    /// <summary>The folder name both in the build output and in the generated project; generated code has <c>#include "f2c/runtime.hpp"</c>.</summary>
     public const string FolderName = "f2c";
 
     private const string MainHeader = "runtime.hpp";
 
-    /// <summary>Putanja do <c>f2c/</c> pored alata, ili <c>null</c> ako je nema.</summary>
+    /// <summary>The path to <c>f2c/</c> next to the tool, or <c>null</c> if there is none.</summary>
     public static string? Locate()
     {
         var path = Path.Combine(AppContext.BaseDirectory, FolderName);
@@ -19,9 +19,9 @@ public static class RuntimeLibrary
     }
 
     /// <summary>
-    /// Folder koji SADRŽI <c>f2c/</c> (folder alata), za g++ <c>-I</c>: generisani kod ima
-    /// <c>#include "f2c/runtime.hpp"</c>, pa <c>-I</c> ne sme da pokazuje na sam <c>f2c/</c>.
-    /// <c>null</c> ako pored alata nema <c>f2c/runtime.hpp</c>.
+    /// The folder that CONTAINS <c>f2c/</c> (the tool's folder), for g++ <c>-I</c>: generated code has
+    /// <c>#include "f2c/runtime.hpp"</c>, so <c>-I</c> must not point to <c>f2c/</c> itself.
+    /// <c>null</c> if there is no <c>f2c/runtime.hpp</c> next to the tool.
     /// </summary>
     public static string? LocateIncludeDirectory()
     {
@@ -29,7 +29,7 @@ public static class RuntimeLibrary
         return File.Exists(Path.Combine(includeDirectory, FolderName, MainHeader)) ? includeDirectory : null;
     }
 
-    /// <summary>Kopira ceo <c>f2c/</c> u <c>&lt;destinationDirectory&gt;/f2c/</c>, preko postojećih fajlova.</summary>
+    /// <summary>Copies the whole <c>f2c/</c> to <c>&lt;destinationDirectory&gt;/f2c/</c>, overwriting existing files.</summary>
     public static void CopyTo(string runtimePath, string destinationDirectory)
     {
         var target = Path.Combine(destinationDirectory, FolderName);

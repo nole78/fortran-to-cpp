@@ -6,7 +6,7 @@ using Shouldly;
 
 namespace Fortran2Cpp.Tests.CodeGen.Expressions;
 
-// Intrinsici (#50). Očekivani oblici su iz odluke „Intrinsici u CodeGen-u”.
+// Intrinsics (#50). The expected forms come from the decision "Intrinsics in CodeGen".
 public partial class ExprEmitterTests
 {
     private const BaseType I = BaseType.Integer;
@@ -75,7 +75,7 @@ public partial class ExprEmitterTests
         _diagnostics.ShouldBeEmpty();
     }
 
-    /// <summary><code>sqrt(2.0)</code>: literal ostaje float, da C++ izabere float verziju.</summary>
+    /// <summary><code>sqrt(2.0)</code>: the literal stays float, so C++ picks the float version.</summary>
     [Theory]
     [InlineData("2.0", false, "std::sqrt(2.0f)")]
     [InlineData("2.0d0", true, "std::sqrt(2.0e0)")]
@@ -125,7 +125,7 @@ public partial class ExprEmitterTests
         emitter.RequiredHeaders.ShouldBe([header]);
     }
 
-    /// <summary><code>mod(a, b)</code> za cele brojeve.</summary>
+    /// <summary><code>mod(a, b)</code> for integers.</summary>
     [Fact]
     public void Emit_ModOfIntegers_ShouldEmitParenthesizedRemainder()
     {
@@ -140,7 +140,7 @@ public partial class ExprEmitterTests
         emitter.RequiredHeaders.ShouldBeEmpty();
     }
 
-    /// <summary><code>x * mod(a, b)</code>: <c>x * a % b</c> bi bilo <c>(x * a) % b</c>.</summary>
+    /// <summary><code>x * mod(a, b)</code>: <c>x * a % b</c> would be <c>(x * a) % b</c>.</summary>
     [Fact]
     public void Emit_ModAsOperandOfMultiplication_ShouldStayGrouped()
     {
@@ -174,7 +174,7 @@ public partial class ExprEmitterTests
         cpp.ShouldBe("((a + 1) % (-b))");
     }
 
-    /// <summary><code>mod(a, b)</code> za realne, i mešane REAL i DOUBLE PRECISION.</summary>
+    /// <summary><code>mod(a, b)</code> for reals, and mixed REAL and DOUBLE PRECISION.</summary>
     [Theory]
     [InlineData(BaseType.Real, BaseType.Real, "std::fmod(a, b)")]
     [InlineData(BaseType.DoublePrecision, BaseType.DoublePrecision, "std::fmod(a, b)")]
@@ -271,7 +271,7 @@ public partial class ExprEmitterTests
         _diagnostics.ShouldBeEmpty();
     }
 
-    /// <summary><code>int(a + b)</code> uz cele a i b: bez cast-a, ali izraz ostaje grupisan.</summary>
+    /// <summary><code>int(a + b)</code> with integer a and b: no cast, but the expression stays grouped.</summary>
     [Fact]
     public void Emit_NoOpConversionOfExpression_ShouldKeepParentheses()
     {
@@ -384,7 +384,7 @@ public partial class ExprEmitterTests
         cpp.ShouldBe("static_cast<int>(s.length())");
     }
 
-    /// <summary><code>len('čaj')</code>: gfortran broji bajtove.</summary>
+    /// <summary><code>len('čaj')</code>: gfortran counts bytes.</summary>
     [Fact]
     public void Emit_LenOfLiteral_ShouldBeByteCount()
     {
@@ -433,8 +433,8 @@ public partial class ExprEmitterTests
     }
 
     /// <summary>
-    /// <code>sqrt(v)</code>, <code>sum(v + 1)</code> i <code>len</code> niza <c>character(len=*)</c>:
-    /// ispravan Fortran koji CodeGen ne prevodi.
+    /// <code>sqrt(v)</code>, <code>sum(v + 1)</code> and <code>len</code> of a <c>character(len=*)</c> array:
+    /// valid Fortran that CodeGen does not translate.
     /// </summary>
     [Theory]
     [InlineData("elemental")]
@@ -463,7 +463,7 @@ public partial class ExprEmitterTests
         cpp.ShouldContain("/* unsupported */");
     }
 
-    /// <summary>Intrinsik koji analizator poznaje, a CodeGen nema emiter (npr. <c>modulo</c>).</summary>
+    /// <summary>An intrinsic the analyzer knows, but CodeGen has no emitter for (e.g. <c>modulo</c>).</summary>
     [Fact]
     public void Emit_IntrinsicWithoutEmitter_ShouldReportCodeGenUnsupported()
     {

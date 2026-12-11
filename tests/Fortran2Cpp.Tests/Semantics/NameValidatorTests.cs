@@ -127,7 +127,7 @@ public class NameValidatorTests
     [Fact]
     public void Validate_ClashWithHostVariable_IsRejected()
     {
-        // Arrange: interna procedura vidi "total" iz hosta
+        // Arrange: the internal procedure sees "total" from the host
         var (model, map) = Build();
         var inner = model.Units[0].Internal.Single();
 
@@ -159,7 +159,7 @@ public class NameValidatorTests
         // Arrange
         var (model, map) = Build();
         var main = model.Units[0];
-        var suggestions = new Dictionary<Symbol, string>   // Dictionary čuva redosled dodavanja dok se ništa ne briše
+        var suggestions = new Dictionary<Symbol, string>   // Dictionary keeps insertion order as long as nothing is removed
         {
             [main.Lookup("n")!] = "value",
             [main.Lookup("m")!] = "value",
@@ -217,7 +217,7 @@ public class NameValidatorTests
         var main = model.Units[0];
         var inner = main.Internal.Single();
 
-        // Act: predlog za "u" iz interne procedure, a validira se glavni program
+        // Act: a suggestion for "u" from the internal procedure, while the main program is validated
         var result = NameValidator.Validate(main, Suggest(inner, ("u", "unit_value")), map);
 
         // Assert
@@ -225,7 +225,7 @@ public class NameValidatorTests
         map.Get(inner.Lookup("u")!).ShouldBe("u");
     }
 
-    /// <summary>Predlog za samu proceduru <c>helper</c> dok se obrađuje njena jedinica.</summary>
+    /// <summary>A suggestion for the procedure <c>helper</c> itself while its own unit is processed.</summary>
     [Fact]
     public void Validate_OwnProcedure_UpdatesMap()
     {
@@ -242,7 +242,7 @@ public class NameValidatorTests
         map.Get(helper).ShouldBe("print_total");
     }
 
-    /// <summary>Glavni program ne sme da preimenuje proceduru koju poziva; to radi samo njena jedinica.</summary>
+    /// <summary>The main program must not rename a procedure it calls; only that procedure's own unit does.</summary>
     [Fact]
     public void Validate_ProcedureFromAnotherUnit_IsRejected()
     {
@@ -259,7 +259,7 @@ public class NameValidatorTests
         map.Get(helper).ShouldBe("helper");
     }
 
-    /// <summary>Program nije u mapi (u C++-u je <c>main</c>), pa se ne preimenuje.</summary>
+    /// <summary>The program is not in the map (in C++ it is <c>main</c>), so it is not renamed.</summary>
     [Fact]
     public void Validate_MainProgram_IsRejected()
     {
@@ -275,8 +275,8 @@ public class NameValidatorTests
     }
 
     /// <summary>
-    /// Ime procedure ne sme da bude ime promenljive nigde u fajlu: <c>total</c> je u glavnom programu, a <c>u</c>
-    /// u samoj proceduri (lokalna promenljiva bi zaklonila funkciju).
+    /// A procedure name must not be the name of a variable anywhere in the file: <c>total</c> is in the main program, and <c>u</c>
+    /// in the procedure itself (a local variable would shadow the function).
     /// </summary>
     [Theory]
     [InlineData("total")]
@@ -296,7 +296,7 @@ public class NameValidatorTests
         map.Get(helper).ShouldBe("helper");
     }
 
-    /// <summary>Kad je procedura dobila novo ime, promenljiva u drugoj jedinici ne može da ga uzme.</summary>
+    /// <summary>Once a procedure got a new name, a variable in another unit cannot take it.</summary>
     [Fact]
     public void Validate_VariableAfterProcedureRename_NewProcedureNameIsRejected()
     {
@@ -314,7 +314,7 @@ public class NameValidatorTests
         map.Get(main.Lookup("n")!).ShouldBe("n");
     }
 
-    /// <summary>Procedura i njen argument u istom odgovoru ne smeju da dobiju isto ime.</summary>
+    /// <summary>A procedure and its argument in the same response must not get the same name.</summary>
     [Fact]
     public void Validate_ProcedureAndVariableSameNameInOneAnswer_RejectsTheSecond()
     {

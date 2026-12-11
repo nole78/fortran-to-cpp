@@ -5,9 +5,9 @@ using Shouldly;
 namespace Fortran2Cpp.Tests.Semantics;
 
 /// <summary>
-/// Testovi za TypeConversions: tabela konverzija osnovnih tipova mora da prati gfortran 14.2
-/// (odluka od 2026-12-02, Deklaracije u CodeGen-u, #6–#8). Svaki red je proveren gfortranom:
-/// Invalid je "Cannot convert ...", a integer ↔ logical prolazi uz "Extension: ConversionKind ...".
+/// Tests for TypeConversions: the base type conversion table must follow gfortran 14.2
+/// (decision from 2026-12-02, CodeGen declarations, #6–#8). Every row was checked with gfortran:
+/// Invalid is "Cannot convert ...", and integer ↔ logical passes with "Extension: ConversionKind ...".
 /// </summary>
 public class TypeConversionsTests
 {
@@ -18,34 +18,34 @@ public class TypeConversionsTests
     /// logical :: ok = 2           ! Implicit
     /// real :: x = .true.          ! Invalid
     /// </code>
-    /// i ostali parovi, po jedan red za svako polje tabele 5 × 5.
+    /// and the other pairs, one row for each cell of the 5 × 5 table.
     /// </summary>
     [Theory]
-    // promenljiva INTEGER
+    // variable INTEGER
     [InlineData(BaseType.Integer, BaseType.Integer, ConversionKind.Same)]
     [InlineData(BaseType.Integer, BaseType.Real, ConversionKind.LossyCast)]
     [InlineData(BaseType.Integer, BaseType.DoublePrecision, ConversionKind.LossyCast)]
     [InlineData(BaseType.Integer, BaseType.Logical, ConversionKind.Implicit)]
     [InlineData(BaseType.Integer, BaseType.Character, ConversionKind.Invalid)]
-    // promenljiva REAL
+    // variable REAL
     [InlineData(BaseType.Real, BaseType.Integer, ConversionKind.Cast)]
     [InlineData(BaseType.Real, BaseType.Real, ConversionKind.Same)]
     [InlineData(BaseType.Real, BaseType.DoublePrecision, ConversionKind.Cast)]
     [InlineData(BaseType.Real, BaseType.Logical, ConversionKind.Invalid)]
     [InlineData(BaseType.Real, BaseType.Character, ConversionKind.Invalid)]
-    // promenljiva DOUBLE PRECISION
+    // variable DOUBLE PRECISION
     [InlineData(BaseType.DoublePrecision, BaseType.Integer, ConversionKind.Cast)]
     [InlineData(BaseType.DoublePrecision, BaseType.Real, ConversionKind.Cast)]
     [InlineData(BaseType.DoublePrecision, BaseType.DoublePrecision, ConversionKind.Same)]
     [InlineData(BaseType.DoublePrecision, BaseType.Logical, ConversionKind.Invalid)]
     [InlineData(BaseType.DoublePrecision, BaseType.Character, ConversionKind.Invalid)]
-    // promenljiva LOGICAL
+    // variable LOGICAL
     [InlineData(BaseType.Logical, BaseType.Integer, ConversionKind.Implicit)]
     [InlineData(BaseType.Logical, BaseType.Real, ConversionKind.Invalid)]
     [InlineData(BaseType.Logical, BaseType.DoublePrecision, ConversionKind.Invalid)]
     [InlineData(BaseType.Logical, BaseType.Logical, ConversionKind.Same)]
     [InlineData(BaseType.Logical, BaseType.Character, ConversionKind.Invalid)]
-    // promenljiva CHARACTER
+    // variable CHARACTER
     [InlineData(BaseType.Character, BaseType.Integer, ConversionKind.Invalid)]
     [InlineData(BaseType.Character, BaseType.Real, ConversionKind.Invalid)]
     [InlineData(BaseType.Character, BaseType.DoublePrecision, ConversionKind.Invalid)]
@@ -72,8 +72,8 @@ public class TypeConversionsTests
     }
 
     /// <summary>
-    /// Prolazi kroz sve vrednosti enuma, pa pada čim se <see cref="BaseType"/> proširi
-    /// (npr. <c>Complex</c>), a tabela ne dopuni.
+    /// Goes through every enum value, so it fails as soon as <see cref="BaseType"/> is extended
+    /// (e.g. <c>Complex</c>) and the table is not.
     /// </summary>
     [Theory]
     [MemberData(nameof(AllPairs))]
@@ -90,9 +90,9 @@ public class TypeConversionsTests
 
     /// <summary>
     /// <code>
-    /// real :: x = .true.      ! nije dozvoljeno
-    /// logical :: ok = 2       ! dozvoljeno (proširenje)
-    /// integer :: i = 2.7      ! dozvoljeno, uz upozorenje
+    /// real :: x = .true.      ! not allowed
+    /// logical :: ok = 2       ! allowed (extension)
+    /// integer :: i = 2.7      ! allowed, with a warning
     /// </code>
     /// </summary>
     [Theory]

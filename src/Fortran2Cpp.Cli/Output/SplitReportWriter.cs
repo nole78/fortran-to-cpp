@@ -5,11 +5,11 @@ using Fortran2Cpp.Verification.Verifying;
 namespace Fortran2Cpp.Cli.Output;
 
 /// <summary>
-/// Kad su stderr i izlaz izveštaja različiti (npr. <c>verify</c> sa stdout-om u terminalu a stderr-om u fajlu),
-/// svaki deo ispisa bira oblik prema svom izlazu (<see cref="OutputStyle.Auto"/>).
+/// When stderr and the report output differ (e.g. <c>verify</c> with stdout on a terminal and stderr in a file),
+/// each part of the output chooses its shape based on its own output (<see cref="OutputStyle.Auto"/>).
 /// </summary>
-/// <param name="diagnosticsPart">piše dijagnostike prevoda i sažetak prevoda</param>
-/// <param name="verificationPart">piše izveštaj provere i njen sažetak</param>
+/// <param name="diagnosticsPart">writes the translation diagnostics and the translation summary</param>
+/// <param name="verificationPart">writes the verification report and its summary</param>
 public sealed class SplitReportWriter(IReportWriter diagnosticsPart, IReportWriter verificationPart) : IReportWriter
 {
     public void WriteDiagnostics(IEnumerable<Diagnostic> diagnostics) => diagnosticsPart.WriteDiagnostics(diagnostics);

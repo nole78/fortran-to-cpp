@@ -5,26 +5,26 @@ using Fortran2Cpp.Verification.Verifying;
 namespace Fortran2Cpp.Cli.Output;
 
 /// <summary>
-/// Ispis dijagnostika i izveštaja provere. Dijagnostike i poruke alata idu na stderr, a izveštaj provere na
-/// pisač izveštaja (stdout kod <c>verify</c>, stderr kod <c>convert</c>; odluke, CLI #2 i „<c>convert</c> sa proverom” #5).
-/// Kanali se ne menjaju, menja se samo oblik ispisa (<see cref="OutputStyle"/>).
+/// Output of diagnostics and the verification report. Diagnostics and tool messages go to stderr, and the verification report to
+/// the report writer (stdout for <c>verify</c>, stderr for <c>convert</c>; decisions, CLI #2 and "<c>convert</c> with verification" #5).
+/// The channels do not change; only the shape of the output does (<see cref="OutputStyle"/>).
 /// </summary>
 public interface IReportWriter
 {
-    /// <summary>Dijagnostike prevoda ili provere, redom kojim su date.</summary>
+    /// <summary>Translation or verification diagnostics, in the order given.</summary>
     void WriteDiagnostics(IEnumerable<Diagnostic> diagnostics);
 
-    /// <summary>Sažetak prevoda; <c>plain</c> ne piše ništa.</summary>
-    /// <param name="diagnostics">sve dijagnostike prevoda</param>
-    /// <param name="cppGenerated"><c>false</c> kad prevod nije dao C++ (izlazni kod 2)</param>
+    /// <summary>The translation summary; <c>plain</c> writes nothing.</summary>
+    /// <param name="diagnostics">all translation diagnostics</param>
+    /// <param name="cppGenerated"><c>false</c> when the translation produced no C++ (exit code 2)</param>
     void WriteTranslationSummary(DiagnosticBag diagnostics, bool cppGenerated);
 
-    /// <summary>Izveštaj provere: rezultat svakog ulaza i prva razlika.</summary>
+    /// <summary>The verification report: the result of every input and the first difference.</summary>
     void WriteVerification(IReadOnlyList<VerifierOutput> outputs);
 
-    /// <summary>Kraj provere: sažetak (<c>pretty</c>) ili samo putanja zadržanog foldera (<c>plain</c>).</summary>
-    /// <param name="outputs">rezultati svih ulaza</param>
-    /// <param name="exitCode">izlazni kod provere (CLI #1)</param>
-    /// <param name="keptFolder">privremeni folder koji je ostao za pregled, ili <c>null</c> ako je obrisan</param>
+    /// <summary>The end of verification: a summary (<c>pretty</c>) or just the path of the kept folder (<c>plain</c>).</summary>
+    /// <param name="outputs">the results of all inputs</param>
+    /// <param name="exitCode">the verification exit code (CLI #1)</param>
+    /// <param name="keptFolder">the temp folder kept for inspection, or <c>null</c> if it was deleted</param>
     void WriteVerificationSummary(IReadOnlyList<VerifierOutput> outputs, ExitCode exitCode, string? keptFolder);
 }

@@ -4,14 +4,14 @@
 namespace f2c
 {
 
-// Broj prolaza DO petlje sa REAL ili DOUBLE PRECISION promenljivom: do x = start, stop, step.
+// Trip count of a DO loop with a REAL or DOUBLE PRECISION variable: do x = start, stop, step.
 //
-// gfortran ga računa kao (stop - start) / step, u tipu promenljive, odsečeno na ceo broj, plus 1.
-// Ne računa ga kao (stop - start + step) / step: ta formula (važi za INTEGER) kod realnih brojeva
-// daje drugačiji rezultat zbog zaokruživanja (npr. -2.0, -1.2, 0.1 ima 8 prolaza, a ne 9 ili 7).
-// Prazna petlja se prepoznaje poređenjem granica sa smerom koraka, ne brojem prolaza.
+// gfortran computes it as (stop - start) / step, in the variable's type, truncated to an integer, plus 1.
+// It does not compute it as (stop - start + step) / step: that formula (valid for INTEGER) gives a
+// different result for reals because of rounding (e.g. -2.0, -1.2, 0.1 has 8 iterations, not 9 or 7).
+// An empty loop is detected by comparing the bounds with the direction of the step, not by the trip count.
 //
-// Svaki argument se računa jednom, pa kraj sa pozivom funkcije ne ide dva puta u izraz.
+// Every argument is evaluated once, so an end with a function call does not end up in the expression twice.
 template <typename T>
 long tripCount(T start, T stop, T step)
 {

@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Fortran2Cpp.Ai;
 
-/// <summary>Čita promptove ugrađene kao resurse u AI sklop.</summary>
+/// <summary>Reads the prompts embedded as resources in the AI assembly.</summary>
 internal static class PromptFiles
 {
     private static string Load(string name)

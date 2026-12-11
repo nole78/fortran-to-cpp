@@ -7,8 +7,8 @@ using Shouldly;
 namespace Fortran2Cpp.Tests.CodeGen.Generation;
 
 /// <summary>
-/// Issue #17: struktura izlaza sa procedurama, potpisi, rezultat funkcije, host parametri i deklaracije u
-/// telu procedure. Zamenjuje testove koji su za svaku proceduru tražili F2C4002.
+/// Issue #17: output structure with procedures, signatures, the function result, host parameters and declarations in
+/// the procedure body. Replaces the tests that required F2C4002 for every procedure.
 /// </summary>
 public partial class CodeGeneratorTests
 {
@@ -44,7 +44,7 @@ public partial class CodeGeneratorTests
     /// subroutine s
     /// end subroutine s
     /// </code>
-    /// Redosled: zaglavlje, prototipovi, definicije, main.
+    /// Order: header, prototypes, definitions, main.
     /// </summary>
     [Fact]
     public void Generate_ExternalSubroutine_ShouldEmitPrototypeDefinitionThenMain()
@@ -73,7 +73,7 @@ public partial class CodeGeneratorTests
     ///   end subroutine b
     /// end program p
     /// </code>
-    /// Prototipovi svih procedura, eksternih i internih, idu pre prve definicije.
+    /// Prototypes of all procedures, external and internal, go before the first definition.
     /// </summary>
     [Fact]
     public void Generate_ExternalAndInternalProcedures_ShouldDeclareAllPrototypesFirst()
@@ -103,7 +103,7 @@ public partial class CodeGeneratorTests
         _ => ArrayOfThree(),
     };
 
-    // Skalar i string idu po referenci, a niz kao pogled po vrednosti
+    // A scalar and a string go by reference, and an array as a view by value
     private static string CppParameterOf(string kind, bool isConst) => (kind, isConst) switch
     {
         ("integer", false) => "int&",
@@ -128,8 +128,8 @@ public partial class CodeGeneratorTests
     }
 
     /// <summary>
-    /// <code>subroutine s(x)  ! intent(in): integer, character(len=*) ili niz</code>
-    /// Niz je pogled na const elemente (odluka o dummy nizovima).
+    /// <code>subroutine s(x)  ! intent(in): integer, character(len=*) or an array</code>
+    /// An array is a view of const elements (decision on dummy arrays).
     /// </summary>
     [Theory]
     [MemberData(nameof(DummyKinds))]
@@ -145,7 +145,7 @@ public partial class CodeGeneratorTests
         cpp.ShouldContain($"void s({CppParameterOf(kind, true)} x)\n{{");
     }
 
-    /// <summary><code>subroutine s(x)  ! bez intent, intent(out) i intent(inout)</code></summary>
+    /// <summary><code>subroutine s(x)  ! no intent, intent(out) and intent(inout)</code></summary>
     [Theory]
     [InlineData("integer", null)]
     [InlineData("integer", Intent.Out)]
@@ -166,9 +166,9 @@ public partial class CodeGeneratorTests
     /// <summary>
     /// <code>
     /// subroutine s(x)
-    ///   character(len=n) :: x      ! n je PARAMETER, pa model nema dužinu
+    ///   character(len=n) :: x      ! n is a PARAMETER, so the model has no length
     /// </code>
-    /// Bez dužine bi parametar tiho dobio dužinu argumenta.
+    /// Without a length the parameter would silently get the argument's length.
     /// </summary>
     [Fact]
     public void Generate_CharacterDummyWithUnknownLength_ShouldReportCodeGenUnsupported()
@@ -197,7 +197,7 @@ public partial class CodeGeneratorTests
     ///   integer :: a(low:n)
     ///   integer :: n, i
     /// </code>
-    /// Dummy niz dobija granice iz deklaracije, posle konstante koju koriste, a pre kasnijih deklaracija.
+    /// A dummy array gets its bounds from the declaration, after the constant it uses, and before later declarations.
     /// </summary>
     [Fact]
     public void Generate_ArrayDummy_ShouldSetDeclaredBoundsInDeclarationOrder()
@@ -230,7 +230,7 @@ public partial class CodeGeneratorTests
     ///   f = 1
     /// end function f
     /// </code>
-    /// Rezultat je lokalna promenljiva sa imenom funkcije, inicijalizovana na nulu i vraćena na kraju.
+    /// The result is a local variable named after the function, initialized to zero and returned at the end.
     /// </summary>
     [Theory]
     [InlineData(null, "f")]
@@ -259,7 +259,7 @@ public partial class CodeGeneratorTests
     ///   return
     /// end function f
     /// </code>
-    /// RETURN na kraju tela već vraća rezultat, pa se <c>return</c> ne ponavlja.
+    /// RETURN at the end of the body already returns the result, so <c>return</c> is not repeated.
     /// </summary>
     [Fact]
     public void Generate_FunctionEndingWithReturn_ShouldReturnOnce()
@@ -277,7 +277,7 @@ public partial class CodeGeneratorTests
         cpp.Split("return r;").Length.ShouldBe(2);
     }
 
-    /// <summary><code>function f()  ! rezultat je niz</code></summary>
+    /// <summary><code>function f()  ! the result is an array</code></summary>
     [Fact]
     public void Generate_ArrayValuedFunction_ShouldReportCodeGenUnsupported()
     {
@@ -305,7 +305,7 @@ public partial class CodeGeneratorTests
     ///   end subroutine s
     /// end program p
     /// </code>
-    /// Host promenljiva je parametar po referenci posle Fortran parametara, a ostaje deklarisana u main-u.
+    /// A host variable is a reference parameter after the Fortran parameters, and stays declared in main.
     /// </summary>
     [Fact]
     public void Generate_InternalProcedureUsingHostVariable_ShouldTakeItAfterOwnParameters()
@@ -358,11 +358,11 @@ public partial class CodeGeneratorTests
     /// <summary>
     /// <code>
     /// program p
-    ///   integer :: square          ! tip eksterne funkcije
+    ///   integer :: square          ! type of the external function
     ///   print *, square(2)
     /// end program p
     /// </code>
-    /// Lokalna promenljiva <c>square</c> bi u C++-u zaklonila funkciju, pa se ne deklariše.
+    /// The local variable <c>square</c> would shadow the function in C++, so it is not declared.
     /// </summary>
     [Fact]
     public void Generate_TypeDeclarationOfExternalFunction_ShouldNotDeclareVariable()
@@ -397,7 +397,7 @@ public partial class CodeGeneratorTests
     /// subroutine s
     /// end subroutine s
     /// </code>
-    /// Obe bi u C++-u bile ista funkcija.
+    /// In C++ both would be the same function.
     /// </summary>
     [Fact]
     public void Generate_InternalAndExternalWithSameName_ShouldReportCodeGenUnsupported()
@@ -419,7 +419,7 @@ public partial class CodeGeneratorTests
     }
 
     // ---------------------------------------------------------------------
-    // Uzorci iz kriterijuma prihvatanja issue-a #17 (snapshot)
+    // Samples from the acceptance criterion of issue #17 (snapshot)
     // ---------------------------------------------------------------------
 
     /// <summary><c>samples/free-form/09_potprogram.f90</c> (<see cref="Phase1Samples.Potprogram"/>).</summary>
@@ -498,7 +498,7 @@ public partial class CodeGeneratorTests
 
     /// <summary>
     /// <c>samples/free-form/16_rekurzija.f90</c> (<see cref="Phase1Samples.Rekurzija"/>).
-    /// Rekurzivna funkcija dobija host promenljivu <c>pozivi</c> kao parametar i prosleđuje je sama sebi.
+    /// A recursive function gets the host variable <c>pozivi</c> as a parameter and passes it to itself.
     /// </summary>
     [Fact]
     public Task Generate_Sample16Rekurzija_ShouldMatchSnapshot()

@@ -1,15 +1,15 @@
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Verification.Verifying;
 using Shouldly;
-// Verify.Xunit ima svoju klasu istog imena
+// Verify.Xunit has its own class with the same name
 using Verifier = Fortran2Cpp.Verification.Verifying.Verifier;
 using FortranTranspiler = Fortran2Cpp.Core.Transpiler;
 
 namespace Fortran2Cpp.Tests.EndToEnd;
 
 /// <summary>
-/// Kriterijum prihvatanja issue-a #17: ceo <c>samples/free-form/</c> prolazi kroz Verifier, od izvora do
-/// izlaza (parser, semantika, CodeGen). Traže gfortran i g++.
+/// Acceptance criterion of issue #17: the whole <c>samples/free-form/</c> goes through the Verifier, from source to
+/// output (parser, semantics, CodeGen). They need gfortran and g++.
 /// </summary>
 [Trait("Category", "E2E")]
 public sealed class FreeFormSamplesTests : IDisposable
@@ -23,7 +23,7 @@ public sealed class FreeFormSamplesTests : IDisposable
 
     public void Dispose() => Directory.Delete(_workDir, recursive: true);
 
-    // Uzorak je .f90 fajl ili folder sa main.f90 i inputs/
+    // A sample is a .f90 file or a folder with main.f90 and inputs/
     public static TheoryData<string> SampleNames() =>
         new(Directory.GetFileSystemEntries(Samples).Select(path => Path.GetFileName(path)).Order());
 
@@ -61,6 +61,6 @@ public sealed class FreeFormSamplesTests : IDisposable
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "runtime", "f2c", "runtime.hpp")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c nije pronađen");
+        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c not found");
     }
 }

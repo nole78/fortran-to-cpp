@@ -134,7 +134,7 @@ public sealed partial class SemanticAnalyzer
         if (v is not null && v.Type.IsArray)
             return TypeOfArrayElement(nc, v, argTypes);
 
-        // f(...) unutar funkcije f bez RESULT: ime je promenljiva rezultata, a ne funkcija
+        // f(...) inside function f without RESULT: the name is the result variable, not the function
         if (v is { Kind: VariableKind.FunctionResult } && v.Name == nc.Name)
         {
             _model.SetKind(nc, NameOrCallKind.FunctionCall);
@@ -142,8 +142,8 @@ public sealed partial class SemanticAnalyzer
             return v.Type;
         }
 
-        // 2. Function from given file. Eksterna funkcija sa imenom intrinsika ga ne zaklanja (kao gfortran),
-        // osim u svom telu, gde je to rekurzivni poziv
+        // 2. Function from the given file. An external function named after an intrinsic does not shadow it (like gfortran),
+        // except in its own body, where it is a recursive call
         var fn = FindUnit(unit, nc.Name, UnitKind.Function);
         if (fn is not null && (fn.Host is not null || fn == unit || !Intrinsics.Exists(nc.Name)))
         {

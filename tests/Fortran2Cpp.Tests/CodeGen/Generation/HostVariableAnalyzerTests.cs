@@ -6,8 +6,8 @@ using Shouldly;
 namespace Fortran2Cpp.Tests.CodeGen.Generation;
 
 /// <summary>
-/// „Čitljiviji generisani kod” #1: interna procedura dobija host promenljive koje koristi, i one koje
-/// koriste procedure koje poziva, redom kao u <c>UnitSymbol.Variables</c> programa.
+/// "More readable generated code" #1: an internal procedure gets the host variables it uses, and those
+/// used by the procedures it calls, in the order of the program's <c>UnitSymbol.Variables</c>.
 /// </summary>
 public class HostVariableAnalyzerTests
 {
@@ -41,7 +41,7 @@ public class HostVariableAnalyzerTests
 
     private HostVariableAnalyzer Analyze() => new(_builder.Build(), _program);
 
-    /// <summary><code>print *, b  /  a = b</code> u internoj proceduri: redosled je po deklaraciji u programu.</summary>
+    /// <summary><code>print *, b  /  a = b</code> in an internal procedure: the order follows the declaration in the program.</summary>
     [Fact]
     public void Of_ProcedureUsingHostVariables_ShouldReturnThemInDeclarationOrder()
     {
@@ -55,7 +55,7 @@ public class HostVariableAnalyzerTests
         hosts.ShouldBe([_a, _b]);
     }
 
-    /// <summary><c>outer</c> zove <c>middle</c>, a on <c>inner</c>, koji koristi <c>a</c>.</summary>
+    /// <summary><c>outer</c> calls <c>middle</c>, which calls <c>inner</c>, which uses <c>a</c>.</summary>
     [Fact]
     public void Of_ProcedureCallingProcedures_ShouldIncludeTheirHostVariablesTransitively()
     {
@@ -74,7 +74,7 @@ public class HostVariableAnalyzerTests
         hosts.ShouldBe([_a]);
     }
 
-    /// <summary><c>ping</c> i <c>pong</c> zovu jedan drugog; analiza se završava i oba dobijaju oba.</summary>
+    /// <summary><c>ping</c> and <c>pong</c> call each other; the analysis finishes and both get both.</summary>
     [Fact]
     public void Of_CyclicCalls_ShouldTerminateWithUnion()
     {
@@ -93,7 +93,7 @@ public class HostVariableAnalyzerTests
         analyzer.Of(pong).ShouldBe([_a, _b]);
     }
 
-    /// <summary><code>do a = 1, 2</code>: promenljiva petlje je vezana za sam DO čvor.</summary>
+    /// <summary><code>do a = 1, 2</code>: the loop variable is bound to the DO node itself.</summary>
     [Fact]
     public void Of_HostVariableAsLoopVariable_ShouldIncludeIt()
     {
@@ -109,7 +109,7 @@ public class HostVariableAnalyzerTests
         hosts.ShouldBe([_a]);
     }
 
-    /// <summary><code>integer :: tmp(b)</code>: granica lokalnog niza koristi host promenljivu.</summary>
+    /// <summary><code>integer :: tmp(b)</code>: the bound of a local array uses a host variable.</summary>
     [Fact]
     public void Of_HostVariableInLocalArrayBound_ShouldIncludeIt()
     {
@@ -127,7 +127,7 @@ public class HostVariableAnalyzerTests
     }
 
     /// <summary>
-    /// <c>middle</c> ima svoju <c>a</c>, a host <c>a</c> samo prosleđuje, pa joj treba drugo ime.
+    /// <c>middle</c> has its own <c>a</c>, and only passes the host <c>a</c> on, so it needs another name.
     /// </summary>
     [Fact]
     public void NameIn_UnitWithOwnVariableOfSameName_ShouldRenameHostVariable()
@@ -146,7 +146,7 @@ public class HostVariableAnalyzerTests
     }
 
     /// <summary>
-    /// <c>middle</c> ima svoje <c>a</c> i <c>a_host</c>, pa alias host <c>a</c> uzima sledeće slobodno ime iz
+    /// <c>middle</c> has its own <c>a</c> and <c>a_host</c>, so the alias for the host <c>a</c> takes the next free name from
     /// <see cref="CppNameMap"/> (#75).
     /// </summary>
     [Fact]
@@ -164,7 +164,7 @@ public class HostVariableAnalyzerTests
         name.ShouldBe("a_host2");
     }
 
-    /// <summary>Host promenljiva čije je ime C++ ključna reč (<c>new</c>) ide pod imenom iz mape.</summary>
+    /// <summary>A host variable whose name is a C++ keyword (<c>new</c>) goes under the name from the map.</summary>
     [Fact]
     public void NameIn_HostVariableIsCppKeyword_ShouldUseNameFromMap()
     {
@@ -179,7 +179,7 @@ public class HostVariableAnalyzerTests
         name.ShouldBe("new_");
     }
 
-    /// <summary>Isti alias u potpisu i na mestu poziva: <c>NameIn</c> za isti par uvek daje isto ime.</summary>
+    /// <summary>The same alias in the signature and at the call site: <c>NameIn</c> always gives the same name for the same pair.</summary>
     [Fact]
     public void NameIn_CalledTwice_ShouldReturnSameAlias()
     {

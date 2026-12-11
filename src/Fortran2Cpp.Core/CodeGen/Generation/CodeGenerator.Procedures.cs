@@ -4,10 +4,10 @@ using Fortran2Cpp.Core.Semantics;
 
 namespace Fortran2Cpp.Core.CodeGen.Generation;
 
-// Potpisi procedura i provere zaglavlja procedure (odluke.md, „Potprogrami i funkcije u CodeGen-u”).
+// Procedure signatures and procedure header checks (decisions.md, "Subroutines and functions in CodeGen").
 public partial class CodeGenerator
 {
-    // Potpis: dummy argumenti po referenci ili kao pogled na niz (const za INTENT(IN)), pa host promenljive
+    // Signature: dummy arguments by reference or as an array view (const for INTENT(IN)), then host variables
     private string Signature(UnitSymbol procedure, HostVariableAnalyzer hosts)
     {
         var returnType = procedure.Kind == UnitKind.Function
@@ -15,7 +15,7 @@ public partial class CodeGenerator
             : "void";
 
         var parameters = procedure.Params
-            // Niz ide kao pogled po vrednosti: granice mu daje procedura, a elemente argument
+            // An array goes as a view by value: the procedure gives it the bounds, and the argument gives the elements
             .Select(p => p.Type.IsArray
                 ? $"{TypeMapper.ToCppViewType(p.Type, p.Intent == Intent.In)} {names.Get(p)}"
                 : Parameter(p.Type, p.Intent == Intent.In, names.Get(p)))
@@ -30,35 +30,35 @@ public partial class CodeGenerator
 
     private static VariableSymbol ResultOf(UnitSymbol function) =>
         function.Result
-        ?? throw new InvalidOperationException($"Funkcija '{function.Name}' nema promenljivu rezultata u modelu.");
+        ?? throw new InvalidOperationException($"Function '{function.Name}' has no result variable in the model.");
 
     private static bool IsStringWithoutLength(VariableSymbol variable) =>
         variable.Type is { Base: BaseType.Character, CharLength: null };
 
-    /// <summary>Ispravan Fortran u zaglavlju procedure koji se ne može tačno prevesti (F2C4002).</summary>
+    /// <summary>Valid Fortran in a procedure header that cannot be translated exactly (F2C4002).</summary>
     private void Check(UnitSymbol procedure, IReadOnlyList<ProgramUnit> topLevel)
     {
         if (procedure.Internal.Count > 0)
             throw new InvalidOperationException(
-                $"'{procedure.Name}' ima CONTAINS, što je analizator morao da odbije.");
+                $"'{procedure.Name}' has CONTAINS, which the analyzer should have rejected.");
 
         if (procedure.Host is not null && topLevel.Any(unit => unit.Name == procedure.Name))
-            Unsupported(procedure, "interna i eksterna procedura sa istim imenom");
+            Unsupported(procedure, "an internal and an external procedure with the same name");
 
         if (procedure.Kind == UnitKind.Function)
         {
             var result = ResultOf(procedure);
             if (result.Type.IsArray)
-                Unsupported(procedure, "funkcija koja vraća niz");
+                Unsupported(procedure, "a function that returns an array");
             if (IsStringWithoutLength(result))
-                Unsupported(procedure, "rezultat funkcije mora da ima dužinu zadatu brojem");
+                Unsupported(procedure, "the function result must have a numeric length");
         }
 
-        // Model za len=n (n je PARAMETER) i len=* daje isto (bez dužine), pa se razlika vidi samo u AST-u
+        // The model gives the same for len=n (n is a PARAMETER) and len=* (no length), so the difference shows only in the AST
         foreach (var parameter in procedure.Params.Where(IsStringWithoutLength))
         {
             if (!IsAssumedLength(procedure.Node, parameter.Name))
-                Unsupported(procedure, $"dužina parametra '{parameter.Name}' mora da bude broj ili *");
+                Unsupported(procedure, $"the length of parameter '{parameter.Name}' must be a number or *");
         }
     }
 
@@ -69,5 +69,5 @@ public partial class CodeGenerator
 
     private void Unsupported(UnitSymbol procedure, string reason) =>
         diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
-            $"'{procedure.Name}' nije podržan u CodeGen-u: {reason}", procedure.Node.Span);
+            $"'{procedure.Name}' is not supported in CodeGen: {reason}", procedure.Node.Span);
 }

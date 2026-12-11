@@ -4,12 +4,12 @@ using Shouldly;
 
 namespace Fortran2Cpp.Tests.Semantics;
 
-/// <summary>Issue #17: šta front-end odbija kod procedura, da ne bi stiglo do CodeGen-a.</summary>
+/// <summary>Issue #17: what the front end rejects for procedures, so it does not reach CodeGen.</summary>
 public class SemanticAnalyzerProcedureTests
 {
     /// <summary>
-    /// CONTAINS u potprogramu i funkciji (eksternoj i internoj) je nepodržan (ugovor #12), a ne sintaksna
-    /// greška i ne tiho odbačen.
+    /// CONTAINS in a subroutine or function (external or internal) is unsupported (contract #12), not a syntax
+    /// error and not silently dropped.
     /// </summary>
     [Theory]
     [InlineData("program p\nend program p\nsubroutine s\ncontains\nsubroutine t\nend subroutine t\nend subroutine s")]
@@ -27,8 +27,8 @@ public class SemanticAnalyzerProcedureTests
     }
 
     /// <summary>
-    /// Nepodržan konstrukt u internoj proceduri se prijavljuje kao i u programu. Atribut <c>save</c> bi se
-    /// inače tiho izgubio, a promenljiva ne bi čuvala vrednost.
+    /// An unsupported construct in an internal procedure is reported just as in the program. Otherwise the <c>save</c>
+    /// attribute would be silently lost, and the variable would not keep its value.
     /// </summary>
     [Theory]
     [InlineData("integer, save :: n")]
@@ -47,8 +47,8 @@ public class SemanticAnalyzerProcedureTests
     }
 
     /// <summary>
-    /// <c>f = n * f(n - 1)</c> unutar funkcije <c>f</c> bez <c>result(...)</c> nije ispravan Fortran (ime je
-    /// promenljiva rezultata), a generisani C++ se ne bi kompajlirao.
+    /// <c>f = n * f(n - 1)</c> inside function <c>f</c> without <c>result(...)</c> is not valid Fortran (the name is
+    /// the result variable), and the generated C++ would not compile.
     /// </summary>
     [Fact]
     public void Analyze_DirectRecursionWithoutResult_ShouldReportError()

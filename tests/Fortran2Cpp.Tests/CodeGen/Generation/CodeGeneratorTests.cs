@@ -7,10 +7,10 @@ using Shouldly;
 namespace Fortran2Cpp.Tests.CodeGen.Generation;
 
 /// <summary>
-/// Testovi za CodeGenerator: kada se CodeGen pokreće (ugovor #8), kostur izlaza
-/// (#include, using, main sa lokalnim promenljivama; odluka od 2026-12-01 i Čitljiviji generisani kod #1)
-/// i procedure (issue #17, u <c>CodeGeneratorTests.Procedures.cs</c>).
-/// Sadržaj deklaracija i naredbi testiraju DeclEmitterTests i StmtEmitterTests.
+/// Tests for CodeGenerator: when CodeGen runs (contract #8), the output skeleton
+/// (#include, using, main with local variables; decision from 2026-12-01 and More readable generated code #1)
+/// and procedures (issue #17, in <c>CodeGeneratorTests.Procedures.cs</c>).
+/// The content of declarations and statements is tested by DeclEmitterTests and StmtEmitterTests.
 /// </summary>
 public partial class CodeGeneratorTests
 {
@@ -39,7 +39,7 @@ public partial class CodeGeneratorTests
     }
 
     // ---------------------------------------------------------------------
-    // Kada se CodeGen pokreće (ugovor #8)
+    // When CodeGen runs (contract #8)
     // ---------------------------------------------------------------------
 
     /// <summary>
@@ -47,8 +47,8 @@ public partial class CodeGeneratorTests
     /// program p
     /// end program p
     /// </code>
-    /// uz grešku ili nepodržan konstrukt koji je prijavila ranija faza. CodeGen se ne pokreće,
-    /// a <c>Generate</c> vraća <c>null</c>, ne prazan string (odluka od 2026-12-02, tačka 3).
+    /// with an error or an unsupported construct reported by an earlier phase. CodeGen does not run,
+    /// and <c>Generate</c> returns <c>null</c>, not an empty string (decision from 2026-12-02, item 3).
     /// </summary>
     [Theory]
     [InlineData(Severity.Error)]
@@ -74,7 +74,7 @@ public partial class CodeGeneratorTests
     /// subroutine s
     /// end subroutine s
     /// </code>
-    /// uz grešku iz ranije faze. Subroutine namerno nije u modelu, pa bi obilazak jedinica bacio izuzetak.
+    /// with an error from an earlier phase. The subroutine is deliberately not in the model, so walking the units would throw.
     /// </summary>
     [Fact]
     public void Generate_BagHasError_ShouldNotVisitUnits()
@@ -97,7 +97,7 @@ public partial class CodeGeneratorTests
     /// program p
     /// end program p
     /// </code>
-    /// uz upozorenje ili informaciju iz ranije faze (npr. F2C2003 za implicitni tip).
+    /// with a warning or information from an earlier phase (e.g. F2C2003 for an implicit type).
     /// </summary>
     [Theory]
     [InlineData(Severity.Warning)]
@@ -118,7 +118,7 @@ public partial class CodeGeneratorTests
     }
 
     // ---------------------------------------------------------------------
-    // Kostur izlaza (ugovor #12, odluke od 2026-12-01)
+    // Output skeleton (contract #12, decisions from 2026-12-01)
     // ---------------------------------------------------------------------
 
     /// <summary>
@@ -146,7 +146,7 @@ public partial class CodeGeneratorTests
     /// program p
     /// end program p
     /// </code>
-    /// Program bez promenljivih: nema namespace bloka ni deklaracija, odmah int main().
+    /// A program without variables: no namespace block and no declarations, straight to int main().
     /// </summary>
     [Fact]
     public void Generate_ProgramWithoutVariables_ShouldNotEmitNamespace()
@@ -169,8 +169,8 @@ public partial class CodeGeneratorTests
     ///   integer :: i
     /// end program p
     /// </code>
-    /// Promenljive programa su lokalne u main(), bez anonimnog namespace-a
-    /// (odluke, Čitljiviji generisani kod #1). Šta je u deklaraciji proverava DeclEmitterTests.
+    /// Program variables are local in main(), without an anonymous namespace
+    /// (decisions, More readable generated code #1). What is in the declaration is checked by DeclEmitterTests.
     /// </summary>
     [Fact]
     public void Generate_ProgramWithVariable_ShouldDeclareItInsideMainWithoutNamespace()
@@ -196,7 +196,7 @@ public partial class CodeGeneratorTests
     ///   i = 1
     /// end program p
     /// </code>
-    /// Deklaracije su na početku main-a, a od naredbi ih deli prazan red.
+    /// Declarations are at the start of main, separated from the statements by a blank line.
     /// </summary>
     [Fact]
     public void Generate_ProgramWithVariableAndStatement_ShouldSeparateDeclarationsWithEmptyLine()
@@ -219,16 +219,16 @@ public partial class CodeGeneratorTests
     /// <summary>
     /// <code>
     /// program p
-    ///   ! i se koristi bez deklaracije, pa dobija implicitni tip INTEGER
+    ///   ! i is used without a declaration, so it gets the implicit type INTEGER
     /// end program p
     /// </code>
-    /// Implicitno tipizovana promenljiva nema TypeDecl u AST-u, a ipak mora da bude deklarisana
-    /// u main-u, jer se deklaracije prave iz UnitSymbol.Variables (ugovor #5).
+    /// An implicitly typed variable has no TypeDecl in the AST, yet it must be declared
+    /// in main, because declarations are made from UnitSymbol.Variables (contract #5).
     /// </summary>
     [Fact]
     public void Generate_ProgramWithOnlyImplicitVariable_ShouldDeclareItInsideMain()
     {
-        // Arrange: Decls je prazan, i postoji samo u modelu
+        // Arrange: Decls is empty, and it exists only in the model
         var program = Program();
         var unit = _builder.DeclareUnit(program);
         _builder.DeclareVariable(unit, "i", FortranType.Integer, isImplicitlyTyped: true, declaredAt: L(2));
@@ -242,15 +242,15 @@ public partial class CodeGeneratorTests
     }
 
     // ---------------------------------------------------------------------
-    // Uzorci iz kriterijuma prihvatanja #14 (snapshot)
+    // Samples from acceptance criterion #14 (snapshot)
     // ---------------------------------------------------------------------
 
     private string? Generate(SampleAst sample) =>
         new CodeGenerator(_diagnostics, sample.Model, sample.Unit, CppNameMap.Build(sample.Model)).Generate();
 
     /// <summary>
-    /// <c>samples/free-form/01_hello.f90</c> (AST u <see cref="Phase1Samples.Hello"/>).
-    /// Program bez promenljivih: bez namespace bloka, jedan Print u main-u.
+    /// <c>samples/free-form/01_hello.f90</c> (AST in <see cref="Phase1Samples.Hello"/>).
+    /// A program without variables: no namespace block, one Print in main.
     /// </summary>
     [Fact]
     public Task Generate_Sample01Hello_ShouldMatchSnapshot()
@@ -270,9 +270,9 @@ public partial class CodeGeneratorTests
     }
 
     /// <summary>
-    /// <c>samples/free-form/02_aritmetika.f90</c> (AST u <see cref="Phase1Samples.Aritmetika"/>), preveden
-    /// dvaput istom instancom. Svaki <c>Generate</c> počinje od praznog izlaza, pa drugi poziv ne sme da
-    /// dopiše kod na prvi (uzastopni pozivi za više fajlova).
+    /// <c>samples/free-form/02_aritmetika.f90</c> (AST in <see cref="Phase1Samples.Aritmetika"/>), translated
+    /// twice with the same instance. Every <c>Generate</c> starts from an empty output, so the second call must not
+    /// append code to the first (consecutive calls for several files).
     /// </summary>
     [Fact]
     public void Generate_CalledTwiceOnSameInstance_ShouldReturnSameCode()
@@ -291,8 +291,8 @@ public partial class CodeGeneratorTests
     }
 
     /// <summary>
-    /// <c>samples/free-form/02_aritmetika.f90</c> (AST u <see cref="Phase1Samples.Aritmetika"/>).
-    /// Celobrojni <c>**</c> ide kroz <c>ipow</c> (odluke o runtime-u #10), a redosled iz stabla ostaje.
+    /// <c>samples/free-form/02_aritmetika.f90</c> (AST in <see cref="Phase1Samples.Aritmetika"/>).
+    /// Integer <c>**</c> goes through <c>ipow</c> (runtime decisions #10), and the order from the tree is kept.
     /// </summary>
     [Fact]
     public Task Generate_Sample02Aritmetika_ShouldMatchSnapshot()
@@ -314,8 +314,8 @@ public partial class CodeGeneratorTests
     }
 
     /// <summary>
-    /// <c>samples/free-form/07_tipovi.f90</c> (AST u <see cref="Phase1Samples.Tipovi"/>).
-    /// Sve dodele su istog osnovnog tipa, pa nema static_cast-a; string ide u FixedString bez cast-a.
+    /// <c>samples/free-form/07_tipovi.f90</c> (AST in <see cref="Phase1Samples.Tipovi"/>).
+    /// All assignments have the same base type, so there is no static_cast; a string goes into FixedString without a cast.
     /// </summary>
     [Fact]
     public Task Generate_Sample07Tipovi_ShouldMatchSnapshot()
@@ -355,12 +355,12 @@ public partial class CodeGeneratorTests
     }
 
     // ---------------------------------------------------------------------
-    // Uzorci iz kriterijuma prihvatanja issue-a #15 (kontrola toka)
+    // Samples from the acceptance criterion of issue #15 (control flow)
     // ---------------------------------------------------------------------
 
     /// <summary>
-    /// <c>samples/free-form/03_if.f90</c> (AST u <see cref="Phase1Samples.If"/>).
-    /// IF / ELSE IF / ELSE je jedan lanac, a jednolinijski IF je običan <c>if</c> sa jednom granom.
+    /// <c>samples/free-form/03_if.f90</c> (AST in <see cref="Phase1Samples.If"/>).
+    /// IF / ELSE IF / ELSE is one chain, and a one-line IF is a plain <c>if</c> with one branch.
     /// </summary>
     [Fact]
     public Task Generate_Sample03If_ShouldMatchSnapshot()
@@ -381,8 +381,8 @@ public partial class CodeGeneratorTests
     }
 
     /// <summary>
-    /// <c>samples/free-form/04_do.f90</c> (AST u <see cref="Phase1Samples.Do"/>).
-    /// Negativan korak broji naniže, <c>CYCLE</c> je <c>continue</c>, a <c>EXIT</c> je <c>break</c>.
+    /// <c>samples/free-form/04_do.f90</c> (AST in <see cref="Phase1Samples.Do"/>).
+    /// A negative step counts down, <c>CYCLE</c> is <c>continue</c>, and <c>EXIT</c> is <c>break</c>.
     /// </summary>
     [Fact]
     public Task Generate_Sample04Do_ShouldMatchSnapshot()
@@ -424,9 +424,9 @@ public partial class CodeGeneratorTests
     }
 
     /// <summary>
-    /// <c>samples/free-form/06_logika.f90</c> (AST u <see cref="Phase1Samples.Logika"/>).
-    /// Logički izrazi i poređenja su u C++-u slabiji od <c>&lt;&lt;</c>, pa stavka PRINT-a ne sme da se
-    /// raspadne: <c>Print() &lt;&lt; p &amp;&amp; q</c> bi bio <c>(Print() &lt;&lt; p) &amp;&amp; q</c>.
+    /// <c>samples/free-form/06_logika.f90</c> (AST in <see cref="Phase1Samples.Logika"/>).
+    /// Logical expressions and comparisons bind weaker than <c>&lt;&lt;</c> in C++, so a PRINT item must not
+    /// fall apart: <c>Print() &lt;&lt; p &amp;&amp; q</c> would be <c>(Print() &lt;&lt; p) &amp;&amp; q</c>.
     /// </summary>
     [Fact]
     public Task Generate_Sample06Logika_ShouldMatchSnapshot()
@@ -447,8 +447,8 @@ public partial class CodeGeneratorTests
     }
 
     /// <summary>
-    /// <c>samples/free-form/13_veliko_malo.f90</c> (AST u <see cref="Phase1Samples.VelikoMalo"/>).
-    /// DO WHILE je <c>while</c>, a imena su mala slova (ugovor #2).
+    /// <c>samples/free-form/13_veliko_malo.f90</c> (AST in <see cref="Phase1Samples.VelikoMalo"/>).
+    /// DO WHILE is <c>while</c>, and names are lowercase (contract #2).
     /// </summary>
     [Fact]
     public Task Generate_Sample13VelikoMalo_ShouldMatchSnapshot()
@@ -468,8 +468,8 @@ public partial class CodeGeneratorTests
     }
 
     /// <summary>
-    /// <c>samples/free-form/14_zbir/main.f90</c> (AST u <see cref="Phase1Samples.Zbir"/>).
-    /// DO petlja čija je gornja granica promenljiva pročitana sa ulaza, sa READ-om u telu.
+    /// <c>samples/free-form/14_zbir/main.f90</c> (AST in <see cref="Phase1Samples.Zbir"/>).
+    /// A DO loop whose upper bound is a variable read from input, with a READ in the body.
     /// </summary>
     [Fact]
     public Task Generate_Sample14Zbir_ShouldMatchSnapshot()
@@ -489,12 +489,12 @@ public partial class CodeGeneratorTests
     }
 
     // ---------------------------------------------------------------------
-    // Uzorak iz kriterijuma prihvatanja issue-a #16 (nizovi)
+    // Sample from the acceptance criterion of issue #16 (arrays)
     // ---------------------------------------------------------------------
 
     /// <summary>
-    /// <c>samples/free-form/08_nizovi.f90</c> (AST u <see cref="Phase1Samples.Nizovi"/>).
-    /// Donja granica 1 daje kratak oblik, a <c>a(0:2)</c> <c>Bounds</c>; ceo niz ide direktno u Print.
+    /// <c>samples/free-form/08_nizovi.f90</c> (AST in <see cref="Phase1Samples.Nizovi"/>).
+    /// A lower bound of 1 gives the short form, and <c>a(0:2)</c> gives <c>Bounds</c>; the whole array goes directly into Print.
     /// </summary>
     [Fact]
     public Task Generate_Sample08Nizovi_ShouldMatchSnapshot()

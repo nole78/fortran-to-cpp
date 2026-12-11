@@ -4,20 +4,20 @@ namespace Fortran2Cpp.Core.Diagnostics;
 
 public enum Severity
 {
-    /// <summary>Informacija za izveštaj, ne utiče na rezultat.</summary>
+    /// <summary>Information for the report; does not affect the result.</summary>
     Info,
 
-    /// <summary>Prevedeno, ali ponašanje može da se razlikuje (npr. implicitna konverzija).</summary>
+    /// <summary>Translated, but the behavior may differ (e.g. an implicit conversion).</summary>
     Warning,
 
-    /// <summary>Konstrukt je ispravan Fortran, ali alat ga ne podržava. Taj deo se ne prevodi.</summary>
+    /// <summary>The construct is valid Fortran, but the tool does not support it. That part is not translated.</summary>
     Unsupported,
 
-    /// <summary>Neispravan ulaz (sintaksna ili semantička greška). Prevođenje se prekida.</summary>
+    /// <summary>Invalid input (a syntax or semantic error). Translation stops.</summary>
     Error,
 }
 
-/// <param name="Code">Stabilna šifra, npr. <c>F2C2001</c>. Spisak je u <see cref="DiagnosticCodes"/>.</param>
+/// <param name="Code">A stable code, e.g. <c>F2C2001</c>. The list is in <see cref="DiagnosticCodes"/>.</param>
 public sealed record Diagnostic(
     Severity Severity,
     string Code,

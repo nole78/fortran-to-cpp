@@ -4,11 +4,11 @@ using Shouldly;
 
 namespace Fortran2Cpp.Tests.CodeGen.Statements;
 
-// Kontrola toka bez DO petlje sa brojačem (#15).
+// Control flow without a counted DO loop (#15).
 public partial class StmtEmitterTests
 {
     // ---------------------------------------------------------------------
-    // PRINT logičkih izraza i poređenja (#15)
+    // PRINT of logical expressions and comparisons (#15)
     // ---------------------------------------------------------------------
 
     /// <summary>
@@ -16,9 +16,9 @@ public partial class StmtEmitterTests
     /// print *, a .and. b
     /// print *, x > 3
     /// </code>
-    /// U C++-u su <c>&amp;&amp;</c>, <c>||</c>, <c>==</c>, <c>!=</c> i poređenja slabiji od <c>&lt;&lt;</c>, pa bi
-    /// <c>Print() &lt;&lt; a &amp;&amp; b</c> značio <c>(Print() &lt;&lt; a) &amp;&amp; b</c>. Stavka mora da ostane
-    /// jedna vrednost, u zagradama.
+    /// In C++ <c>&amp;&amp;</c>, <c>||</c>, <c>==</c>, <c>!=</c> and comparisons bind weaker than <c>&lt;&lt;</c>, so
+    /// <c>Print() &lt;&lt; a &amp;&amp; b</c> would mean <c>(Print() &lt;&lt; a) &amp;&amp; b</c>. The item must stay
+    /// one value, in parentheses.
     /// </summary>
     [Theory]
     [InlineData(BinaryOp.And, BaseType.Logical, "a && b")]
@@ -52,7 +52,7 @@ public partial class StmtEmitterTests
     /// <code>
     /// if (x > 10) print *, x
     /// </code>
-    /// Jednolinijski IF je IfStmt sa jednom granom; blok otvara CppWriter (odluka od 2026-12-01).
+    /// A one-line IF is an IfStmt with one branch; CppWriter opens the block (decision from 2026-12-01).
     /// </summary>
     [Fact]
     public void EmitIf_SingleBranch_ShouldEmitIfBlock()
@@ -79,7 +79,7 @@ public partial class StmtEmitterTests
     ///     print *, 3
     /// end if
     /// </code>
-    /// Grane idu redom kao u izvoru, kao jedan lanac <c>if / else if / else</c>.
+    /// The branches go in source order, as one <c>if / else if / else</c> chain.
     /// </summary>
     [Fact]
     public void EmitIf_ElseIfAndElse_ShouldEmitChainInSourceOrder()
@@ -114,7 +114,7 @@ public partial class StmtEmitterTests
     ///     print *, 2
     /// end if
     /// </code>
-    /// ELSE bez ELSE IF; uslov je logička promenljiva.
+    /// ELSE without ELSE IF; the condition is a logical variable.
     /// </summary>
     [Fact]
     public void EmitIf_ElseWithoutElseIf_ShouldEmitIfAndElse()
@@ -137,7 +137,7 @@ public partial class StmtEmitterTests
     /// if (ok) then
     /// end if
     /// </code>
-    /// Prazno telo je ispravan Fortran i daje prazan blok.
+    /// An empty body is valid Fortran and gives an empty block.
     /// </summary>
     [Fact]
     public void EmitIf_EmptyBody_ShouldEmitEmptyBlock()
@@ -162,7 +162,7 @@ public partial class StmtEmitterTests
     ///     a = 2
     /// end if
     /// </code>
-    /// Ugnježdeni blok je uvučen za još jedan nivo, a naredba posle njega se vraća na nivo spoljnog tela.
+    /// A nested block is indented one more level, and the statement after it returns to the level of the outer body.
     /// </summary>
     [Fact]
     public void EmitIf_NestedIf_ShouldIndentInnerBlock()
@@ -190,8 +190,8 @@ public partial class StmtEmitterTests
     /// end if
     /// print *, 1
     /// </code>
-    /// Nepodržana naredba u telu se prijavljuje na svom mestu, a blok se ipak zatvara i emitovanje
-    /// se nastavlja (odluka od 2026-12-02 #2).
+    /// An unsupported statement in the body is reported where it is, but the block is still closed and emitting
+    /// continues (decision from 2026-12-02 #2).
     /// </summary>
     [Fact]
     public void EmitIf_UnsupportedStatementInBody_ShouldReportItAndCloseBlock()
@@ -211,7 +211,7 @@ public partial class StmtEmitterTests
     }
 
     // ---------------------------------------------------------------------
-    // DO WHILE i DO bez kontrole (#15)
+    // DO WHILE and DO without control (#15)
     // ---------------------------------------------------------------------
 
     /// <summary>
@@ -263,7 +263,7 @@ public partial class StmtEmitterTests
     ///     exit
     /// end do
     /// </code>
-    /// <c>DO</c> bez kontrole je poseban čvor DoInfinite (ugovor #13) i prevodi se u <c>while (true)</c>.
+    /// <c>DO</c> without control is a separate DoInfinite node (contract #13) and is translated to <c>while (true)</c>.
     /// </summary>
     [Fact]
     public void EmitDoInfinite_WithExit_ShouldEmitWhileTrueWithBreak()
@@ -329,7 +329,7 @@ public partial class StmtEmitterTests
     ///     print *, 1
     /// end do
     /// </code>
-    /// Fortran CONTINUE ne radi ništa. Ne sme da postane C++ <c>continue</c>, koji bi preskočio ostatak tela.
+    /// Fortran CONTINUE does nothing. It must not become C++ <c>continue</c>, which would skip the rest of the body.
     /// </summary>
     [Fact]
     public void EmitContinue_InsideLoop_ShouldNotSkipRestOfBody()

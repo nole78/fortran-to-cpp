@@ -5,8 +5,8 @@ using Shouldly;
 namespace Fortran2Cpp.Tests.Semantics;
 
 /// <summary>
-/// Testovi za SemanticModel, SemanticModelBuilder i simbole (ponašanje samog ugovora).
-/// AST i model se prave ručno, bez parsera; isti obrazac koriste CodeGen testovi.
+/// Tests for SemanticModel, SemanticModelBuilder and the symbols (the behavior of the contract itself).
+/// The AST and the model are built by hand, without the parser; CodeGen tests use the same pattern.
 /// </summary>
 public class SemanticModelTests
 {
@@ -74,7 +74,7 @@ public class SemanticModelTests
         model.GetVariable(target).Type.Rank.ShouldBe(1);
         model.GetNameOrCallKind(target).ShouldBe(NameOrCallKind.ArrayElement);
 
-        // i ** 2 je INTEGER, a dodeljuje se REAL elementu: CodeGen ubacuje static_cast<float>
+        // i ** 2 is INTEGER and is assigned to a REAL element: CodeGen inserts static_cast<float>
         model.GetType(pow).ShouldBe(FortranType.Integer);
         model.GetType(target).ShouldBe(FortranType.Real);
 
@@ -84,7 +84,7 @@ public class SemanticModelTests
     [Fact]
     public void GetType_StructurallyEqualButUnregisteredNode_ShouldThrowInvalidOperation()
     {
-        // Arrange: dva identična čvora (isti tekst, isti span); record jednakost kaže da su isti
+        // Arrange: two identical nodes (same text, same span); record equality says they are the same
         var registered = new NameExpr("x", L(1));
         var lookalike = new NameExpr("x", L(1));
         registered.ShouldBe(lookalike);
@@ -94,7 +94,7 @@ public class SemanticModelTests
             .SetType(registered, FortranType.Integer)
             .Build();
 
-        // Assert: model ih razlikuje po referenci
+        // Assert: the model tells them apart by reference
         model.GetType(registered).ShouldBe(FortranType.Integer);
         Should.Throw<InvalidOperationException>(() => model.GetType(lookalike));
     }
@@ -102,7 +102,7 @@ public class SemanticModelTests
     [Fact]
     public void Params_DeclaredInReverseOrder_ShouldFollowHeaderOrder()
     {
-        // Arrange: real function area(w, h), a deklaracije su obrnutim redom
+        // Arrange: real function area(w, h), with the declarations in reverse order
         var fn = new Function("area", ["w", "h"], new TypeSpec(BaseType.Real, null, null, L(1)), null,
             [], [], [], L(1));
         var b = new SemanticModelBuilder();
@@ -139,7 +139,7 @@ public class SemanticModelTests
     [Fact]
     public void IsSaved_LocalWithInitializerInFunction_ShouldBeTrue()
     {
-        // Arrange: integer :: calls = 0 unutar funkcije implicitno ima SAVE
+        // Arrange: integer :: calls = 0 inside a function implicitly has SAVE
         var fn = new Function("f", [], null, null, [], [], [], L(1));
         var b = new SemanticModelBuilder();
         var unit = b.DeclareUnit(fn);
@@ -155,7 +155,7 @@ public class SemanticModelTests
     [Fact]
     public void IsSaved_LocalWithInitializerInProgram_ShouldBeFalse()
     {
-        // Arrange: u glavnom programu SAVE nema efekta, pa ne treba static
+        // Arrange: in the main program SAVE has no effect, so static is not needed
         var program = new MainProgram("p", [], [], [], L(1));
         var b = new SemanticModelBuilder();
         var unit = b.DeclareUnit(program);

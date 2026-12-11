@@ -2,16 +2,16 @@ using CliWrap.Buffered;
 using Fortran2Cpp.Core.Diagnostics;
 using Fortran2Cpp.Verification.Verifying;
 using Shouldly;
-// Verify.Xunit ima svoju klasu istog imena
+// Verify.Xunit has its own class with the same name
 using Verifier = Fortran2Cpp.Verification.Verifying.Verifier;
 using FortranTranspiler = Fortran2Cpp.Core.Transpiler;
 
 namespace Fortran2Cpp.Tests.EndToEnd;
 
 /// <summary>
-/// Issue #51: DO petlja sa REAL ili DOUBLE PRECISION promenljivom, ceo put od Fortran izvora (<c>Transpiler</c>)
-/// do Verifier-a. Broj prolaza i vrednost promenljive posle petlje moraju da budu isti kao kod gfortrana.
-/// Očekivane vrednosti su dobijene gfortranom 14.2. Traže gfortran i g++.
+/// Issue #51: a DO loop with a REAL or DOUBLE PRECISION variable, the whole path from the Fortran source (<c>Transpiler</c>)
+/// to the Verifier. The trip count and the variable's value after the loop must be the same as gfortran's.
+/// The expected values were obtained with gfortran 14.2. They need gfortran and g++.
 /// </summary>
 [Trait("Category", "E2E")]
 public sealed class RealDoLoopTests : IDisposable
@@ -24,7 +24,7 @@ public sealed class RealDoLoopTests : IDisposable
 
     public void Dispose() => Directory.Delete(_workDir, recursive: true);
 
-    // Petlja sa granicama zadatim i preko promenljivih. Ispisuje broj prolaza i promenljivu posle petlje.
+    // A loop with bounds given also through variables. Prints the trip count and the variable after the loop.
     private static string Counting(string decl, string a, string b, string? c = null)
     {
         var step = c is null ? "" : $", c";
@@ -45,7 +45,7 @@ public sealed class RealDoLoopTests : IDisposable
             """;
     }
 
-    // Isti granice kao literali
+    // The same bounds as literals
     private static string Literals(string decl, string a, string b, string? c = null)
     {
         var step = c is null ? "" : $", {c}";
@@ -235,7 +235,7 @@ public sealed class RealDoLoopTests : IDisposable
         _diagnostics.ShouldBeEmpty();
     }
 
-    /// <summary>Korak iz promenljive i vrednost posle petlje: <c>1 4 7 10</c>, pa <c>13</c>.</summary>
+    /// <summary>A step from a variable and the value after the loop: <c>1 4 7 10</c>, then <c>13</c>.</summary>
     [Fact]
     public async Task Run_RealLoopStepFromVariable_ShouldPrintValuesAndLeaveNextValue()
     {
@@ -285,6 +285,6 @@ public sealed class RealDoLoopTests : IDisposable
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "runtime", "f2c", "runtime.hpp")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c nije pronađen");
+        return dir?.FullName ?? throw new DirectoryNotFoundException("runtime/f2c not found");
     }
 }

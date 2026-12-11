@@ -16,8 +16,8 @@ public sealed partial class SemanticAnalyzer
             _diagnostic.Warning(DiagnosticCodes.IntrinsicShadow,
                 $"External function '{node.Name}' has the name of an intrinsic; calls use the intrinsic.", node.Span);
 
-        // Faza 1 podržava samo domaćina PROGRAM (ugovor #12). Unutrašnje procedure se ipak deklarišu,
-        // da pozivi ka njima ne bi dali još grešaka.
+        // Phase 1 supports only a PROGRAM host (contract #12). Internal procedures are still declared,
+        // so calls to them do not cause more errors.
         if (node is Procedure && !node.Contains.IsDefaultOrEmpty)
             _diagnostic.Unsupported(DiagnosticCodes.UnsupportedStatement,
                 $"CONTAINS inside procedure '{node.Name}' is not supported in phase 1.", node.Contains[0].Span);
@@ -39,7 +39,7 @@ public sealed partial class SemanticAnalyzer
                 //This is from an older version of Fortran and is therefore not supported in this version of the transpiler
                 case ParameterStmt ps:
                     _diagnostic.Unsupported(DiagnosticCodes.UnsupportedStatement,
-                        "Naredba 'parameter (...)' nije podržana u fazi 1; koristite 'integer, parameter :: n = 5'.",
+                        "The 'parameter (...)' statement is not supported; use 'integer, parameter :: n = 5'.",
                         ps.Span);
                     break;
             }
@@ -91,7 +91,7 @@ public sealed partial class SemanticAnalyzer
             BuildDims(dimSpecs, entity.Span),
             CharLengthOf(unit, decl.Type, entity));
 
-        // len=* uzima dužinu od argumenta ili vrednosti, a lokalna promenljiva nema odakle
+        // len=* takes the length from the argument or the value, and a local variable has neither
         if (kind == VariableKind.Local && type.Base == BaseType.Character
             && (entity.Length ?? decl.Type.Length) is { IsAssumed: true })
             Mismatch($"'{entity.Name}' can't have len=*; only a dummy argument or a PARAMETER can.", entity.Span);
@@ -105,7 +105,7 @@ public sealed partial class SemanticAnalyzer
                     $"Constant value '{entity.Name}' isn't a constant expression.", entity.Span);
         }
 
-        // String konstanta ima tačno deklarisanu dužinu, a za len=* dužinu vrednosti (u bajtovima, kao gfortran)
+        // A string constant has exactly the declared length, and for len=* the length of the value (in bytes, like gfortran)
         if (type.Base == BaseType.Character && constant is string text)
         {
             if (type.CharLength is { } length)
@@ -194,7 +194,7 @@ public sealed partial class SemanticAnalyzer
         return one;
     }
 
-    // null je len=* (i svaka dužina koja je već prijavljena kao greška)
+    // null is len=* (and any length already reported as an error)
     private long? CharLengthOf(UnitSymbol unit, TypeSpec t, EntityDecl? e)
     {
         if (t.Base != BaseType.Character) return null;
@@ -205,7 +205,7 @@ public sealed partial class SemanticAnalyzer
 
         switch (TryEvalConstant(unit, len.Value!))
         {
-            // Negativna dužina je u Fortranu 0
+            // A negative length is 0 in Fortran
             case long value:
                 return Math.Max(value, 0);
             case null:
@@ -218,7 +218,7 @@ public sealed partial class SemanticAnalyzer
         }
     }
 
-    // Odseca ili dopunjava razmacima, kao dodela stringu
+    // Truncates or pads with blanks, like assignment to a string
     private static string FitToLength(string text, long length)
     {
         while (Encoding.UTF8.GetByteCount(text) > length)

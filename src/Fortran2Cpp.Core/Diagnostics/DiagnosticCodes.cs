@@ -4,21 +4,21 @@ using System.Reflection;
 namespace Fortran2Cpp.Core.Diagnostics;
 
 /// <summary>
-/// Stabilne šifre dijagnostika. Šifra se nikad ne menja niti ponovo koristi;
-/// nova pravila dobijaju novu šifru. Naslov šifre je <c>[Description]</c> uz konstantu, a objašnjenje je u
-/// docs/diagnostics/&lt;šifra&gt;.md (jedan fajl po šifri; test traži oba).
+/// Stable diagnostic codes. A code is never changed or reused;
+/// new rules get a new code. A code's title is the <c>[Description]</c> on the constant, and its explanation is in
+/// docs/diagnostics/&lt;code&gt;.md (one file per code; a test requires both).
 ///
-/// Opsezi:
-///   F2C1xxx  preprocesiranje i parsiranje   (Anja)
-///   F2C2xxx  semantika                       (Anja)
-///   F2C3xxx  nepodržani konstrukti           (Anja, UnsupportedDetector)
-///   F2C4xxx  generisanje koda                (David)
-///   F2C5xxx  verifikacija                    (David)
-///   F2C9xxx  greške u samom alatu
+/// Ranges:
+///   F2C1xxx  preprocessing and parsing      (front end)
+///   F2C2xxx  semantics                      (front end)
+///   F2C3xxx  unsupported constructs         (front end, UnsupportedDetector)
+///   F2C4xxx  code generation                (back end)
+///   F2C5xxx  verification                   (back end)
+///   F2C9xxx  bugs in the tool itself
 /// </summary>
 public static class DiagnosticCodes
 {
-    // 1xxx: preprocesiranje i parsiranje
+    // 1xxx: preprocessing and parsing
     [Description("Syntax error")]
     public const string SyntaxError = "F2C1001";
     [Description("Unterminated continuation line")]
@@ -34,7 +34,7 @@ public static class DiagnosticCodes
     [Description("Duplicate declaration")]
     public const string DuplicateDeclaration = "F2C2002";
     [Description("Name got an implicit type")]
-    public const string ImplicitlyTyped = "F2C2003";       // Info: ime je dobilo implicitni tip
+    public const string ImplicitlyTyped = "F2C2003";       // Info: the name got an implicit type
     [Description("Assignment to a PARAMETER constant")]
     public const string AssignToParameter = "F2C2004";
     [Description("Wrong number of arguments or indexes")]
@@ -44,15 +44,15 @@ public static class DiagnosticCodes
     [Description("PARAMETER value is not a constant expression")]
     public const string NonConstantParameter = "F2C2007";
     [Description("Assignment to an INTENT(IN) argument")]
-    public const string AssignToIntentIn = "F2C2008";   // dodela dummy argumentu sa intent(in)
+    public const string AssignToIntentIn = "F2C2008";   // assignment to an intent(in) dummy argument
     [Description("EXIT or CYCLE outside a loop")]
     public const string ExitOutsideLoop = "F2C2009";   // exit/cycle van petlje
     [Description("RETURN in the main program")]
     public const string ReturnInMainProgram = "F2C2010";
     [Description("External function shadows an intrinsic")]
-    public const string IntrinsicShadow = "F2C2011";       // Warning: eksterna funkcija sa imenom intrinsika
+    public const string IntrinsicShadow = "F2C2011";       // Warning: an external function named after an intrinsic
 
-    // 3xxx: nepodržano
+    // 3xxx: unsupported
     [Description("Unsupported statement or attribute")]
     public const string UnsupportedStatement = "F2C3001";  // GOTO, COMMON, EQUIVALENCE, FORMAT...
     [Description("Unsupported kind or character length")]
@@ -60,15 +60,15 @@ public static class DiagnosticCodes
     [Description("Unsupported array shape or section")]
     public const string UnsupportedArrayShape = "F2C3003"; // a(:), a(*), rank > 2
     [Description("Unsupported input/output form")]
-    public const string UnsupportedIo = "F2C3004";         // WRITE(10,*), formatirani izlaz
+    public const string UnsupportedIo = "F2C3004";         // WRITE(10,*), formatted output
     [Description("Unsupported procedure argument")]
-    public const string UnsupportedArgument = "F2C3005";   // call s(a(2), 3) kad je parametar niz
+    public const string UnsupportedArgument = "F2C3005";   // call s(a(2), 3) when the parameter is an array
 
-    // 4xxx: generisanje koda
+    // 4xxx: code generation
     [Description("Conversion may lose information")]
     public const string LossyConversion = "F2C4001";       // Warning: npr. real → integer dodela
     [Description("Construct not supported by code generation")]
-    public const string CodeGenUnsupportedNode = "F2C4002"; // Unsupported: parser ga podržava, CodeGen još ne (npr. NameOrCall)
+    public const string CodeGenUnsupportedNode = "F2C4002"; // Unsupported: the parser supports it, CodeGen does not yet (e.g. NameOrCall)
 
     // 5xxx: verifikacija
     [Description("gfortran could not compile the program")]
@@ -88,15 +88,15 @@ public static class DiagnosticCodes
     [Description("Cannot read the input file")]
     public const string InputFileFailed  = "F2C5008";
 
-    // 9xxx: interne greške alata
+    // 9xxx: internal tool errors
     [Description("Internal tool error")]
     public const string InternalError = "F2C9001";
 
-    /// <summary>Sve šifre sa naslovima (<c>[Description]</c>), sortirane po šifri.</summary>
+    /// <summary>All codes with their titles (<c>[Description]</c>), sorted by code.</summary>
     public static IReadOnlyList<(string Code, string Title)> All() => Entries.Value;
 
-    /// <summary>Naslov šifre; šifra se poredi bez obzira na velika i mala slova.</summary>
-    /// <returns><c>false</c> ako šifra ne postoji.</returns>
+    /// <summary>The code's title; the code is compared case-insensitively.</summary>
+    /// <returns><c>false</c> if the code does not exist.</returns>
     public static bool TryGetTitle(string code, out string title)
     {
         foreach (var entry in Entries.Value)

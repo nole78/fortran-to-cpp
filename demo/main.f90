@@ -1,13 +1,13 @@
-! Demo: kosi hitac.
+! Demo: projectile motion.
 !
-! Ulaz (stdin), svaka vrednost u svom redu:
-!   pocetna brzina v0 u m/s (> 0)
-!   ugao izbacivanja u stepenima (izmedju 0 i 90)
-!   broj tacaka putanje n (2..20)
+! Input (stdin), each value on its own line:
+!   initial speed v0 in m/s (> 0)
+!   launch angle in degrees (between 0 and 90)
+!   number of trajectory points n (2..20)
 !
-! Program racuna domet, maksimalnu visinu i vreme leta, pa u nizove
-! upisuje n tacaka putanje i ispisuje ih kao tabelu.
-! Nevazeci ulaz zavrsava program sa STOP 1.
+! The program computes the range, the maximum height and the flight time, then
+! stores n trajectory points in arrays and prints them as a table.
+! Invalid input ends the program with STOP 1.
 program projectile
     implicit none
     real, parameter :: g = 9.81
@@ -22,34 +22,34 @@ program projectile
     read *, n
 
     if (v0 <= 0.0 .or. angle_deg <= 0.0 .or. angle_deg >= 90.0 .or. n < 2 .or. n > max_n) then
-        print *, 'Greska: neispravan ulaz'
+        print *, 'Error: invalid input'
         stop 1
     end if
 
     angle = to_radians(angle_deg)
     t_flight = flight_time(v0, angle)
 
-    print *, 'Pocetna brzina [m/s]:', v0
-    print *, 'Ugao [stepeni]:      ', angle_deg
-    print *, 'Vreme leta [s]:      ', t_flight
-    print *, 'Domet [m]:           ', range_of(v0, angle)
-    print *, 'Maks. visina [m]:    ', max_height(v0, angle)
+    print *, 'Initial speed [m/s]:', v0
+    print *, 'Angle [degrees]:    ', angle_deg
+    print *, 'Flight time [s]:    ', t_flight
+    print *, 'Range [m]:          ', range_of(v0, angle)
+    print *, 'Max. height [m]:    ', max_height(v0, angle)
 
-    ! tacke putanje u jednakim vremenskim razmacima
+    ! trajectory points at equal time intervals
     dt = t_flight / real(n - 1)
     do i = 1, n
         call position(v0, angle, real(i - 1) * dt, x(i), y(i))
     end do
 
-    print *, 'Putanja (i, t, x, y):'
+    print *, 'Trajectory (i, t, x, y):'
     top = 0.0
     do i = 1, n
         print *, i, real(i - 1) * dt, x(i), y(i)
         top = max(top, y(i))
     end do
 
-    print *, 'Najvisa tacka u tabeli [m]:', top
-    print *, 'Brzina pri padu [m/s]:     ', impact_speed(v0, angle, t_flight)
+    print *, 'Highest point in table [m]:', top
+    print *, 'Impact speed [m/s]:         ', impact_speed(v0, angle, t_flight)
 
 contains
 
@@ -73,7 +73,7 @@ contains
         max_height = (v * sin(a))**2 / (2.0 * g)
     end function max_height
 
-    ! polozaj u trenutku t; visina ne ide ispod nule zbog zaokruzivanja
+    ! position at time t; the height does not go below zero because of rounding
     subroutine position(v, a, t, px, py)
         real, intent(in) :: v, a, t
         real, intent(out) :: px, py

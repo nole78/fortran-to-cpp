@@ -1,16 +1,16 @@
 #ifndef F2C_OPS_HPP
 #define F2C_OPS_HPP
 
-// Operacije koje C++ nema ili ih radi drugačije: operator ** i celobrojni SIGN.
+// Operations C++ lacks or does differently: the ** operator and integer SIGN.
 //
-//   i ** n   (oba INTEGER)              →  f2c::ipow(i, n)    rezultat int
-//   x ** n   (x REAL/DOUBLE, n INTEGER) →  f2c::ipow(x, n)    rezultat float/double
-//   x ** y   (oba realna)               →  f2c::rpow(x, y)
+//   i ** n   (both INTEGER)             →  f2c::ipow(i, n)    int result
+//   x ** n   (x REAL/DOUBLE, n INTEGER) →  f2c::ipow(x, n)    float/double result
+//   x ** y   (both real)                →  f2c::rpow(x, y)
 //
-// Mešane tipove (npr. REAL ** DOUBLE) CodeGen prvo svodi na zajednički tip, kao Fortran.
+// CodeGen first reduces mixed types (e.g. REAL ** DOUBLE) to a common type, as Fortran does.
 //
-// Ponašanje je provereno sa gfortranom:
-//   2 ** (-1) = 0,  (-1) ** (-3) = -1,  0 ** (-1) = 0,  2 ** 31 = -2147483648 (prelivanje)
+// The behavior was checked against gfortran:
+//   2 ** (-1) = 0,  (-1) ** (-3) = -1,  0 ** (-1) = 0,  2 ** 31 = -2147483648 (overflow)
 //   2.0 ** (-2) = 0.25,  0.0 ** (-1) = Infinity
 
 #include <cmath>
@@ -18,8 +18,8 @@
 
 namespace f2c
 {
-    // SIGN(a, b) za INTEGER: |a| sa znakom b, a b = 0 je pozitivno. Za realne postoji std::copysign.
-    // Računa se u unsigned, da SIGN(-2147483648, 1) ne bude nedefinisano ponašanje.
+    // SIGN(a, b) for INTEGER: |a| with the sign of b, and b = 0 counts as positive. For reals there is std::copysign.
+    // Computed in unsigned, so SIGN(-2147483648, 1) is not undefined behavior.
     inline int intSign(int value, int sign)
     {
         const unsigned magnitude = value < 0 ? 0u - static_cast<unsigned>(value) : static_cast<unsigned>(value);
@@ -31,7 +31,7 @@ namespace f2c
     {
         if (exponent < 0)
         {
-            // Celobrojno 1 / base^n: to je 0, osim za base = 1 i base = -1.
+            // Integer 1 / base^n: that is 0, except for base = 1 and base = -1.
             if (base == 1)
                 return 1;
             if (base == -1)
@@ -39,9 +39,9 @@ namespace f2c
             return 0;
         }
 
-        // Kvadriranje i množenje: za n = 13 (binarno 1101) treba 4 koraka umesto 13 množenja.
-        // Računa se u unsigned, jer je prelivanje signed int-a u C++-u nedefinisano ponašanje,
-        // a gfortran se tada "prelije" (2 ** 31 = -2147483648). Unsigned daje isti rezultat.
+        // Squaring and multiplying: for n = 13 (binary 1101) it takes 4 steps instead of 13 multiplications.
+        // Computed in unsigned, because signed int overflow is undefined behavior in C++,
+        // while gfortran "wraps around" (2 ** 31 = -2147483648). Unsigned gives the same result.
         unsigned result = 1;
         unsigned factor = static_cast<unsigned>(base);
         for (unsigned remaining = static_cast<unsigned>(exponent); remaining > 0; remaining >>= 1)
@@ -53,11 +53,11 @@ namespace f2c
         return static_cast<int>(result);
     }
 
-    // REAL ** INTEGER i DOUBLE PRECISION ** INTEGER (Real je float ili double).
+    // REAL ** INTEGER and DOUBLE PRECISION ** INTEGER (Real is float or double).
     template <std::floating_point Real>
     Real ipow(Real base, int exponent)
     {
-        // Pozitivan eksponent kao unsigned, da i -2147483648 radi bez prelivanja.
+        // A positive exponent as unsigned, so that -2147483648 also works without overflow.
         const unsigned magnitude = exponent < 0 ? 0u - static_cast<unsigned>(exponent)
                                                 : static_cast<unsigned>(exponent);
         Real result = 1;
@@ -68,12 +68,12 @@ namespace f2c
                 result *= factor;
             factor *= factor;
         }
-        // x ** (-n) = 1 / x^n; za x = 0 to je Infinity, isto kao gfortran.
+        // x ** (-n) = 1 / x^n; for x = 0 that is Infinity, the same as gfortran.
         return exponent < 0 ? Real(1) / result : result;
     }
 
-    // REAL ** REAL i DOUBLE ** DOUBLE. Za realan eksponent ne postoji način sa množenjem
-    // (x ** 2.5 je exp(2.5 · ln x)), pa je std::pow ovde jedina razumna opcija.
+    // REAL ** REAL and DOUBLE ** DOUBLE. For a real exponent there is no way to do it by multiplying
+    // (x ** 2.5 is exp(2.5 · ln x)), so std::pow is the only sensible option here.
     template <std::floating_point Real>
     Real rpow(Real base, Real exponent)
     {

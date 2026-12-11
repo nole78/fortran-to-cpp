@@ -4,9 +4,9 @@ using static Fortran2Cpp.Tests.Cli.CliTestHelpers;
 namespace Fortran2Cpp.Tests.Cli.Commands;
 
 /// <summary>
-/// Kolekcija bez paralelizma: <see cref="VerifyCommandTests"/> menja <c>PATH</c> procesa da bi proverio poruku
-/// kad fale kompajleri, i gleda šta se pojavilo u sistemskom privremenom folderu. Ni jedno ni drugo ne sme da
-/// se desi dok drugi testovi pokreću gfortran ili g++.
+/// A collection without parallelism: <see cref="VerifyCommandTests"/> changes the process <c>PATH</c> to check the message
+/// when compilers are missing, and looks at what appeared in the system temporary folder. Neither may
+/// happen while other tests run gfortran or g++.
 /// </summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class ProcessPathCollection
@@ -16,19 +16,19 @@ public sealed class ProcessPathCollection
 
 /// <summary>
 /// <c>verify &lt;fortran&gt; &lt;cpp&gt; [--inputs &lt;folder&gt;] [--timeout &lt;ms&gt;]</c>
-/// (#39, <c>docs/odluke.md</c> CLI #1, #5–#9): ne prevodi, nego pokreće Verifier nad zadatim parom i ispisuje
-/// izveštaj (<c>ConsoleReporter</c>). Ulazi: <c>--inputs</c>, pa <c>inputs/</c> foldera uzorka, pa jedno pokretanje
-/// sa praznim stdin-om. Izvršni fajlovi idu u privremeni folder, a runtime je <c>f2c/</c> pored alata.
-/// Prevod za uzorke prave testovi preko <c>Transpiler</c>-a, i upisuju ga u folder bez <c>f2c/</c>.
-/// Testovi sa kompajlerima su označeni kao E2E.
+/// (#39, <c>docs/decisions.md</c> CLI #1, #5–#9): does not translate, but runs the Verifier on the given pair and prints
+/// the report (<c>ConsoleReporter</c>). Inputs: <c>--inputs</c>, then the sample's <c>inputs/</c> folder, then one run
+/// with an empty stdin. Executables go to a temporary folder, and the runtime is <c>f2c/</c> next to the tool.
+/// The tests produce the translation for samples through the <c>Transpiler</c>, and write it to a folder without <c>f2c/</c>.
+/// Tests with compilers are marked as E2E.
 /// </summary>
 [Collection(ProcessPathCollection.Name)]
 public sealed class VerifyCommandTests : IDisposable
 {
-    // Format reda ConsoleReporter-a: "[Match] ime | input: ulaz.txt"
+    // ConsoleReporter line format: "[Match] name | input: input.txt"
     private const string MatchMarker = "[Match]";
 
-    // Čita ceo broj i ispisuje ga
+    // Reads an integer and prints it
     private const string EchoFortran = """
         program eho
           implicit none
@@ -38,7 +38,7 @@ public sealed class VerifyCommandTests : IDisposable
         end program eho
         """;
 
-    // Za ulaz 1 se vrti zauvek (Timeout), a inače ispisuje n + 1 (Mismatch)
+    // For input 1 it runs forever (Timeout), otherwise it prints n + 1 (Mismatch)
     private const string LoopOrWrongCpp = """
         #include <iostream>
         int main()
@@ -66,10 +66,10 @@ public sealed class VerifyCommandTests : IDisposable
 
     private const string BrokenSyntaxCpp = "int main( {\n";
 
-    // Razmak u imenu: putanje sa razmacima moraju da rade
+    // A space in the name: paths with spaces must work
     private readonly string _workDir = Directory.CreateTempSubdirectory("f2c verify ").FullName;
 
-    // Posle neuspeha verify namerno ostavlja privremeni folder (CLI #7); test ga briše posle sebe
+    // After a failure verify deliberately leaves the temporary folder (CLI #7); the test deletes it afterwards
     private readonly HashSet<string> _tempBefore = TempDirectories();
 
     public void Dispose()
@@ -79,7 +79,7 @@ public sealed class VerifyCommandTests : IDisposable
             Directory.Delete(directory, recursive: true);
     }
 
-    // Uspeh (kod 0)
+    // Success (code 0)
 
     [Theory]
     [Trait("Category", "E2E")]
@@ -97,14 +97,14 @@ public sealed class VerifyCommandTests : IDisposable
         result.AllOutput.ShouldContain(MatchMarker);
     }
 
-    // #52: projekat iz convert -o se proverava komandom verify, za ceo korpus
+    // #52: a project from convert -o is checked with the verify command, for the whole corpus
 
     [Theory]
     [Trait("Category", "E2E")]
     [MemberData(nameof(FreeFormSamples), MemberType = typeof(CliTestHelpers))]
     public async Task Verify_ConvertOutputForFreeFormSample_ShouldReturnSuccessForEveryInput(string sample)
     {
-        // Arrange: kriterijum prihvatanja #52, prevod iz convert -o, uzorci sa inputs/ sa svim ulazima
+        // Arrange: acceptance criterion #52, a translation from convert -o, samples with inputs/ with all inputs
         var project = Path.Combine(_workDir, "projekat");
         var convert = await Run("convert", Sample(sample), "-o", project, "--no-verify");
         convert.ExitCode.ShouldBe(ExpectedExitCode.Success, convert.AllOutput);
@@ -124,7 +124,7 @@ public sealed class VerifyCommandTests : IDisposable
     [InlineData("14_zbir", "zbir van repoa")]
     public async Task Verify_ConvertOutputForSampleOutsideRepo_ShouldReturnSuccessForEveryInput(string sample, string newName)
     {
-        // Arrange: kriterijum prihvatanja #52, proizvoljan .f90 fajl (ili folder uzorka) van repoa
+        // Arrange: acceptance criterion #52, any .f90 file (or sample folder) outside the repo
         var fortran = CopySample(sample, Path.Combine(_workDir, "van repoa"), newName);
         var project = Path.Combine(_workDir, "projekat");
         var convert = await Run("convert", fortran, "-o", project, "--no-verify");
@@ -143,7 +143,7 @@ public sealed class VerifyCommandTests : IDisposable
     [Trait("Category", "E2E")]
     public async Task Verify_FilesOutsideRepo_ShouldReturnSuccessAndUseSampleName()
     {
-        // Arrange: kriterijum prihvatanja #39, proizvoljan .f90 fajl van repoa
+        // Arrange: acceptance criterion #39, any .f90 file outside the repo
         var fortran = CopySample("01_hello.f90", Path.Combine(_workDir, "van repoa"), "pozdrav.f90");
         var cpp = Translate("01_hello.f90");
 
@@ -159,7 +159,7 @@ public sealed class VerifyCommandTests : IDisposable
     [Trait("Category", "E2E")]
     public async Task Verify_CppWithoutRuntimeNextToIt_ShouldCompileWithRuntimeFromTool()
     {
-        // Arrange: CLI #7, prevod ima #include "f2c/runtime.hpp", a pored njega nema f2c/
+        // Arrange: CLI #7, the translation has #include "f2c/runtime.hpp", and there is no f2c/ next to it
         var cpp = Translate("02_aritmetika.f90");
         File.Exists(Path.Combine(Path.GetDirectoryName(cpp)!, "f2c", "runtime.hpp")).ShouldBeFalse();
 
@@ -174,8 +174,8 @@ public sealed class VerifyCommandTests : IDisposable
     [Trait("Category", "E2E")]
     public async Task Verify_UnsupportedFortranWithHandWrittenCpp_ShouldCompareWithoutTranslating()
     {
-        // Arrange: CLI #9, verify ne prevodi; goto.f90 se ne može prevesti (convert vraća 2), ali se može proveriti.
-        // Program samo dodeljuje vrednost i skače, pa nema izlaz i vraća 0, kao i prazan main().
+        // Arrange: CLI #9, verify does not translate; goto.f90 cannot be translated (convert returns 2), but it can be verified.
+        // The program only assigns a value and jumps, so it has no output and returns 0, just like an empty main().
         var cpp = WriteFile("goto.cpp", EmptyCpp);
 
         // Act
@@ -186,7 +186,7 @@ public sealed class VerifyCommandTests : IDisposable
         result.AllOutput.ShouldNotContain("F2C3001");
     }
 
-    // Izbor ulaza (CLI #5)
+    // Choosing inputs (CLI #5)
 
     [Fact]
     [Trait("Category", "E2E")]
@@ -224,7 +224,7 @@ public sealed class VerifyCommandTests : IDisposable
     [Trait("Category", "E2E")]
     public async Task Verify_MainFileInsteadOfFolder_ShouldNotUseSampleInputs()
     {
-        // Arrange: ulaz je fajl, ne folder uzorka, pa se inputs/ ne traži (jedno pokretanje, prazan stdin)
+        // Arrange: the input is a file, not a sample folder, so inputs/ is not looked up (one run, empty stdin)
         var cpp = Translate("15_pravougaonik");
 
         // Act
@@ -240,7 +240,7 @@ public sealed class VerifyCommandTests : IDisposable
     [Trait("Category", "E2E")]
     public async Task Verify_InputsOptionForFile_ShouldRunOncePerTxtFile()
     {
-        // Arrange: .f90 fajl bez svog inputs/, ulazi se zadaju opcijom
+        // Arrange: a .f90 file without its own inputs/, the inputs are given with the option
         var fortran = CopySample("15_pravougaonik/main.f90", _workDir, "pravougaonik.f90");
         var cpp = Translate("15_pravougaonik");
 
@@ -291,14 +291,14 @@ public sealed class VerifyCommandTests : IDisposable
         result.AllOutput.CountOf(MatchMarker).ShouldBe(1);
     }
 
-    // Neuspeh verifikacije (kodovi 3, 4, 5)
+    // Verification failure (codes 3, 4, 5)
 
     [Fact]
     [Trait("Category", "E2E")]
     public async Task Verify_BrokenCpp_ShouldReturnVerificationFailed()
     {
-        // Arrange: Fixtures/demo-runtime je folder uzorka (main.f90 + inputs/); pokvaren prevod daje Mismatch za
-        // ulaz 01, a ulaz 02 staje (stop 1) pre pokvarenog dela (VerifierTests)
+        // Arrange: Fixtures/demo-runtime is a sample folder (main.f90 + inputs/); the broken translation gives Mismatch for
+        // input 01, and input 02 stops (stop 1) before the broken part (VerifierTests)
         var broken = Path.Combine(RepoRoot, "tests", "Fortran2Cpp.Tests", "Verification", "Fixtures", "broken_main.cpp");
 
         // Act
@@ -344,7 +344,7 @@ public sealed class VerifyCommandTests : IDisposable
     [Trait("Category", "E2E")]
     public async Task Verify_DifferentResultsPerInput_ShouldReturnHighestCode()
     {
-        // Arrange: CLI #1, ulaz "1" daje Timeout (5), a ulaz "2" Mismatch (3)
+        // Arrange: CLI #1, input "1" gives Timeout (5), and input "2" gives Mismatch (3)
         var fortran = WriteFile("eho.f90", EchoFortran);
         var cpp = WriteFile("eho.cpp", LoopOrWrongCpp);
         var inputs = Path.Combine(_workDir, "ulazi");
@@ -368,7 +368,7 @@ public sealed class VerifyCommandTests : IDisposable
     public async Task Verify_Success_ShouldNotWriteNextToInputs()
     {
         // Arrange
-        var sample = CopySample("14_zbir", Path.Combine(_workDir, "uzorak"));
+        var sample = CopySample("14_zbir", Path.Combine(_workDir, "sample"));
         var cpp = Translate("14_zbir");
         var sampleBefore = Entries(sample);
         var cppFolderBefore = Entries(Path.GetDirectoryName(cpp)!);
@@ -376,7 +376,7 @@ public sealed class VerifyCommandTests : IDisposable
         // Act
         var result = await Run("verify", sample, cpp);
 
-        // Assert: izvršni fajlovi idu u privremeni folder, ne pored Fortran ni pored C++ fajla
+        // Assert: executables go to a temporary folder, not next to the Fortran or the C++ file
         result.ExitCode.ShouldBe(ExpectedExitCode.Success, result.AllOutput);
         Entries(sample).ShouldBe(sampleBefore);
         Entries(Path.GetDirectoryName(cpp)!).ShouldBe(cppFolderBefore);
@@ -386,7 +386,7 @@ public sealed class VerifyCommandTests : IDisposable
     [Trait("Category", "E2E")]
     public async Task Verify_Success_ShouldDeleteTemporaryFolder()
     {
-        // Arrange: kolekcija bez paralelizma, pa novi folder u sistemskom temp-u može da napravi samo verify
+        // Arrange: a collection without parallelism, so only verify can create a new folder in the system temp
         var cpp = Translate("01_hello.f90");
         var before = TempDirectories();
 
@@ -424,7 +424,7 @@ public sealed class VerifyCommandTests : IDisposable
         }
     }
 
-    // Loša upotreba (kod 1)
+    // Bad usage (code 1)
 
     [Fact]
     public async Task Verify_FortranDoesNotExist_ShouldReturnIncorrectUse()
@@ -462,7 +462,7 @@ public sealed class VerifyCommandTests : IDisposable
     [InlineData("prevod")]
     public async Task Verify_CppWithUnsupportedExtension_ShouldReturnIncorrectUse(string fileName)
     {
-        // Arrange: CLI #9, C++ fajl mora da ima ekstenziju .cpp, .cc ili .cxx
+        // Arrange: CLI #9, the C++ file must have the extension .cpp, .cc or .cxx
         var cpp = WriteFile(fileName, EmptyCpp);
 
         // Act
@@ -478,7 +478,7 @@ public sealed class VerifyCommandTests : IDisposable
     [Fact]
     public async Task Verify_CppArgumentMissing_ShouldReturnIncorrectUse()
     {
-        // Act: CLI #9, oba argumenta su obavezna
+        // Act: CLI #9, both arguments are required
         var result = await Run("verify", Sample("01_hello.f90"));
 
         // Assert
@@ -530,7 +530,7 @@ public sealed class VerifyCommandTests : IDisposable
     [Fact]
     public async Task Verify_OutputOption_ShouldReturnIncorrectUse()
     {
-        // Arrange: verify nema -o (CLI #7)
+        // Arrange: verify has no -o (CLI #7)
         var cpp = WriteFile("prazan.cpp", EmptyCpp);
         var output = Path.Combine(_workDir, "out");
 
@@ -547,7 +547,7 @@ public sealed class VerifyCommandTests : IDisposable
     [InlineData("--no-verify")]
     public async Task Verify_ConvertOnlyOption_ShouldReturnIncorrectUse(string option)
     {
-        // Arrange: verify nikad ne ide kroz model (AI predlozi imena #7), a --no-verify postoji samo u convert-u
+        // Arrange: verify never goes through the model (AI name suggestions #7), and --no-verify exists only in convert
         var cpp = WriteFile("prazan.cpp", EmptyCpp);
 
         // Act
@@ -561,7 +561,7 @@ public sealed class VerifyCommandTests : IDisposable
     [Fact]
     public async Task Verify_CompilersNotOnPath_ShouldReturnIncorrectUseAndNameMissingTool()
     {
-        // Arrange: PATH bez gfortrana i g++ (CLI #6)
+        // Arrange: PATH without gfortran and g++ (CLI #6)
         var cpp = WriteFile("prazan.cpp", EmptyCpp);
         var originalPath = Environment.GetEnvironmentVariable("PATH");
         var emptyDir = Path.Combine(_workDir, "prazan path");
@@ -585,7 +585,7 @@ public sealed class VerifyCommandTests : IDisposable
         result.ShouldNotContainStackTrace();
     }
 
-    // Prevod uzorka onako kako bi ga dao convert, u folder bez f2c/
+    // A translation of the sample as convert would produce it, into a folder without f2c/
     private string Translate(string sample)
     {
         var path = Sample(sample);

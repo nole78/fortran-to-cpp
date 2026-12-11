@@ -9,7 +9,7 @@ public class TypeMapperTests
 {
     private static SourceSpan L(int line) => new("test.f90", line, 1, line, 1);
 
-    /// <summary>Jedna dimenzija 1:upper.</summary>
+    /// <summary>One dimension 1:upper.</summary>
     private static ArrayDim Dim(int upper, int line = 1) =>
         new(new IntLiteral(1, "1", L(line)), new IntLiteral(upper, upper.ToString(), L(line)));
 

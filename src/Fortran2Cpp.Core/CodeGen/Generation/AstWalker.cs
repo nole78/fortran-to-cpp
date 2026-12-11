@@ -2,10 +2,10 @@ using Fortran2Cpp.Core.Ast;
 
 namespace Fortran2Cpp.Core.CodeGen.Generation;
 
-/// <summary>Obilazak naredbi i izraza za analize u CodeGen-u (host promenljive, šta telo petlje menja).</summary>
+/// <summary>Walks statements and expressions for analyses in CodeGen (host variables, what a loop body changes).</summary>
 internal static class AstWalker
 {
-    /// <summary>Sve naredbe, i one u ugnežđenim blokovima.</summary>
+    /// <summary>All statements, including those in nested blocks.</summary>
     public static IEnumerable<Stmt> Statements(IEnumerable<Stmt> body)
     {
         foreach (var stmt in body)
@@ -26,7 +26,7 @@ internal static class AstWalker
         }
     }
 
-    /// <summary>Izrazi same naredbe, bez izraza iz ugnežđenih naredbi.</summary>
+    /// <summary>The statement's own expressions, without expressions from nested statements.</summary>
     public static IEnumerable<Expr> Expressions(Stmt stmt) => stmt switch
     {
         Assignment assignment => [assignment.Target, assignment.Value],
@@ -41,7 +41,7 @@ internal static class AstWalker
         _ => [],
     };
 
-    /// <summary>Izraz i svi njegovi podizrazi.</summary>
+    /// <summary>An expression and all of its subexpressions.</summary>
     public static IEnumerable<Expr> SubExpressions(Expr expr)
     {
         yield return expr;

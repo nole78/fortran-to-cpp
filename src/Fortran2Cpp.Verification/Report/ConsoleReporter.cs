@@ -7,14 +7,14 @@ public class ConsoleReporter(
     TextWriter textWriter)
 {
     /// <summary>
-    /// Ispisuje jedan red <c>[Rezultat] ime uzorka | input: ulaz.txt</c>, a za razliku i redove sa prvom
-    /// razlikom u stdout-u, izlaznom kodu i <c>STOP</c> poruci.
+    /// Prints one line <c>[Result] sample name | input: input.txt</c>, and for a mismatch also lines with the first
+    /// difference in stdout, the exit code and the <c>STOP</c> message.
     /// </summary>
     /// <remarks>
-    /// Sam ne baca izuzetke za ispravan <paramref name="verifierOutput"/>; <c>null</c> daje <c>NullReferenceException</c>.
-    /// Izuzetak može da dođe samo iz writer-a iz konstruktora (<c>IOException</c> ako izlaz ne može da se upiše,
-    /// <c>ObjectDisposedException</c> ako je writer zatvoren).
-    /// Ne boji ispis: boje daje samo lep ispis u CLI-u (odluke, „Čitljiv ispis i <c>explain</c> (#79)”), nad istim writer-om.
+    /// Does not throw for a valid <paramref name="verifierOutput"/>; <c>null</c> gives a <c>NullReferenceException</c>.
+    /// An exception can come only from the writer passed to the constructor (<c>IOException</c> if the output cannot be written,
+    /// <c>ObjectDisposedException</c> if the writer is closed).
+    /// Does not color the output: colors come only from the pretty CLI output (decisions, "Readable output and <c>explain</c> (#79)"), over the same writer.
     /// </remarks>
     public void Report(VerifierOutput verifierOutput)
     {

@@ -5,8 +5,8 @@ using Shouldly;
 namespace Fortran2Cpp.Tests.Diagnostics;
 
 /// <summary>
-/// Naslov šifre je <c>[Description]</c> uz konstantu u <c>DiagnosticCodes</c> (issue #79,
-/// <c>docs/odluke.md</c>, „Čitljiv ispis i <c>explain</c>”). Nova šifra bez naslova obara test.
+/// A code's title is the <c>[Description]</c> on the constant in <c>DiagnosticCodes</c> (issue #79,
+/// <c>docs/decisions.md</c>, "Readable output and <c>explain</c>"). A new code without a title fails the test.
 /// </summary>
 public sealed class DiagnosticCodesTests
 {

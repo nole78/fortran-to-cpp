@@ -1,8 +1,8 @@
 namespace Fortran2Cpp.Core.Ast;
 
 /// <summary>
-/// Pozicija u ORIGINALNOM izvornom fajlu (posle mapiranja kroz SourceMap,
-/// dakle ne u spojenom/preprocesiranom tekstu). Linije i kolone počinju od 1.
+/// A position in the ORIGINAL source file (after mapping through SourceMap,
+/// i.e. not in the joined/preprocessed text). Lines and columns start at 1.
 /// </summary>
 public readonly record struct SourceSpan(
     string File,
@@ -11,7 +11,7 @@ public readonly record struct SourceSpan(
     int EndLine,
     int EndColumn)
 {
-    /// <summary>Za čvorove koje alat sam pravi (npr. podrazumevana donja granica niza).</summary>
+    /// <summary>For nodes the tool creates itself (e.g. the default lower bound of an array).</summary>
     public static readonly SourceSpan None = new("<none>", 0, 0, 0, 0);
 
     public bool IsNone => StartLine == 0;

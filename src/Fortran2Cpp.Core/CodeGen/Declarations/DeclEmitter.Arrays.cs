@@ -6,11 +6,11 @@ using Fortran2Cpp.Core.Semantics;
 
 namespace Fortran2Cpp.Core.CodeGen.Declarations;
 
-// Nizovi i granice dummy nizova (odluke.md, „Nizovi u CodeGen-u”).
+// Arrays and dummy array bounds (decisions.md, "Arrays in CodeGen").
 public partial class DeclEmitter
 {
     /// <summary>
-    /// Dummy niz nema deklaraciju (pogled je u potpisu), nego dobija granice iz svoje deklaracije:
+    /// A dummy array has no declaration (the view is in the signature); instead it gets the bounds from its own declaration:
     /// <c>a.setBounds({Bounds(1, n)});</c>.
     /// </summary>
     public void EmitDummyBounds(VariableSymbol dummy) =>
@@ -20,40 +20,40 @@ public partial class DeclEmitter
         decl.Type.Dims.Select(dim => $"Bounds({exprEmitter.Emit(dim.Lower)}, {exprEmitter.Emit(dim.Upper)})"));
 
     /// <summary>
-    /// Piše niz (odluke.md, „Nizovi u CodeGen-u” #1). Kad su sve donje granice 1, nema inicijalizatora i
-    /// elementi nisu stringovi, ide kratak oblik <c>Array&lt;int, 2&gt; m(2, 3);</c>. Inače idu <c>Bounds</c> za
-    /// sve dimenzije i, po potrebi, početna vrednost elemenata:
-    /// <c>Array&lt;int, 1&gt; v({Bounds(0, 2)}, 0);</c>. Konstruktor niza ranga 1 daje spisak vrednosti:
-    /// <c>Array&lt;int, 1&gt; v({Bounds(1, 3)}, {1, 2, 3});</c>. Niz kao <c>PARAMETER</c>, drugi inicijalizator koji
-    /// je i sam niz i niz kao vrednost u konstruktoru prijavljuju <c>CodeGenUnsupportedNode</c> (F2C4002) i ništa
-    /// se ne piše.
+    /// Writes an array (decisions.md, "Arrays in CodeGen" #1). When all lower bounds are 1, there is no initializer and
+    /// the elements are not strings, the short form <c>Array&lt;int, 2&gt; m(2, 3);</c> is used. Otherwise <c>Bounds</c> are written for
+    /// every dimension and, if needed, the initial value of the elements:
+    /// <c>Array&lt;int, 1&gt; v({Bounds(0, 2)}, 0);</c>. A rank-1 array constructor gives a list of values:
+    /// <c>Array&lt;int, 1&gt; v({Bounds(1, 3)}, {1, 2, 3});</c>. An array as a <c>PARAMETER</c>, any other initializer that
+    /// is itself an array, and an array as a value in a constructor report <c>CodeGenUnsupportedNode</c> (F2C4002), and nothing
+    /// is written.
     /// </summary>
     /// <exception cref="NotSupportedException">
-    /// Isto kao <see cref="GetBasicInitializer"/> i <see cref="GetStringInitializer"/>.
+    /// Same as <see cref="GetBasicInitializer"/> and <see cref="GetStringInitializer"/>.
     /// </exception>
     private void EmitArray(VariableSymbol decl)
     {
         if (decl.Kind == VariableKind.NamedConstant)
         {
             diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
-                $"Niz kao PARAMETER ('{decl.Name}') nije podržan u CodeGen-u", decl.DeclaredAt);
+                $"An array as a PARAMETER ('{decl.Name}') is not supported in CodeGen", decl.DeclaredAt);
             return;
         }
         var constructor = decl.Type.Rank == 1 ? decl.Initializer as ArrayConstructor : null;
         if (constructor is null && decl.Initializer is not null && model.GetType(decl.Initializer).IsArray)
         {
             diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
-                $"Inicijalizator niza '{decl.Name}' nizom nije podržan u CodeGen-u", decl.Initializer.Span);
+                $"Initializing array '{decl.Name}' with an array is not supported in CodeGen", decl.Initializer.Span);
             return;
         }
 
-        // Fortran niz unutar konstruktora razmotava u vrednosti, a to se ne prevodi
+        // Fortran unrolls an array inside a constructor into values, and that is not translated
         var nested = constructor?.Items.Where(item => model.GetType(item).IsArray).ToList() ?? [];
         if (nested.Count > 0)
         {
             foreach (var item in nested)
                 diagnostics.Unsupported(DiagnosticCodes.CodeGenUnsupportedNode,
-                    $"Niz kao vrednost u konstruktoru niza '{decl.Name}' nije podržan u CodeGen-u", item.Span);
+                    $"An array as a value in the array constructor for '{decl.Name}' is not supported in CodeGen", item.Span);
             return;
         }
 
@@ -69,8 +69,8 @@ public partial class DeclEmitter
 
         var line = new StringBuilder($"{type} {exprEmitter.NameOf(decl)}({{{EmitBounds(decl)}}}");
 
-        // Svaki string element mora da zna svoju dužinu, pa niz stringova uvek dobija početnu vrednost.
-        // Brojeve i logičke elemente bez inicijalizatora Array sam postavlja na 0 i false.
+        // Every string element must know its length, so an array of strings always gets an initial value.
+        // Array itself sets numeric and logical elements without an initializer to 0 and false.
         var elementType = TypeMapper.ToCppType(decl.Type.ElementType);
         if (constructor is not null)
         {
@@ -87,12 +87,12 @@ public partial class DeclEmitter
     }
 
     /// <summary>
-    /// Jedna vrednost iz konstruktora niza, konvertovana u tip elementa kao inicijalizator skalara.
-    /// String dobija dužinu niza, a ne literala: <c>FixedString(3, "ab")</c>. Integer u <c>LOGICAL</c> nizu ima
-    /// <c>static_cast&lt;bool&gt;</c>, jer je ta konverzija u C++ listi "narrowing" i bez cast-a se ne kompajlira.
+    /// One value from an array constructor, converted to the element type like a scalar initializer.
+    /// A string gets the array's length, not the literal's: <c>FixedString(3, "ab")</c>. An integer in a <c>LOGICAL</c> array gets
+    /// <c>static_cast&lt;bool&gt;</c>, because that conversion is "narrowing" in a C++ list and does not compile without a cast.
     /// </summary>
     /// <exception cref="NotSupportedException">
-    /// Isto kao <see cref="Convert"/> i <see cref="GetStringInitializer"/>.
+    /// Same as <see cref="Convert"/> and <see cref="GetStringInitializer"/>.
     /// </exception>
     private string EmitElementValue(VariableSymbol decl, Expr value, string elementType)
     {
@@ -106,8 +106,8 @@ public partial class DeclEmitter
     }
 
     /// <summary>
-    /// Da li je donja granica 1. Podrazumevanu granicu analizator upisuje kao literal bez konstantne
-    /// vrednosti, a za <c>PARAMETER</c> i izraze se gleda vrednost iz modela.
+    /// Whether the lower bound is 1. The analyzer records the default bound as a literal without a constant
+    /// value, and for a <c>PARAMETER</c> and expressions the value from the model is used.
     /// </summary>
     private bool IsOne(Expr lower) =>
         lower is IntLiteral { Value: 1 } || model.GetConstantValue(lower) is 1L;

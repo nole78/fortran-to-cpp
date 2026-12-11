@@ -36,7 +36,7 @@ public class TranspilerTests
     /// integer :: v(3) = [1, 2, 3]
     /// integer :: v(3) = (/ 1, 2, 3 /)
     /// </code>
-    /// Pravi parser i analizator: oba zapisa konstruktora daju istu deklaraciju (#16).
+    /// The real parser and analyzer: both constructor notations give the same declaration (#16).
     /// </summary>
     [Theory]
     [InlineData("[1, 2, 3]")]
@@ -87,7 +87,7 @@ public class TranspilerTests
         }
     }
 
-    /// <summary>Predlaže novo ime samo za proceduru čija se jedinica obrađuje.</summary>
+    /// <summary>Suggests a new name only for the procedure whose unit is being processed.</summary>
     private sealed class ProcedureNameSuggester(string procedure, string newName) : INameSuggester
     {
         public Task<IReadOnlyDictionary<Symbol, string>> SuggestAsync(
@@ -104,7 +104,7 @@ public class TranspilerTests
     /// program p
     ///   print *, sq(3)
     /// contains
-    ///   function sq(k)   ! bez RESULT
+    ///   function sq(k)   ! no RESULT
     /// </summary>
     [Fact]
     public async Task RunAsync_AiProcedureName_ShouldRenameDefinitionCallAndResult()
@@ -146,6 +146,6 @@ public class TranspilerTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "samples")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new DirectoryNotFoundException("Nije nađen koren repozitorijuma (folder samples).");
+        return dir?.FullName ?? throw new DirectoryNotFoundException("Repository root not found (samples folder).");
     }
 }

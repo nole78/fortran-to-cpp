@@ -6,7 +6,7 @@ using Shouldly;
 
 namespace Fortran2Cpp.Tests.Cli;
 
-/// <summary>Izlazni kodovi alata iz <c>docs/odluke.md</c>, CLI #1. Testovi ih ne uzimaju iz koda, nego iz specifikacije.</summary>
+/// <summary>The tool's exit codes from <c>docs/decisions.md</c>, CLI #1. Tests take them from the specification, not from the code.</summary>
 internal static class ExpectedExitCode
 {
     public const int Success = 0;
@@ -17,7 +17,7 @@ internal static class ExpectedExitCode
     public const int Timeout = 5;
 }
 
-/// <summary>Izlaz jednog poziva alata: izlazni kod i ono što je napisano na stdout i stderr.</summary>
+/// <summary>The result of one tool call: the exit code and what was written to stdout and stderr.</summary>
 internal sealed record CliRunResult(int ExitCode, string Stdout, string Stderr)
 {
     public string AllOutput => Stdout + Stderr;
@@ -28,8 +28,8 @@ internal static class CliTestHelpers
     public static readonly string RepoRoot = FindRepoRoot();
 
     /// <summary>
-    /// Ceo korpus <c>samples/free-form/</c> (kriterijum prihvatanja #52): svaki <c>.f90</c> fajl i svaki folder
-    /// uzorka sa <c>main.f90</c>. Spisak se čita iz foldera, pa nov uzorak ulazi u testove sam.
+    /// The whole <c>samples/free-form/</c> corpus (acceptance criterion #52): every <c>.f90</c> file and every sample
+    /// folder with a <c>main.f90</c>. The list is read from the folder, so a new sample joins the tests on its own.
     /// </summary>
     public static TheoryData<string> FreeFormSamples()
     {
@@ -43,8 +43,8 @@ internal static class CliTestHelpers
     }
 
     /// <summary>
-    /// Koliko puta provera pokreće uzorak (CLI #5): po jednom za svaki <c>.txt</c> u <c>inputs/</c> foldera uzorka,
-    /// a jednom (prazan stdin) za fajl ili prazan <c>inputs/</c>.
+    /// How many times verification runs a sample (CLI #5): once for every <c>.txt</c> in the sample's <c>inputs/</c> folder,
+    /// and once (empty stdin) for a file or an empty <c>inputs/</c>.
     /// </summary>
     public static int ExpectedRunCount(string sample)
     {
@@ -59,8 +59,8 @@ internal static class CliTestHelpers
     public static string Negative(string fileName) =>
         Path.Combine(RepoRoot, "samples", "negative", fileName);
 
-    // type_mismatch.f90 više nije negativan uzorak: integer → logical je dozvoljen
-    // (PR #54), pa se prevodi bez greške. Izuzet je kao u NegativeSamplesTests.
+    // type_mismatch.f90 is no longer a negative sample: integer → logical is allowed
+    // (PR #54), so it translates without an error. It is excluded as in NegativeSamplesTests.
     private const string AllowedLegacySample = "type_mismatch.f90";
 
     public static TheoryData<string> NegativeSamples() =>
@@ -70,7 +70,7 @@ internal static class CliTestHelpers
             .Order(StringComparer.Ordinal)
             .Cast<string>());
 
-    /// <summary>Pokreće alat u istom procesu, sa svojim stdout i stderr, kao <c>Program.cs</c>.</summary>
+    /// <summary>Runs the tool in the same process, with its own stdout and stderr, like <c>Program.cs</c>.</summary>
     public static async Task<CliRunResult> Run(params string[] args)
     {
         var stdout = new StringWriter();
@@ -81,7 +81,7 @@ internal static class CliTestHelpers
         return new CliRunResult(exitCode, stdout.ToString(), stderr.ToString());
     }
 
-    /// <summary>Pokreće convert sa ubrizganim AI predlagačem, bez zavisnosti od Ollama procesa.</summary>
+    /// <summary>Runs convert with an injected AI suggester, without depending on an Ollama process.</summary>
     public static async Task<CliRunResult> RunWithAiNameSuggester(
         Func<AiSettings, INameSuggester?> factory, params string[] args)
     {
@@ -91,7 +91,7 @@ internal static class CliTestHelpers
         return new CliRunResult(exitCode, stdout.ToString(), stderr.ToString());
     }
 
-    /// <summary>Pokreće alat sa zadatim folderom keša, da test komande <c>cache</c> nikad ne dira pravi keš.</summary>
+    /// <summary>Runs the tool with a given cache folder, so <c>cache</c> command tests never touch the real cache.</summary>
     public static async Task<CliRunResult> RunWithCacheDirectory(string cacheDirectory, params string[] args)
     {
         var stdout = new StringWriter();
@@ -100,7 +100,7 @@ internal static class CliTestHelpers
         return new CliRunResult(exitCode, stdout.ToString(), stderr.ToString());
     }
 
-    /// <summary>Isto što <see cref="Run"/>, ali sa zadatim stanjem terminala (za <c>--style auto</c>).</summary>
+    /// <summary>The same as <see cref="Run"/>, but with a given terminal state (for <c>--style auto</c>).</summary>
     public static async Task<CliRunResult> RunOn(TerminalInfo terminal, params string[] args)
     {
         var stdout = new StringWriter();
@@ -111,7 +111,7 @@ internal static class CliTestHelpers
         return new CliRunResult(exitCode, stdout.ToString(), stderr.ToString());
     }
 
-    /// <summary>#39: greške korisnika se ispisuju kao poruka, bez stack trace-a.</summary>
+    /// <summary>#39: user errors are printed as a message, without a stack trace.</summary>
     public static void ShouldNotContainStackTrace(this CliRunResult result)
     {
         result.AllOutput.ShouldNotContain("   at ");
@@ -126,7 +126,7 @@ internal static class CliTestHelpers
         return count;
     }
 
-    /// <summary>Kopira fajl ili folder uzorka u <paramref name="destinationDirectory"/>, da test ne dira <c>samples/</c>.</summary>
+    /// <summary>Copies a sample file or folder into <paramref name="destinationDirectory"/>, so the test does not touch <c>samples/</c>.</summary>
     public static string CopySample(string relativePath, string destinationDirectory, string? newName = null)
     {
         var source = Sample(relativePath);
@@ -154,6 +154,6 @@ internal static class CliTestHelpers
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "samples", "free-form")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new DirectoryNotFoundException("Nije nađen koren repozitorijuma (samples/free-form).");
+        return dir?.FullName ?? throw new DirectoryNotFoundException("Repository root not found (samples/free-form).");
     }
 }

@@ -6,9 +6,9 @@ using static Fortran2Cpp.Tests.Cli.CliTestHelpers;
 namespace Fortran2Cpp.Tests.Cli.Output;
 
 /// <summary>
-/// <c>--style auto|pretty|plain</c> za <c>convert</c> i <c>verify</c> (issue #79, <c>docs/odluke.md</c>,
-/// „Čitljiv ispis i <c>explain</c>”): <c>plain</c> je današnji ispis, <c>pretty</c> daje isečak koda i sažetak,
-/// <c>auto</c> bira prema tome da li je izlaz terminal. Izlazni kodovi ne zavise od stila.
+/// <c>--style auto|pretty|plain</c> for <c>convert</c> and <c>verify</c> (issue #79, <c>docs/decisions.md</c>,
+/// "Readable output and <c>explain</c>"): <c>plain</c> is the current output, <c>pretty</c> adds a code excerpt and a summary,
+/// <c>auto</c> picks based on whether the output is a terminal. Exit codes do not depend on the style.
 /// </summary>
 [Collection(ProcessPathCollection.Name)]
 public sealed class OutputStyleTests
@@ -165,7 +165,7 @@ public sealed class OutputStyleTests
         result.Stderr.ShouldBeEmpty();
     }
 
-    // E2E: izveštaj provere
+    // E2E: verification report
 
     [Fact]
     [Trait("Category", "E2E")]

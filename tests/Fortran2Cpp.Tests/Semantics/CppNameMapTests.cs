@@ -57,7 +57,7 @@ public class CppNameMapTests
     [Fact]
     public void Build_SuffixedNameAlreadyDeclared_PicksNextFreeName()
     {
-        // Arrange: "int" mora da postane nešto što nije "int_", jer to ime već postoji
+        // Arrange: "int" must become something other than "int_", because that name already exists
         const string src = "program p\nimplicit none\ninteger :: int, int_\nint = 1\nint_ = 2\nend program p";
 
         // Act
@@ -71,7 +71,7 @@ public class CppNameMapTests
     [Fact]
     public void Build_HostAndInternalProcedure_ShareScope()
     {
-        // Arrange: interna procedura ima svoje "int_", host ima "int"
+        // Arrange: the internal procedure has its own "int_", the host has "int"
         const string src = """
             program p
             implicit none
@@ -124,7 +124,7 @@ public class CppNameMapTests
     public void Build_EveryVariableHasName()
     {
         // Arrange
-        const string src = "program p\ninteger :: int\nint = 1\nk = 2\nend program p";   // k je implicitno
+        const string src = "program p\ninteger :: int\nint = 1\nk = 2\nend program p";   // k is implicit
 
         // Act
         var (model, map) = Build(src);
@@ -190,7 +190,7 @@ public class CppNameMapTests
     [Fact]
     public void Build_ProcedureSuffixUsedByVariableAnywhere_PicksNextFreeName()
     {
-        // Arrange: delete_ je promenljiva u samoj proceduri, a funkcija je vidljiva u celom fajlu
+        // Arrange: delete_ is a variable in the procedure itself, and the function is visible in the whole file
         const string src = """
             program p
             implicit none
@@ -215,7 +215,7 @@ public class CppNameMapTests
     }
 
     /// <summary>
-    /// function new(k)   ! bez RESULT: rezultat se zove new
+    /// function new(k)   ! no RESULT: the result is called new
     ///   integer :: new
     /// </summary>
     [Fact]
@@ -245,7 +245,7 @@ public class CppNameMapTests
     }
 
     /// <summary>
-    /// function sq(x)   ! bez RESULT
+    /// function sq(x)   ! no RESULT
     ///   real :: x, sq
     /// </summary>
     [Fact]
@@ -263,7 +263,7 @@ public class CppNameMapTests
         map.Get(function.Result!).ShouldBe("square");
     }
 
-    /// <summary>Isti program kao u <see cref="Replace_FunctionWithoutResultClause_ShouldRenameResultToo"/>.</summary>
+    /// <summary>The same program as in <see cref="Replace_FunctionWithoutResultClause_ShouldRenameResultToo"/>.</summary>
     [Fact]
     public void Replace_Procedure_NewAndOldNameShouldBeTakenForVariables()
     {
@@ -288,9 +288,9 @@ public class CppNameMapTests
     /// end subroutine
     /// </summary>
     [Theory]
-    [InlineData("total", true)]        // promenljiva u drugom stablu jedinica
-    [InlineData("k", true)]            // promenljiva same procedure
-    [InlineData("p", false)]           // program je main, pa njegovo ime nije zauzeto
+    [InlineData("total", true)]        // a variable in another unit tree
+    [InlineData("k", true)]            // a variable of the procedure itself
+    [InlineData("p", false)]           // the program is main, so its name is not taken
     [InlineData("helper", false)]
     public void IsTaken_ProcedureName_ShouldCheckVariablesInWholeFile(string name, bool expected)
     {
@@ -341,7 +341,7 @@ public class CppNameMapTests
         CppNameMap.IsReserved(name).ShouldBe(expected);
 
     // ---------------------------------------------------------------------
-    // Imena koja uvodi CodeGen (Generated, #75)
+    // Names introduced by CodeGen (Generated, #75)
     // ---------------------------------------------------------------------
 
     private const string LoopProgram = "program p\nimplicit none\ninteger :: i, n\nn = 1\nend program p";
@@ -391,9 +391,9 @@ public class CppNameMapTests
     }
 
     [Theory]
-    [InlineData("n", "n2")]            // promenljiva iz Fortrana
-    [InlineData("int", "int2")]        // C++ ključna reč
-    [InlineData("s", "s2")]            // ime procedure u fajlu
+    [InlineData("n", "n2")]            // a variable from Fortran
+    [InlineData("int", "int2")]        // a C++ keyword
+    [InlineData("s", "s2")]            // a procedure name in the file
     public void Generated_TakenBaseName_ShouldPickNextFreeName(string baseName, string expected)
     {
         // Arrange
@@ -437,7 +437,7 @@ public class CppNameMapTests
         (inHost, inInternal).ShouldBe(("k_stop", "k_stop2"));
     }
 
-    /// <summary>Dva čvora istog sadržaja (jednaki record-i) su dva vlasnika, kao u <c>SemanticModel</c>-u (ugovor #3).</summary>
+    /// <summary>Two nodes with the same content (equal records) are two owners, as in the <c>SemanticModel</c> (contract #3).</summary>
     [Fact]
     public void Generated_EqualRecordOwners_ShouldGetDifferentNames()
     {

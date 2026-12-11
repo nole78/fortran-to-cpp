@@ -10,9 +10,9 @@ using static Fortran2Cpp.Tests.Cli.CliTestHelpers;
 namespace Fortran2Cpp.Tests.Cli.Output;
 
 /// <summary>
-/// Lep ispis (issue #79): zaglavlje sa severity i šifrom, isečak koda sa <c>^</c>, <c>help</c> i <c>more</c>,
-/// izveštaj provere sa simbolima i sažetak. Writer-i su <c>StringWriter</c>-i, pa je ispis bez boja
-/// (boje daje Spectre samo na terminalu). Oblik ispisa potvrđuju snapshot-ovi, a bitno proveravaju Shouldly provere.
+/// Pretty output (issue #79): a header with severity and code, a code excerpt with <c>^</c>, <c>help</c> and <c>more</c>,
+/// a verification report with symbols, and a summary. The writers are <c>StringWriter</c>s, so the output has no colors
+/// (Spectre adds colors only on a terminal). Snapshots confirm the layout, and Shouldly checks confirm what matters.
 /// </summary>
 public sealed class PrettyReportWriterTests : IDisposable
 {
@@ -43,7 +43,7 @@ public sealed class PrettyReportWriterTests : IDisposable
     [Fact]
     public Task WriteDiagnostics_NegativeSamples_ShouldMatchSnapshot()
     {
-        // Arrange: svaki negativan uzorak (osim dozvoljenog type_mismatch), kao što bi ga prikazao convert
+        // Arrange: every negative sample (except the allowed type_mismatch), as convert would show it
         var text = new System.Text.StringBuilder();
         foreach (var name in NegativeSamples())
         {
@@ -64,7 +64,7 @@ public sealed class PrettyReportWriterTests : IDisposable
     [Fact]
     public void WriteDiagnostics_ArraySection_ShouldShowSourceLineAndCaretsUnderRange()
     {
-        // Arrange: "    print *, v(2:4)" -> raspon 2:4 je od kolone 16 do 18
+        // Arrange: "    print *, v(2:4)" -> the range 2:4 is from column 16 to 18
         var path = WriteSource("array_section.f90", "program p\n    integer :: v(5)\n    v(1) = 1\n    print *, v(2:4)\nend program p\n");
         var diagnostic = new Diagnostic(Severity.Unsupported, DiagnosticCodes.UnsupportedArrayShape,
             "Array ranges (a(1:3)) are not supported in phase 1", new SourceSpan("array_section.f90", 4, 16, 4, 18));
@@ -134,11 +134,11 @@ public sealed class PrettyReportWriterTests : IDisposable
     [Fact]
     public Task WriteDiagnostics_NoSpan_ShouldMatchSnapshot()
     {
-        // Arrange: F2C5002 i F2C9001 nemaju izvor, a F2C5002 ima višelinijsku poruku kompajlera
+        // Arrange: F2C5002 and F2C9001 have no source, and F2C5002 has a multi-line compiler message
         Diagnostic[] diagnostics =
         [
             new(Severity.Error, DiagnosticCodes.CppCompileFailed, "x.cpp:1:error: expected ';'\nx.cpp:2:error: oops", SourceSpan.None),
-            new(Severity.Error, DiagnosticCodes.InternalError, "Interna greška alata: boom", SourceSpan.None),
+            new(Severity.Error, DiagnosticCodes.InternalError, "Internal tool error: boom", SourceSpan.None),
         ];
 
         // Act
@@ -229,7 +229,7 @@ public sealed class PrettyReportWriterTests : IDisposable
     [Fact]
     public void WriteDiagnostics_MessageWithBrackets_ShouldPrintThemLiterally()
     {
-        // Arrange: Spectre markup ne sme da proguta ili pokvari [ ]
+        // Arrange: Spectre markup must not swallow or break [ ]
         var diagnostic = new Diagnostic(Severity.Error, DiagnosticCodes.SyntaxError, "Expected [x] but found [/]", SourceSpan.None);
 
         // Act
@@ -267,7 +267,7 @@ public sealed class PrettyReportWriterTests : IDisposable
         _stderr.ToString().ShouldContain(" 1 | " + longLine + "\n".TrimEnd());
     }
 
-    // Prelamanje na zadatoj širini: nastavak je uvučen ispod početka teksta
+    // Wrapping at a given width: the continuation is indented under the start of the text
 
     private PrettyReportWriter NarrowWriter(int width) =>
         new("nema.f90", _stderr, stderrIsTerminal: false, _report, reportIsTerminal: false, noColor: false, width);
@@ -275,7 +275,7 @@ public sealed class PrettyReportWriterTests : IDisposable
     [Fact]
     public Task WriteDiagnostics_NarrowConsole_ShouldMatchSnapshot()
     {
-        // Arrange: dugačak help, poruka sa dva reda i sažetak koji ne staju u 60 kolona
+        // Arrange: a long help, a two-line message and a summary that do not fit in 60 columns
         var bag = new DiagnosticBag();
         bag.Unsupported(DiagnosticCodes.UnsupportedArrayShape,
             "Arrays whose rang is greater that 2 are not supported currently, so the declaration is skipped", SourceSpan.None);
@@ -323,14 +323,14 @@ public sealed class PrettyReportWriterTests : IDisposable
         writer.WriteDiagnostics(bag.Ordered());
         writer.WriteTranslationSummary(bag, cppGenerated: false);
 
-        // Assert: redovi koji počinju od kolone 0 su samo početci (zaglavlje i sažetak)
+        // Assert: lines that start at column 0 are only beginnings (the header and the summary)
         var starts = Normalize(_stderr.ToString()).Split('\n').Where(l => l.Length > 0 && l[0] != ' ').ToArray();
         starts.Length.ShouldBe(2);
         starts[0].ShouldStartWith("error[F2C1001]: ");
         starts[1].ShouldStartWith("Translation: ");
     }
 
-    // Sažetak prevoda
+    // Translation summary
 
     [Fact]
     public void WriteTranslationSummary_ErrorsAndUnsupported_ShouldCountAndSayNoCppWasGenerated()
@@ -377,7 +377,7 @@ public sealed class PrettyReportWriterTests : IDisposable
         _stderr.ToString().ShouldBeEmpty();
     }
 
-    // Izveštaj provere
+    // Verification report
 
     private static List<VerifierOutput> MixedOutputs() =>
     [
@@ -444,7 +444,7 @@ public sealed class PrettyReportWriterTests : IDisposable
         _report.ToString().ShouldStartWith("Verification: 14_zbir");
     }
 
-    // Sažetak provere
+    // Verification summary
 
     [Theory]
     [InlineData(ExitCode.VerificationFailed, "/tmp/fortran2cpp-abc", "Summary: 2/6 inputs match, build files kept in /tmp/fortran2cpp-abc (exit code 3: output differs from gfortran)")]
