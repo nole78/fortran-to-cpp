@@ -25,6 +25,7 @@ Verification also needs `gfortran` and `g++`. Without them, use `--no-verify`.
 - `fortran2cpp verify <file.f90> <file.cpp>`: compare an existing translation with the Fortran original.
 - `fortran2cpp explain <code>`: explain a diagnostic code such as `F2C3003`; without a code it lists all codes.
 - `fortran2cpp convert <file.f90> -o <out-dir> --ai-names`: also ask a local model (Ollama, default `qwen2.5-coder:7b`) for readable variable and procedure names. Only when the user asks for it; without Ollama the tool warns and keeps the deterministic names.
+- `--ai-timeout <seconds>` (with `--ai-names`): how long to wait for the model per unit, default 60. If the tool warns that the model did not answer for a unit, rerun with a larger value (e.g. `--ai-timeout 180`); answered units come from the cache.
 - `fortran2cpp cache info` / `fortran2cpp cache clear`: show or delete the cached model responses used by `--ai-names`. Clear only when the user asks.
 - `fortran2cpp <command> --help`: all options.
 
