@@ -131,6 +131,28 @@ public class OllamaNameSuggesterTests
     }
 
     [Fact]
+    public async Task SuggestAsync_ModelTooSlow_WarningNamesUnitAndSuggestsAiTimeout()
+    {
+        // Arrange
+        var (model, unit) = Analyze();
+        var warnings = new List<string>();
+        var client = new FakeChatClient(async ct =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), ct);
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, "late"));
+        });
+
+        // Act
+        await Suggester(client, warnings, TimeSpan.FromMilliseconds(50))
+            .SuggestAsync(model, unit, CppNameMap.Build(model), CancellationToken.None);
+
+        // Assert
+        var warning = warnings.ShouldHaveSingleItem();
+        warning.ShouldContain($"'{unit.Name}'");
+        warning.ShouldContain("--ai-timeout");
+    }
+
+    [Fact]
     public async Task SuggestAsync_CallerCancels_PropagatesCancellation()
     {
         // Arrange
